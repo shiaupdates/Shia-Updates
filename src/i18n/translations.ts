@@ -7,6 +7,7 @@ export interface TranslationDictionary {
     home: string;
     explore: string;
     calendar: string;
+    addEvent: string;
     myEvents: string;
     profile: string;
   };
@@ -30,6 +31,7 @@ export interface TranslationDictionary {
     linkCopied: string;
     donate: string;
     promoteBusiness: string;
+    inteqalAnnouncement: string;
     organizerStudio: string;
     adminPanel: string;
     detectLocation: string;
@@ -45,6 +47,14 @@ export interface TranslationDictionary {
   auth: {
     modalTitle: string;
     modalSubtitle: string;
+    welcomeTitle: string;
+    createAccountTitle: string;
+    resetPasswordTitle: string;
+    resetPasswordSubtitle: string;
+    passwordUpdatedTitle: string;
+    passwordUpdatedSubtitle: string;
+    sendResetLink: string;
+    backToLogin: string;
     loginTab: string;
     registerTab: string;
     orDivider: string;
@@ -62,6 +72,20 @@ export interface TranslationDictionary {
     refreshVerify: string;
     verifyResent: string;
     verifyStillPending: string;
+    continueWithPhone: string;
+    phoneLoginTitle: string;
+    phoneRegisterTitle: string;
+    mobileLabel: string;
+    sendOtp: string;
+    verifyOtp: string;
+    otpLabel: string;
+    otpSentTo: string;
+    resendOtp: string;
+    changeNumber: string;
+    newUserPrompt: string;
+    createAccountLink: string;
+    alreadyHaveAccount: string;
+    signInLink: string;
   };
   audience: {
     all: string;
@@ -89,11 +113,39 @@ export interface TranslationDictionary {
     searchPlaceholder: string;
     allCities: string;
     allCategories: string;
+    todayTab: string;
     upcomingTab: string;
+    allEventsTab: string;
     pastHistoryTab: string;
     foodAvailableOnly: string;
     filterByDate: string;
     noResults: string;
+    noUpcomingResults: string;
+    filtersButton: string;
+    applyFilters: string;
+    clearFilters: string;
+    clearAll: string;
+    clearAllFilters: string;
+    mainCategoryLabel: string;
+    eventTypeLabel: string;
+    allEventTypes: string;
+    locationLabel: string;
+    areaLabel: string;
+    areaPlaceholder: string;
+    audienceLabel: string;
+    audienceAll: string;
+    audienceEveryone: string;
+    audienceEveryoneShort: string;
+    audienceMen: string;
+    audienceWomen: string;
+    customDateRange: string;
+    fromDateLabel: string;
+    toDateLabel: string;
+    recentSearches: string;
+    clearHistory: string;
+    suggestionsLabel: string;
+    loadMore: string;
+    loadingEvents: string;
   };
   calendar: {
     title: string;
@@ -102,6 +154,27 @@ export interface TranslationDictionary {
     noEventsOnDate: string;
     multiDay: string;
     today: string;
+    hijriTitle: string;
+    hijriSubtitle: string;
+    religiousOccasions: string;
+    noOccasionsOnDate: string;
+    upcomingOccasions: string;
+    confirmedStatus: string;
+    estimatedStatus: string;
+    estimatedNote: string;
+    moonSightingSource: string;
+    authorityLabel: string;
+    confirmedOn: string;
+    monthLengthDays: string;
+    addEventOnDate: string;
+    offlineCached: string;
+    historicalSignificance: string;
+    legendTitle: string;
+    wiladatLabel: string;
+    shahadatLabel: string;
+    wafatLabel: string;
+    eidLabel: string;
+    occasionLabel: string;
   };
   details: {
     attendanceHeading: string;
@@ -118,24 +191,41 @@ export interface TranslationDictionary {
     dateAndTime: string;
     duration: string;
     preacher: string;
+    madhkhwan: string;
+    nauhakhwan: string;
+    anjumanSangat: string;
     organizer: string;
     venueAndMap: string;
+    graveyardName: string;
+    expiredDate: string;
+    fatehaRequestShort: string;
+    fatehaRequestNote: string;
     contact: string;
     foodAndNiyaz: string;
     foodProvided: string;
     noFoodInfo: string;
+    niyazDineIn: string;
+    niyazTakeAway: string;
+    parkingLabel: string;
+    parkingTwoWheeler: string;
+    parkingBoth: string;
+    parkingNotAvailable: string;
     additionalNotes: string;
     signInToRsvp: string;
     cancelledBanner: string;
     pastBanner: string;
   };
   myEvents: {
+    allResponded: string;
     attendingYes: string;
     attendingMaybe: string;
+    attendingNo: string;
     createdByMe: string;
     history: string;
+    emptyAll: string;
     emptyAttending: string;
     emptyMaybe: string;
+    emptyNo: string;
     emptyCreated: string;
     emptyHistory: string;
   };
@@ -168,6 +258,40 @@ export interface TranslationDictionary {
     privacy: string;
     showProfileToOrganizers: string;
     savedSuccess: string;
+    location: string;
+    accountCreated: string;
+    verificationStatus: string;
+    verified: string;
+    notVerified: string;
+    notProvided: string;
+    myProfile: string;
+    myEvents: string;
+    addNewEvent: string;
+    draftEvents: string;
+    pendingApproval: string;
+    publishedEvents: string;
+    settings: string;
+    logout: string;
+    deleteAccount: string;
+    dob: string;
+    avatar: string;
+    about: string;
+    contact: string;
+    termsAndConditions: string;
+    privacyPolicy: string;
+    supportEmail: string;
+    supportPhone: string;
+    editName: string;
+    editDob: string;
+    selectGender: string;
+    editMobile: string;
+    editEmail: string;
+    selectLanguage: string;
+    changeAvatar: string;
+    confirmLogoutTitle: string;
+    confirmLogoutMessage: string;
+    notSet: string;
+    copied: string;
   };
   onboarding: {
     welcomeTitle: string;
@@ -197,10 +321,19 @@ export interface TranslationDictionary {
     subtitle: string;
     businessName: string;
     businessCategory: string;
+    businessCategoryPlaceholder: string;
     contactDetails: string;
     bannerTitle: string;
     bannerSubtitle: string;
     websiteLink: string;
+    creativeBanner: string;
+    uploadBannerCta: string;
+    changeBanner: string;
+    requiredDimension: string;
+    bannerRequiredError: string;
+    bannerDimensionError: string;
+    bannerTypeError: string;
+    bannerProcessing: string;
     duration: string;
     placement: string;
     submitRequest: string;
@@ -217,7 +350,78 @@ export interface TranslationDictionary {
     reports: string;
     donations: string;
     notifications: string;
+    inteqal: string;
+    hijriCalendar: string;
     settings: string;
+  };
+  inteqal: {
+    menuTitle: string;
+    formTitle: string;
+    formSubtitle: string;
+    innaLillahi: string;
+    sectionTitle: string;
+    sectionSubtitle: string;
+    postButton: string;
+    photoLabel: string;
+    photoCta: string;
+    photoChange: string;
+    photoHint: string;
+    photoTypeError: string;
+    deceasedName: string;
+    fatherName: string;
+    age: string;
+    ageOptional: string;
+    agePlaceholder: string;
+    birthDateOptional: string;
+    gender: string;
+    male: string;
+    female: string;
+    burialDate: string;
+    burialTime: string;
+    applicantName: string;
+    applicantContact: string;
+    applicantRelation: string;
+    otherRelationPlaceholder: string;
+    namazEWehshatHeading: string;
+    namazEWehshatBody: string;
+    graveyardName: string;
+    graveyardLocation: string;
+    condolenceNotice: string;
+    condolencePlaceholder: string;
+    paymentSectionTitle: string;
+    listingFeeLabel: string;
+    listingFeeNote: string;
+    payAndPublish: string;
+    publishedBanner: string;
+    noListings: string;
+    sonOf: string;
+    daughterOf: string;
+    applicantLabel: string;
+    yearsSuffix: string;
+  };
+  deceased: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    photoLabel: string;
+    photoCta: string;
+    photoChange: string;
+    photoHint: string;
+    genderLabel: string;
+    male: string;
+    female: string;
+    selectGenderHint: string;
+    genderRequiredError: string;
+    fullNameLabel: string;
+    fullNamePlaceholder: string;
+    fullNameRequiredError: string;
+    fatherNameLabel: string;
+    fatherNamePlaceholder: string;
+    fatherNameRequiredError: string;
+    sonOf: string;
+    daughterOf: string;
+    previewLabel: string;
+    conditionalToggleLabel: string;
+    conditionalToggleHint: string;
   };
   statusLabels: {
     draft: string;
@@ -225,6 +429,9 @@ export interface TranslationDictionary {
     cancelled: string;
     completed: string;
     pending: string;
+    paymentPending: string;
+    paymentSuccessful: string;
+    paymentFailed: string;
     active: string;
     inactive: string;
     approved: string;
@@ -243,6 +450,43 @@ export interface TranslationDictionary {
     noEventsInRadius: string;
     allWithinRadius: string;
   };
+  namaz: {
+    modalTitle: string;
+    modalSubtitle: string;
+    shortLabel: string;
+    cityLabel: string;
+    followCityLabel: string;
+    todayScheduleTitle: string;
+    nextPrayerLabel: string;
+    enableAlertsLabel: string;
+    enableAlertsHint: string;
+    selectPrayersLabel: string;
+    leadTimeLabel: string;
+    atPrayerTime: string;
+    tenMinBefore: string;
+    fifteenMinBefore: string;
+    browserNotificationsLabel: string;
+    browserAllowCta: string;
+    browserGranted: string;
+    browserBlocked: string;
+    browserUnsupported: string;
+    testAlertButton: string;
+    saveSubscription: string;
+    savedToast: string;
+    unsubscribeButton: string;
+    subscribedStatus: string;
+    unsubscribedStatus: string;
+    signInToSync: string;
+    methodNote: string;
+    fajr: string;
+    sunrise: string;
+    dhuhr: string;
+    asr: string;
+    sunset: string;
+    maghrib: string;
+    isha: string;
+    midnight: string;
+  };
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
@@ -251,8 +495,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     tagline: 'Community Events & Attendance',
     nav: {
       home: 'Home',
-      explore: 'Explore',
+      explore: 'Search',
       calendar: 'Calendar',
+      addEvent: 'Event',
       myEvents: 'My Events',
       profile: 'Profile',
     },
@@ -276,6 +521,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       linkCopied: 'Link Copied!',
       donate: 'Donate',
       promoteBusiness: 'Promote Business',
+      inteqalAnnouncement: 'Inteqal',
       organizerStudio: 'Organizer Dashboard',
       adminPanel: 'Admin Dashboard',
       detectLocation: 'Detect City',
@@ -291,6 +537,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     auth: {
       modalTitle: 'Login or Sign Up',
       modalSubtitle: 'Continue with Google or register manually with your email and contact details.',
+      welcomeTitle: 'Welcome',
+      createAccountTitle: 'Create Account',
+      resetPasswordTitle: 'Reset Password',
+      resetPasswordSubtitle: 'Enter your registered email address to receive a password reset link.',
+      passwordUpdatedTitle: 'Password Updated',
+      passwordUpdatedSubtitle: 'Check your email inbox and follow the reset link to finish updating your password.',
+      sendResetLink: 'Send Reset Link',
+      backToLogin: 'Back to Login',
       loginTab: 'Login',
       registerTab: 'Register',
       orDivider: 'or use email & contact details',
@@ -308,6 +562,20 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       refreshVerify: "I've Verified — Refresh",
       verifyResent: 'Verification email sent again. Please check your inbox or spam folder.',
       verifyStillPending: 'Verification not detected yet. Please open the link in your email first.',
+      continueWithPhone: 'Continue with Mobile Number',
+      phoneLoginTitle: 'Mobile Number Login',
+      phoneRegisterTitle: 'Register with Mobile Number',
+      mobileLabel: 'Mobile Number',
+      sendOtp: 'Send OTP',
+      verifyOtp: 'Verify & Continue',
+      otpLabel: '6-Digit Verification Code (OTP)',
+      otpSentTo: 'We sent an SMS verification code to',
+      resendOtp: 'Resend OTP',
+      changeNumber: 'Change Mobile Number',
+      newUserPrompt: 'New user?',
+      createAccountLink: 'Create Account',
+      alreadyHaveAccount: 'Already have an account?',
+      signInLink: 'Sign In',
     },
     audience: {
       all: 'All Events',
@@ -332,22 +600,71 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       eventsInCity: 'Events in',
     },
     explore: {
-      searchPlaceholder: 'Search Majlis, venue, zakir, or organizer...',
+      searchPlaceholder: 'Search events, names or locations...',
       allCities: 'All Cities',
       allCategories: 'All Categories',
+      todayTab: 'Today',
       upcomingTab: 'Upcoming',
+      allEventsTab: 'All Events',
       pastHistoryTab: 'Past Events (History)',
       foodAvailableOnly: 'Tabarruk / Niyaz Available',
-      filterByDate: 'Filter by Date',
-      noResults: 'No matching events found. Try adjusting your city or category filter.',
+      filterByDate: 'Date',
+      noResults: 'No matching events found. Try adjusting your search or clearing active filters.',
+      noUpcomingResults: 'No upcoming events are available right now.',
+      filtersButton: 'Filters',
+      applyFilters: 'Apply Filters',
+      clearFilters: 'Clear Filters',
+      clearAll: 'Clear All',
+      clearAllFilters: 'Clear All Filters',
+      mainCategoryLabel: 'Main Category',
+      eventTypeLabel: 'Event Type',
+      allEventTypes: 'All Event Types',
+      locationLabel: 'Location',
+      areaLabel: 'Area / Locality',
+      areaPlaceholder: 'e.g. Dongri, Bandra, Camp...',
+      audienceLabel: 'Event Audience',
+      audienceAll: 'All',
+      audienceEveryone: 'Event for Everyone',
+      audienceEveryoneShort: 'Everyone',
+      audienceMen: 'Event for Men',
+      audienceWomen: 'Event for Women',
+      customDateRange: 'Custom Date Range',
+      fromDateLabel: 'From',
+      toDateLabel: 'To',
+      recentSearches: 'Recent Searches',
+      clearHistory: 'Clear History',
+      suggestionsLabel: 'Suggestions',
+      loadMore: 'Load More Events',
+      loadingEvents: 'Loading events...',
     },
     calendar: {
-      title: 'Community Calendar',
-      subtitle: 'Tap any highlighted date to view scheduled gatherings',
-      eventsOnDate: 'Events on',
-      noEventsOnDate: 'No community events scheduled on this date.',
+      title: 'Shia Islamic & Community Calendar',
+      subtitle: 'Unified Gregorian & India Shia Hijri calendar based on local Indian moon-sighting',
+      eventsOnDate: 'Community Events on',
+      noEventsOnDate: 'No community gatherings scheduled on this date.',
       multiDay: 'Multi-day',
       today: 'Today',
+      hijriTitle: 'India Shia Hijri Calendar',
+      hijriSubtitle: 'Gregorian & Indian Shia Hijri dates combined in one view',
+      religiousOccasions: 'Shia Religious Occasions',
+      noOccasionsOnDate: 'No major Ahlul Bayt (A.S.) occasion recorded on this Hijri date.',
+      upcomingOccasions: 'Upcoming Shia Religious Occasions',
+      confirmedStatus: 'Confirmed (India Moon-Sighting)',
+      estimatedStatus: 'Estimated (Subject to Indian Hilal)',
+      estimatedNote: 'Preliminary India lunar estimate — updates automatically when Indian Shia committees announce moon sighting.',
+      moonSightingSource: 'Moon-Sighting Source',
+      authorityLabel: 'Indian Shia Hilal Authority',
+      confirmedOn: 'Confirmed on',
+      monthLengthDays: 'day Hijri month',
+      addEventOnDate: 'Add Community Event on this Date',
+      offlineCached: 'Offline Cached Calendar',
+      historicalSignificance: 'Historical & Religious Significance',
+      legendTitle: 'Occasion & Date Indicators',
+      wiladatLabel: 'Wiladat',
+      shahadatLabel: 'Shahadat',
+      wafatLabel: 'Wafat',
+      eidLabel: 'Eid',
+      occasionLabel: 'Other Occasions',
     },
     details: {
       attendanceHeading: 'Will you attend this event?',
@@ -364,24 +681,41 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dateAndTime: 'Date & Time',
       duration: 'Duration',
       preacher: 'Zakir / Preacher',
+      madhkhwan: 'Madhkhwan / Shayar',
+      nauhakhwan: 'Nauhakhwan',
+      anjumanSangat: 'Anjuman / Sangat & Nauhakhwan',
       organizer: 'Organizer',
       venueAndMap: 'Venue & Location',
+      graveyardName: 'Graveyard Name',
+      expiredDate: 'Date of Death',
+      fatehaRequestShort: 'Request for Sura-e-Fateha',
+      fatehaRequestNote: 'Request for Sura-e-Fateha · No timing required',
       contact: 'Contact',
-      foodAndNiyaz: 'Food & Refreshments',
-      foodProvided: 'Refreshments / Niyaz arranged',
-      noFoodInfo: 'No refreshment arrangement listed',
+      foodAndNiyaz: 'Nazar/Niyaz',
+      foodProvided: 'Nazar/Niyaz',
+      noFoodInfo: 'Not specified',
+      niyazDineIn: 'Dine In',
+      niyazTakeAway: 'Take Away',
+      parkingLabel: 'Parking Availability',
+      parkingTwoWheeler: 'Two-Wheeler',
+      parkingBoth: 'Both Two and Four-Wheeler',
+      parkingNotAvailable: 'Parking Not Available',
       additionalNotes: 'Additional Information',
       signInToRsvp: 'Login or sign up to confirm your attendance',
       cancelledBanner: 'This event has been cancelled by the organizer.',
       pastBanner: 'This event has concluded and is archived in event history.',
     },
     myEvents: {
+      allResponded: 'Upcoming',
       attendingYes: 'Attending (Yes)',
       attendingMaybe: 'Maybe',
+      attendingNo: 'No',
       createdByMe: 'Created by Me',
       history: 'History',
+      emptyAll: 'You have not responded Yes, Maybe, or No to any upcoming events yet.',
       emptyAttending: 'You have not marked YES for any upcoming events yet.',
       emptyMaybe: 'No events marked as Maybe.',
+      emptyNo: 'No upcoming events marked as No.',
       emptyCreated: 'You have not created any events yet.',
       emptyHistory: 'No past attended or organized events in your history.',
     },
@@ -414,6 +748,40 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       privacy: 'Privacy Settings',
       showProfileToOrganizers: 'Keep individual attendance private',
       savedSuccess: 'Preferences saved to your account.',
+      location: 'Area / Locality',
+      accountCreated: 'Account Created',
+      verificationStatus: 'Verification Status',
+      verified: 'Verified',
+      notVerified: 'Not Verified',
+      notProvided: 'Not provided',
+      myProfile: 'My Profile',
+      myEvents: 'My Events',
+      addNewEvent: 'Add New Event',
+      draftEvents: 'Draft Events',
+      pendingApproval: 'Pending Approval',
+      publishedEvents: 'Published Events',
+      settings: 'Settings',
+      logout: 'Logout',
+      deleteAccount: 'Delete Account',
+      dob: 'Date of Birth',
+      avatar: 'Avatar',
+      about: 'About',
+      contact: 'Contact',
+      termsAndConditions: 'Terms and Conditions',
+      privacyPolicy: 'Privacy Policy',
+      supportEmail: 'Support Email',
+      supportPhone: 'Support Phone / WhatsApp',
+      editName: 'Edit Name',
+      editDob: 'Select Date of Birth',
+      selectGender: 'Select Gender',
+      editMobile: 'Update Mobile Number',
+      editEmail: 'Email Address',
+      selectLanguage: 'Choose Language',
+      changeAvatar: 'Update Avatar',
+      confirmLogoutTitle: 'Logout from Shia Updates?',
+      confirmLogoutMessage: 'You can sign back in anytime to manage events, attendances, and alerts.',
+      notSet: 'Not set',
+      copied: 'Copied',
     },
     onboarding: {
       welcomeTitle: 'Welcome to Shia Updates',
@@ -443,10 +811,19 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       subtitle: 'Submit a community business banner for Admin review. Approved banners appear in the carousel with a clear Sponsored label.',
       businessName: 'Business Name',
       businessCategory: 'Business Category',
+      businessCategoryPlaceholder: 'e.g. Halal Catering, Islamic Books, Apparel',
       contactDetails: 'Contact Phone / Email',
       bannerTitle: 'Banner Headline',
       bannerSubtitle: 'Short Offer or Description',
       websiteLink: 'Website or Instagram Link',
+      creativeBanner: 'Creative Banner Photo',
+      uploadBannerCta: 'Upload Creative Banner',
+      changeBanner: 'Change Banner',
+      requiredDimension: 'Any dimension accepted · Built-in 16:9 crop to 1200 × 675 px · PNG, JPG or WebP',
+      bannerRequiredError: 'Please upload and crop your creative banner photo (1200 × 675 px).',
+      bannerDimensionError: 'Cropped banner must be 16:9 (up to 1200 × 675 px).',
+      bannerTypeError: 'Please upload a PNG, JPG, or WebP image file.',
+      bannerProcessing: 'Validating & preparing banner...',
       duration: 'Campaign Duration',
       placement: 'Placement',
       submitRequest: 'Submit for Admin Approval',
@@ -463,14 +840,88 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       reports: 'Attendance Reports',
       donations: 'Donation Records',
       notifications: 'Notifications',
+      inteqal: 'Inteqal',
+      hijriCalendar: 'Hijri Moon-Sighting',
       settings: 'Retention & Settings',
+    },
+    inteqal: {
+      menuTitle: 'Inteqal',
+      formTitle: 'Inteqal Form',
+      formSubtitle: 'Publish a verified funeral & Namaz-e-Janaza notice to the community Inteqal section.',
+      innaLillahi: 'Inna Lillahi Wa Inna Ilayhi Raji’un',
+      sectionTitle: 'Inteqal',
+      sectionSubtitle: 'Nationwide bereavement, Namaz-e-Janaza & Namaz E Wehshat notices',
+      postButton: 'Post Inteqal',
+      photoLabel: 'Photo of the Deceased Person (Optional)',
+      photoCta: 'Upload Photo',
+      photoChange: 'Change Photo',
+      photoHint: 'PNG, JPG or WebP · Optional',
+      photoTypeError: 'Please upload a PNG, JPG, or WebP image file.',
+      deceasedName: 'Name of the Deceased Person',
+      fatherName: 'Father Name of Deceased Person',
+      age: 'Age of the Deceased Person',
+      ageOptional: 'Age of the Deceased Person (Optional)',
+      agePlaceholder: 'e.g. 68 Years',
+      birthDateOptional: 'Birth Date (Optional)',
+      gender: 'Gender of Deceased Person',
+      male: 'Male',
+      female: 'Female',
+      burialDate: 'Burial / Janaza Date',
+      burialTime: 'Burial Time (Namaz-e-Janaza)',
+      applicantName: 'Applicant Name',
+      applicantContact: 'Applicant Contact',
+      applicantRelation: 'Relation of Applicant with Deceased Person',
+      otherRelationPlaceholder: 'Specify relation',
+      namazEWehshatHeading: 'Request Namaz E Wehshat',
+      namazEWehshatBody: 'Community members are humbly requested to offer Namaz E Wehshat on the first night after burial and recite Surah Fatiha.',
+      graveyardName: 'Name of Graveyard (Kabrastan)',
+      graveyardLocation: 'Graveyard Location / Address',
+      condolenceNotice: 'Announcement & Condolence Notice',
+      condolencePlaceholder: 'Additional message if the applicant wishes to write for the deceased person (e.g. Soyem details, Majlis-e-Tarheem, or family message)...',
+      paymentSectionTitle: 'Listing Payment',
+      listingFeeLabel: 'Inteqal Fee',
+      listingFeeNote: 'Once payment is completed, your Inteqal post will go live immediately in the Inteqal section.',
+      payAndPublish: 'Pay & Publish Listing',
+      publishedBanner: 'Inteqal is now live in the Inteqal section.',
+      noListings: 'No Inteqal listings published yet.',
+      sonOf: 'Son of',
+      daughterOf: 'Daughter of',
+      applicantLabel: 'Submitted by',
+      yearsSuffix: 'yrs',
+    },
+    deceased: {
+      sectionTitle: 'Deceased Person Details',
+      sectionSubtitle: 'Complete the deceased person details in order to display the respectful relationship.',
+      photoLabel: "Upload Deceased Person's Photograph",
+      photoCta: "Upload Deceased Person's Photograph",
+      photoChange: 'Change Photo',
+      photoHint: 'Optional respectful portrait photo (JPG / PNG).',
+      genderLabel: 'Gender of Deceased Person',
+      male: 'Male',
+      female: 'Female',
+      selectGenderHint: "Select the deceased person's gender above to enter their name and father's name.",
+      genderRequiredError: 'Please select the gender of the deceased person (Male or Female).',
+      fullNameLabel: 'Full Name of Deceased Person',
+      fullNamePlaceholder: 'e.g. Marhoom Ali Raza / Marhuma Fatima Zahra',
+      fullNameRequiredError: 'Please enter the full name of the deceased person.',
+      fatherNameLabel: "Father's Full Name",
+      fatherNamePlaceholder: "Enter father's full name (e.g. Mohammed Hussain)",
+      fatherNameRequiredError: "Father's full name is compulsory for deceased-related events.",
+      sonOf: 'Son of',
+      daughterOf: 'Daughter of',
+      previewLabel: 'Automatic Relationship Preview',
+      conditionalToggleLabel: 'This gathering is for a deceased community member (Marhoom / Marhuma)',
+      conditionalToggleHint: 'Enable this if the Majlis is held in memory of a specific deceased person to attach their details.',
     },
     statusLabels: {
       draft: 'Draft',
       published: 'Published',
       cancelled: 'Cancelled',
       completed: 'Completed',
-      pending: 'Pending Review',
+      pending: 'Pending Moderation',
+      paymentPending: 'Payment Pending',
+      paymentSuccessful: 'Payment Successful',
+      paymentFailed: 'Payment Failed',
       active: 'Active',
       inactive: 'Inactive',
       approved: 'Approved',
@@ -490,6 +941,43 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       noEventsInRadius: 'No community events found within 72 km of your current location.',
       allWithinRadius: 'All within 72 km',
     },
+    namaz: {
+      modalTitle: 'Daily Namaz Time Notifications',
+      modalSubtitle: "Shia Ithna 'Ashari (Ja'fari) daily prayer timings & alerts for your selected city.",
+      shortLabel: 'Namaz Alerts',
+      cityLabel: 'City for Namaz Timings',
+      followCityLabel: 'Automatically update when I change my selected city',
+      todayScheduleTitle: "Today's Shia Namaz Timings",
+      nextPrayerLabel: 'Next',
+      enableAlertsLabel: 'Subscribe to daily Namaz notifications',
+      enableAlertsHint: 'Receive timely alerts for your chosen daily prayers in your selected city.',
+      selectPrayersLabel: 'Notify me for',
+      leadTimeLabel: 'Reminder timing',
+      atPrayerTime: 'At prayer time',
+      tenMinBefore: '10 min before',
+      fifteenMinBefore: '15 min before',
+      browserNotificationsLabel: 'Browser push alerts',
+      browserAllowCta: 'Allow Browser Alerts',
+      browserGranted: 'Browser alerts allowed',
+      browserBlocked: 'Blocked in browser settings',
+      browserUnsupported: 'In-app alerts active',
+      testAlertButton: 'Preview Alert',
+      saveSubscription: 'Save Subscription',
+      savedToast: 'Daily Namaz notification preferences saved.',
+      unsubscribeButton: 'Unsubscribe',
+      subscribedStatus: 'Subscribed',
+      unsubscribedStatus: 'Not subscribed',
+      signInToSync: 'Sign in to save & sync your subscription across sessions.',
+      methodNote: "Calculated using Shia Ja'fari standard (Fajr 16°, Maghrib 4°, Isha 14°).",
+      fajr: 'Fajr',
+      sunrise: 'Sunrise (Tulu)',
+      dhuhr: 'Dhuhr / Zuhr',
+      asr: 'Asr',
+      sunset: 'Sunset (Ghurub)',
+      maghrib: 'Maghrib',
+      isha: 'Isha',
+      midnight: 'Midnight',
+    },
   },
   hi: {
     appName: 'शिया अपडेट्स',
@@ -498,6 +986,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       home: 'होम',
       explore: 'खोजें',
       calendar: 'कैलेंडर',
+      addEvent: 'कार्यक्रम जोड़ें',
       myEvents: 'मेरे कार्यक्रम',
       profile: 'प्रोफ़ाइल',
     },
@@ -521,6 +1010,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       linkCopied: 'लिंक कॉपी हो गया!',
       donate: 'दान करें',
       promoteBusiness: 'व्यवसाय प्रचार',
+      inteqalAnnouncement: 'इंतिक़ाल',
       organizerStudio: 'आयोजक डैशबोर्ड',
       adminPanel: 'एडमिन पैनल',
       detectLocation: 'शहर पहचानें',
@@ -536,6 +1026,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     auth: {
       modalTitle: 'लॉगिन या साइन-अप करें',
       modalSubtitle: 'Google से जारी रखें या अपने ईमेल और संपर्क विवरण से मैन्युअल रूप से पंजीकरण करें।',
+      welcomeTitle: 'Welcome',
+      createAccountTitle: 'Create Account',
+      resetPasswordTitle: 'Reset Password',
+      resetPasswordSubtitle: 'पासवर्ड रीसेट लिंक प्राप्त करने के लिए अपना पंजीकृत ईमेल पता दर्ज करें।',
+      passwordUpdatedTitle: 'Password Updated',
+      passwordUpdatedSubtitle: 'अपना ईमेल इनबॉक्स जांचें और पासवर्ड अपडेट करने के लिए रीसेट लिंक खोलें।',
+      sendResetLink: 'रीसेट लिंक भेजें',
+      backToLogin: 'लॉगिन पर वापस जाएं',
       loginTab: 'लॉगिन',
       registerTab: 'पंजीकरण',
       orDivider: 'या ईमेल और संपर्क विवरण का उपयोग करें',
@@ -553,6 +1051,20 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       refreshVerify: 'मैंने सत्यापित किया — रीफ़्रेश करें',
       verifyResent: 'सत्यापन ईमेल पुनः भेजा गया है। कृपया अपना इनबॉक्स जांचें।',
       verifyStillPending: 'सत्यापन अभी तक पूर्ण नहीं हुआ है। कृपया पहले अपने ईमेल में दिए गए लिंक पर क्लिक करें।',
+      continueWithPhone: 'मोबाइल नंबर से जारी रखें',
+      phoneLoginTitle: 'मोबाइल नंबर लॉगिन',
+      phoneRegisterTitle: 'मोबाइल नंबर से पंजीकरण',
+      mobileLabel: 'मोबाइल नंबर',
+      sendOtp: 'OTP भेजें',
+      verifyOtp: 'सत्यापित करें व आगे बढ़ें',
+      otpLabel: '6-अंकीय OTP कोड',
+      otpSentTo: 'सत्यापन कोड इस नंबर पर भेजा गया:',
+      resendOtp: 'OTP पुनः भेजें',
+      changeNumber: 'नंबर बदलें',
+      newUserPrompt: 'नए उपयोगकर्ता हैं?',
+      createAccountLink: 'खाता बनाएं',
+      alreadyHaveAccount: 'पहले से खाता है?',
+      signInLink: 'साइन इन करें',
     },
     audience: {
       all: 'सभी कार्यक्रम',
@@ -577,22 +1089,71 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       eventsInCity: 'कार्यक्रम —',
     },
     explore: {
-      searchPlaceholder: 'मजलिस, स्थान, ज़ाकिर या आयोजक खोजें...',
+      searchPlaceholder: 'कार्यक्रम, नाम या स्थान खोजें...',
       allCities: 'सभी शहर',
       allCategories: 'सभी श्रेणियां',
+      todayTab: 'आज',
       upcomingTab: 'आगामी',
+      allEventsTab: 'सभी कार्यक्रम',
       pastHistoryTab: 'पिछले कार्यक्रम (इतिहास)',
       foodAvailableOnly: 'तबर्रुक / नियाज़ उपलब्ध',
-      filterByDate: 'तारीख़ से फ़िल्टर करें',
-      noResults: 'कोई मेल खाने वाला कार्यक्रम नहीं मिला।',
+      filterByDate: 'तारीख़',
+      noResults: 'कोई मेल खाने वाला कार्यक्रम नहीं मिला। कृपया खोज या फ़िल्टर बदलें।',
+      noUpcomingResults: 'अभी कोई आगामी कार्यक्रम उपलब्ध नहीं है।',
+      filtersButton: 'फ़िल्टर',
+      applyFilters: 'फ़िल्टर लागू करें',
+      clearFilters: 'फ़िल्टर हटाएं',
+      clearAll: 'सब हटाएं',
+      clearAllFilters: 'सभी फ़िल्टर हटाएं',
+      mainCategoryLabel: 'मुख्य श्रेणी',
+      eventTypeLabel: 'कार्यक्रम प्रकार',
+      allEventTypes: 'सभी प्रकार',
+      locationLabel: 'स्थान',
+      areaLabel: 'क्षेत्र / इलाक़ा',
+      areaPlaceholder: 'जैसे डोंगरी, बांद्रा, कैंप...',
+      audienceLabel: 'श्रोता वर्ग',
+      audienceAll: 'सभी',
+      audienceEveryone: 'सभी के लिए कार्यक्रम',
+      audienceEveryoneShort: 'सभी',
+      audienceMen: 'पुरुषों के लिए कार्यक्रम',
+      audienceWomen: 'महिलाओं के लिए कार्यक्रम',
+      customDateRange: 'कस्टम तारीख़ रेंज',
+      fromDateLabel: 'से',
+      toDateLabel: 'तक',
+      recentSearches: 'हाल की खोजें',
+      clearHistory: 'इतिहास मिटाएं',
+      suggestionsLabel: 'सुझाव',
+      loadMore: 'और कार्यक्रम देखें',
+      loadingEvents: 'कार्यक्रम लोड हो रहे हैं...',
     },
     calendar: {
-      title: 'सामुदायिक कैलेंडर',
-      subtitle: 'कार्यक्रम देखने के लिए किसी भी चिह्नित तारीख़ पर टैप करें',
-      eventsOnDate: 'तारीख़ के कार्यक्रम:',
-      noEventsOnDate: 'इस तारीख़ को कोई कार्यक्रम निर्धारित नहीं है।',
+      title: 'शिया इस्लामिक व सामुदायिक कैलेंडर',
+      subtitle: 'भारतीय शिया चाँद देखने की घोषणा पर आधारित संयुक्त ग्रेगोरियन व हिजरी कैलेंडर',
+      eventsOnDate: 'सामुदायिक कार्यक्रम —',
+      noEventsOnDate: 'इस तारीख़ को कोई सामुदायिक कार्यक्रम निर्धारित नहीं है।',
       multiDay: 'बहु-दिवसीय',
       today: 'आज',
+      hijriTitle: 'भारतीय शिया हिजरी कैलेंडर',
+      hijriSubtitle: 'एक ही कैलेंडर में अंग्रेजी और भारतीय शिया हिजरी तारीख़ें',
+      religiousOccasions: 'शिया धार्मिक अवसर',
+      noOccasionsOnDate: 'इस हिजरी तारीख़ को कोई प्रमुख धार्मिक अवसर दर्ज नहीं है।',
+      upcomingOccasions: 'आगामी शिया धार्मिक अवसर',
+      confirmedStatus: 'पुष्ट (भारतीय चाँद दर्शन)',
+      estimatedStatus: 'अनुमानित (चाँद दिखने के अधीन)',
+      estimatedNote: 'प्रारंभिक भारतीय चंद्र अनुमान — भारतीय शिया हिलाल कमेटी की घोषणा के बाद स्वतः अद्यतन होता है।',
+      moonSightingSource: 'चाँद दर्शन स्रोत',
+      authorityLabel: 'भारतीय शिया हिलाल प्राधिकरण',
+      confirmedOn: 'पुष्टि तिथि',
+      monthLengthDays: 'दिन का हिजरी माह',
+      addEventOnDate: 'इस तारीख़ पर कार्यक्रम जोड़ें',
+      offlineCached: 'ऑफ़लाइन कैश्ड कैलेंडर',
+      historicalSignificance: 'ऐतिहासिक व धार्मिक महत्व',
+      legendTitle: 'धार्मिक अवसर व तिथि संकेत',
+      wiladatLabel: 'विलादत',
+      shahadatLabel: 'शहादत',
+      wafatLabel: 'वफ़ात',
+      eidLabel: 'ईद',
+      occasionLabel: 'अन्य अवसर',
     },
     details: {
       attendanceHeading: 'क्या आप इस कार्यक्रम में शामिल होंगे?',
@@ -609,24 +1170,41 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dateAndTime: 'तारीख़ और समय',
       duration: 'अवधि',
       preacher: 'ज़ाकिर / वक्ता',
+      madhkhwan: 'मदख़्वान / शायर',
+      nauhakhwan: 'नौहाख़्वान',
+      anjumanSangat: 'अंजुमन / संगत व नौहाख़्वान',
       organizer: 'आयोजक',
       venueAndMap: 'स्थान और पता',
+      graveyardName: 'क़ब्रिस्तान का नाम',
+      expiredDate: 'इंतिक़ाल (स्वर्गवास) की तारीख़',
+      fatehaRequestShort: 'सूरह-ए-फ़ातिहा की गुज़ारिश',
+      fatehaRequestNote: 'सूरह-ए-फ़ातिहा की गुज़ारिश · समय आवश्यक नहीं है',
       contact: 'संपर्क',
-      foodAndNiyaz: 'भोजन व तबर्रुक',
-      foodProvided: 'तबर्रुक / नियाज़ की व्यवस्था है',
-      noFoodInfo: 'भोजन व्यवस्था की जानकारी नहीं है',
+      foodAndNiyaz: 'नज़र / नियाज़',
+      foodProvided: 'नज़र / नियाज़',
+      noFoodInfo: 'जानकारी दर्ज नहीं',
+      niyazDineIn: 'डाइन इन',
+      niyazTakeAway: 'टेक अवे',
+      parkingLabel: 'पार्किंग उपलब्धता',
+      parkingTwoWheeler: 'दोपहिया वाहन',
+      parkingBoth: 'दोपहिया और चारपहिया दोनों',
+      parkingNotAvailable: 'पार्किंग उपलब्ध नहीं',
       additionalNotes: 'अतिरिक्त जानकारी',
       signInToRsvp: 'उपस्थिति दर्ज करने के लिए लॉगिन या साइन-अप करें',
       cancelledBanner: 'आयोजक द्वारा यह कार्यक्रम रद्द कर दिया गया है।',
       pastBanner: 'यह कार्यक्रम समाप्त हो चुका है और इतिहास में सुरक्षित है।',
     },
     myEvents: {
+      allResponded: 'आगामी',
       attendingYes: 'शामिल (हाँ)',
       attendingMaybe: 'शायद',
+      attendingNo: 'नहीं',
       createdByMe: 'मेरे बनाए हुए',
       history: 'इतिहास',
+      emptyAll: 'आपने अभी तक किसी आगामी कार्यक्रम पर हाँ, शायद या नहीं नहीं चुना है।',
       emptyAttending: 'आपने अभी तक किसी आगामी कार्यक्रम के लिए हाँ नहीं चुना है।',
       emptyMaybe: 'शायद के रूप में कोई कार्यक्रम चिह्नित नहीं है।',
+      emptyNo: 'नहीं के रूप में कोई आगामी कार्यक्रम चिह्नित नहीं है।',
       emptyCreated: 'आपने अभी तक कोई कार्यक्रम नहीं बनाया है।',
       emptyHistory: 'इतिहास में कोई पिछला कार्यक्रम नहीं है।',
     },
@@ -659,6 +1237,40 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       privacy: 'गोपनीयता सेटिंग्स',
       showProfileToOrganizers: 'व्यक्तिगत उपस्थिति निजी रखें',
       savedSuccess: 'सेटिंग्स सफलतापूर्वक सहेजी गईं।',
+      location: 'क्षेत्र / इलाक़ा',
+      accountCreated: 'खाता निर्माण तिथि',
+      verificationStatus: 'सत्यापन स्थिति',
+      verified: 'सत्यापित',
+      notVerified: 'सत्यापित नहीं',
+      notProvided: 'दर्ज नहीं',
+      myProfile: 'मेरी प्रोफ़ाइल',
+      myEvents: 'मेरे कार्यक्रम',
+      addNewEvent: 'नया कार्यक्रम जोड़ें',
+      draftEvents: 'ड्राफ़्ट कार्यक्रम',
+      pendingApproval: 'स्वीकृति लंबित',
+      publishedEvents: 'प्रकाशित कार्यक्रम',
+      settings: 'सेटिंग्स',
+      logout: 'लॉगआउट',
+      deleteAccount: 'खाता हटाएं',
+      dob: 'जन्म तिथि',
+      avatar: 'प्रोफ़ाइल फ़ोटो',
+      about: 'हमारे बारे में',
+      contact: 'संपर्क करें',
+      termsAndConditions: 'नियम और शर्तें',
+      privacyPolicy: 'गोपनीयता नीति',
+      supportEmail: 'सहायता ईमेल',
+      supportPhone: 'सहायता फ़ोन / WhatsApp',
+      editName: 'नाम संपादित करें',
+      editDob: 'जन्म तिथि चुनें',
+      selectGender: 'लिंग चुनें',
+      editMobile: 'मोबाइल नंबर अपडेट करें',
+      editEmail: 'ईमेल पता',
+      selectLanguage: 'भाषा चुनें',
+      changeAvatar: 'प्रोफ़ाइल फ़ोटो बदलें',
+      confirmLogoutTitle: 'शिया अपडेट्स से लॉगआउट करें?',
+      confirmLogoutMessage: 'आप अपने कार्यक्रम, उपस्थिति और अलर्ट प्रबंधित करने के लिए कभी भी पुनः साइन इन कर सकते हैं।',
+      notSet: 'सेट नहीं',
+      copied: 'कॉपी हो गया',
     },
     onboarding: {
       welcomeTitle: 'शिया अपडेट्स में आपका स्वागत है',
@@ -688,10 +1300,19 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       subtitle: 'एडमिन समीक्षा के लिए बैनर अनुरोध भेजें। स्वीकृत विज्ञापन प्रायोजित लेबल के साथ दिखेंगे।',
       businessName: 'व्यवसाय का नाम',
       businessCategory: 'व्यवसाय श्रेणी',
+      businessCategoryPlaceholder: 'उदा. हलाल कैटरिंग, इस्लामिक किताबें, वस्त्र',
       contactDetails: 'संपर्क फ़ोन / ईमेल',
       bannerTitle: 'बैनर शीर्षक',
       bannerSubtitle: 'संक्षिप्त विवरण',
       websiteLink: 'वेबसाइट या इंस्टाग्राम लिंक',
+      creativeBanner: 'क्रिएटिव बैनर फ़ोटो',
+      uploadBannerCta: 'क्रिएटिव बैनर अपलोड करें',
+      changeBanner: 'बैनर बदलें',
+      requiredDimension: 'किसी भी आकार की फ़ोटो अपलोड करें · 1200 × 675 px (16:9) में ऑटो क्रॉप · PNG, JPG या WebP',
+      bannerRequiredError: 'कृपया अपना क्रिएटिव बैनर फ़ोटो (1200 × 675 px) अपलोड करें।',
+      bannerDimensionError: 'बैनर छवि 16:9 (1200 × 675 px) अनुपात में होनी चाहिए।',
+      bannerTypeError: 'कृपया PNG, JPG या WebP छवि फ़ाइल अपलोड करें।',
+      bannerProcessing: 'बैनर की जांच हो रही है...',
       duration: 'अवधि',
       placement: 'स्थान',
       submitRequest: 'स्वीकृति के लिए भेजें',
@@ -708,7 +1329,78 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       reports: 'उपस्थिति रिपोर्ट',
       donations: 'दान रिकॉर्ड',
       notifications: 'सूचनाएं भेजें',
+      inteqal: 'इंतिक़ाल',
+      hijriCalendar: 'हिजरी चाँद दर्शन',
       settings: 'नीति व सेटिंग्स',
+    },
+    inteqal: {
+      menuTitle: 'इंतिक़ाल',
+      formTitle: 'इंतिक़ाल फ़ॉर्म',
+      formSubtitle: 'समुदाय के इंतिक़ाल अनुभाग में नमाज़-ए-जनाज़ा और दफ़न का विवरण प्रकाशित करें।',
+      innaLillahi: 'इन्ना लिल्लाहि व इन्ना इलैहि राजिऊन',
+      sectionTitle: 'इंतिक़ाल',
+      sectionSubtitle: 'देशभर की इंतिक़ाल, नमाज़-ए-जनाज़ा और नमाज़-ए-वहशत जानकारी',
+      postButton: 'इंतिक़ाल जोड़ें',
+      photoLabel: 'मरहूम / मरहूमा की फ़ोटो (वैकल्पिक)',
+      photoCta: 'फ़ोटो अपलोड करें',
+      photoChange: 'फ़ोटो बदलें',
+      photoHint: 'PNG, JPG या WebP · वैकल्पिक',
+      photoTypeError: 'कृपया PNG, JPG या WebP छवि फ़ाइल अपलोड करें।',
+      deceasedName: 'मरहूम / मरहूमा का नाम',
+      fatherName: 'वालिद (पिता) का नाम',
+      age: 'उम्र',
+      ageOptional: 'उम्र (वैकल्पिक)',
+      agePlaceholder: 'उदा. 68 वर्ष',
+      birthDateOptional: 'जन्म तिथि (वैकल्पिक)',
+      gender: 'लिंग',
+      male: 'पुरुष',
+      female: 'महिला',
+      burialDate: 'दफ़न / जनाज़ा की तारीख़',
+      burialTime: 'दफ़न का समय (नमाज़-ए-जनाज़ा)',
+      applicantName: 'आवेदक का नाम',
+      applicantContact: 'आवेदक का संपर्क नंबर',
+      applicantRelation: 'मरहूम से आवेदक का रिश्ता',
+      otherRelationPlaceholder: 'रिश्ता लिखें',
+      namazEWehshatHeading: 'नमाज़-ए-वहशत की गुज़ारिश',
+      namazEWehshatBody: 'मोमिनीन से गुज़ारिश है कि दफ़न की पहली रात को नमाज़-ए-वहशत अदा करें और सूरह फ़ातिहा की तिलावत फ़रमाएं।',
+      graveyardName: 'क़ब्रिस्तान का नाम',
+      graveyardLocation: 'क़ब्रिस्तान का स्थान / पता',
+      condolenceNotice: 'सूचना व ताज़ियत संदेश',
+      condolencePlaceholder: 'यदि आवेदक मरहूम के लिए कोई अतिरिक्त संदेश लिखना चाहते हैं (जैसे सोयम, मजलिस-ए-तरहीम आदि)...',
+      paymentSectionTitle: 'लिस्टिंग भुगतान',
+      listingFeeLabel: 'इंतिक़ाल शुल्क',
+      listingFeeNote: 'भुगतान पूरा होते ही आपकी इंतिक़ाल पोस्ट तुरंत इंतिक़ाल अनुभाग में लाइव हो जाएगी।',
+      payAndPublish: 'भुगतान करें व प्रकाशित करें',
+      publishedBanner: 'इंतिक़ाल अब इंतिक़ाल अनुभाग में लाइव है।',
+      noListings: 'अभी कोई इंतिक़ाल पोस्ट प्रकाशित नहीं हुई है।',
+      sonOf: 'सुपुत्र',
+      daughterOf: 'सुपुत्री',
+      applicantLabel: 'आवेदक',
+      yearsSuffix: 'वर्ष',
+    },
+    deceased: {
+      sectionTitle: 'मरहूम / मरहूमा का विवरण (Deceased Person Details)',
+      sectionSubtitle: 'सही संबंध स्वतः दिखाने के लिए कृपया क्रम से विवरण भरें।',
+      photoLabel: 'मरहूम / मरहूमा की तस्वीर अपलोड करें',
+      photoCta: 'तस्वीर अपलोड करें',
+      photoChange: 'तस्वीर बदलें',
+      photoHint: 'वैकल्पिक पोर्ट्रेट तस्वीर (JPG / PNG)।',
+      genderLabel: 'मरहूम / मरहूमा का लिंग',
+      male: 'पुरुष',
+      female: 'महिला',
+      selectGenderHint: 'पूरा नाम और पिता का नाम दर्ज करने के लिए पहले ऊपर लिंग चुनें।',
+      genderRequiredError: 'कृपया मरहूम / मरहूमा का लिंग (पुरुष या महिला) चुनें।',
+      fullNameLabel: 'मरहूम / मरहूमा का पूरा नाम',
+      fullNamePlaceholder: 'जैसे: मरहूम अली रज़ा / मरहूमा फ़ातिमा ज़हरा',
+      fullNameRequiredError: 'कृपया मरहूम / मरहूमा का पूरा नाम दर्ज करें।',
+      fatherNameLabel: 'पिता का पूरा नाम',
+      fatherNamePlaceholder: 'पिता का पूरा नाम लिखें (जैसे: मोहम्मद हुसैन)',
+      fatherNameRequiredError: 'इस कार्यक्रम के लिए पिता का पूरा नाम अनिवार्य है।',
+      sonOf: 'सुपुत्र',
+      daughterOf: 'सुपुत्री',
+      previewLabel: 'स्वतः संबंध पूर्वावलोकन',
+      conditionalToggleLabel: 'यह आयोजन किसी दिवंगत व्यक्ति (मरहूम / मरहूमा) की याद में है',
+      conditionalToggleHint: 'यदि यह मजलिस किसी विशेष मरहूम / मरहूमा के लिए है तो उनका विवरण जोड़ने के लिए इसे चुनें।',
     },
     statusLabels: {
       draft: 'ड्राफ़्ट',
@@ -716,6 +1408,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       cancelled: 'रद्द',
       completed: 'संपन्न',
       pending: 'समीक्षाधीन',
+      paymentPending: 'भुगतान लंबित',
+      paymentSuccessful: 'भुगतान सफल',
+      paymentFailed: 'भुगतान विफल',
       active: 'सक्रिय',
       inactive: 'निष्क्रिय',
       approved: 'स्वीकृत',
@@ -735,6 +1430,43 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       noEventsInRadius: 'आपके वर्तमान स्थान के 72 किमी के भीतर कोई कार्यक्रम नहीं मिला।',
       allWithinRadius: '72 किमी के भीतर सभी',
     },
+    namaz: {
+      modalTitle: 'दैनिक नमाज़ समय सूचनाएं',
+      modalSubtitle: 'आपके चुने हुए शहर के लिए शिया जाफ़री (इस्ना अशरी) दैनिक नमाज़ समय और अलर्ट।',
+      shortLabel: 'नमाज़ अलर्ट',
+      cityLabel: 'नमाज़ के समय के लिए शहर',
+      followCityLabel: 'शहर बदलने पर अपने-आप अपडेट करें',
+      todayScheduleTitle: 'आज की शिया नमाज़ समय-सारिणी',
+      nextPrayerLabel: 'अगली नमाज़',
+      enableAlertsLabel: 'दैनिक नमाज़ सूचनाओं की सदस्यता लें',
+      enableAlertsHint: 'अपने चुने हुए शहर में चयनित नमाज़ों के लिए समय पर अलर्ट प्राप्त करें।',
+      selectPrayersLabel: 'इन नमाज़ों के लिए सूचित करें',
+      leadTimeLabel: 'अलर्ट समय',
+      atPrayerTime: 'नमाज़ के समय पर',
+      tenMinBefore: '10 मिनट पहले',
+      fifteenMinBefore: '15 मिनट पहले',
+      browserNotificationsLabel: 'ब्राउज़र पुश अलर्ट',
+      browserAllowCta: 'ब्राउज़र अलर्ट अनुमति दें',
+      browserGranted: 'ब्राउज़र अलर्ट सक्षम हैं',
+      browserBlocked: 'ब्राउज़र सेटिंग्स में ब्लॉक है',
+      browserUnsupported: 'इन-ऐप अलर्ट सक्रिय हैं',
+      testAlertButton: 'परीक्षण अलर्ट',
+      saveSubscription: 'सदस्यता सहेजें',
+      savedToast: 'दैनिक नमाज़ सूचना प्राथमिकताएं सहेजी गईं।',
+      unsubscribeButton: 'सदस्यता रद्द करें',
+      subscribedStatus: 'सक्रिय',
+      unsubscribedStatus: 'निष्क्रिय',
+      signInToSync: 'सभी डिवाइस पर सिंक करने के लिए साइन इन करें।',
+      methodNote: 'शिया जाफ़री मानक (फ़ज्र 16°, मग़रिब 4°, इशा 14°) पर आधारित।',
+      fajr: 'फ़ज्र',
+      sunrise: 'तुलू (सूर्योदय)',
+      dhuhr: 'ज़ोहर',
+      asr: 'अस्र',
+      sunset: 'ग़ुरूब (सूर्यास्त)',
+      maghrib: 'मग़रिब',
+      isha: 'इशा',
+      midnight: 'निस्फ़-ए-शब',
+    },
   },
   ur: {
     appName: 'شیعہ اپڈیٹس',
@@ -743,6 +1475,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       home: 'ہوم',
       explore: 'تلاش کریں',
       calendar: 'کیلنڈر',
+      addEvent: 'پروگرام شامل کریں',
       myEvents: 'میرے پروگرام',
       profile: 'پروفائل',
     },
@@ -766,6 +1499,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       linkCopied: 'لنک کاپی ہو گیا!',
       donate: 'عطیہ دیں',
       promoteBusiness: 'کاروبار کی تشہیر',
+      inteqalAnnouncement: 'انتقال',
       organizerStudio: 'منتظم ڈیش بورڈ',
       adminPanel: 'ایڈمن پینل',
       detectLocation: 'شہر تلاش کریں',
@@ -781,6 +1515,14 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     auth: {
       modalTitle: 'لاگ ان یا سائن اپ کریں',
       modalSubtitle: 'Google کے ساتھ جاری رکھیں یا اپنے ای میل اور رابطہ تفصیلات کے ذریعے دستی رجسٹریشن کریں۔',
+      welcomeTitle: 'Welcome',
+      createAccountTitle: 'Create Account',
+      resetPasswordTitle: 'Reset Password',
+      resetPasswordSubtitle: 'پاس ورڈ ری سیٹ لنک حاصل کرنے کے لیے اپنا رجسٹرڈ ای میل پتہ درج کریں۔',
+      passwordUpdatedTitle: 'Password Updated',
+      passwordUpdatedSubtitle: 'اپنا ای میل ان باکس چیک کریں اور پاس ورڈ اپ ڈیٹ کرنے کے لیے ری سیٹ لنک کھولیں۔',
+      sendResetLink: 'ری سیٹ لنک بھیجیں',
+      backToLogin: 'لاگ ان پر واپس جائیں',
       loginTab: 'لاگ ان',
       registerTab: 'رجسٹریشن',
       orDivider: 'یا ای میل اور رابطہ نمبر استعمال کریں',
@@ -798,6 +1540,20 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       refreshVerify: 'تصدیق ہو گئی — ریفریش کریں',
       verifyResent: 'تصدیقی ای میل دوبارہ بھیج دیا گیا ہے۔ براہ کرم ان باکس چیک کریں۔',
       verifyStillPending: 'ابھی تصدیق موصول نہیں ہوئی۔ براہ کرم پہلے اپنے ای میل میں موجود لنک پر کلک کریں۔',
+      continueWithPhone: 'موبائل نمبر کے ساتھ جاری رکھیں',
+      phoneLoginTitle: 'موبائل نمبر لاگ ان',
+      phoneRegisterTitle: 'موبائل نمبر سے رجسٹریشن',
+      mobileLabel: 'موبائل نمبر',
+      sendOtp: 'OTP بھیجیں',
+      verifyOtp: 'تصدیق کریں اور آگے بڑھیں',
+      otpLabel: '6 ہندسوں کا OTP کوڈ',
+      otpSentTo: 'تصدیقی کوڈ اس نمبر پر بھیجا گیا:',
+      resendOtp: 'OTP دوبارہ بھیجیں',
+      changeNumber: 'نمبر تبدیل کریں',
+      newUserPrompt: 'نئے صارف ہیں؟',
+      createAccountLink: 'اکاؤنٹ بنائیں',
+      alreadyHaveAccount: 'پہلے سے اکاؤنٹ ہے؟',
+      signInLink: 'سائن ان کریں',
     },
     audience: {
       all: 'تمام پروگرام',
@@ -822,22 +1578,71 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       eventsInCity: 'پروگرام —',
     },
     explore: {
-      searchPlaceholder: 'مجلس، مقام، ذاکر یا منتظم تلاش کریں...',
+      searchPlaceholder: 'پروگرام، نام یا مقام تلاش کریں...',
       allCities: 'تمام شہر',
       allCategories: 'تمام زمرے',
+      todayTab: 'آج',
       upcomingTab: 'آنے والے',
+      allEventsTab: 'تمام پروگرام',
       pastHistoryTab: 'گزشتہ پروگرام (تاریخ)',
       foodAvailableOnly: 'تبرک / نیاز دستیاب',
-      filterByDate: 'تاریخ کے لحاظ سے فلٹر',
-      noResults: 'کوئی پروگرام نہیں ملا۔ براہ کرم فلٹر تبدیل کر کے دیکھیں۔',
+      filterByDate: 'تاریخ',
+      noResults: 'کوئی پروگرام نہیں ملا۔ براہ کرم تلاش یا فلٹر تبدیل کر کے دیکھیں۔',
+      noUpcomingResults: 'اس وقت کوئی آنے والا پروگرام دستیاب نہیں ہے۔',
+      filtersButton: 'فلٹرز',
+      applyFilters: 'فلٹرز لاگو کریں',
+      clearFilters: 'فلٹرز صاف کریں',
+      clearAll: 'سب صاف کریں',
+      clearAllFilters: 'تمام فلٹرز صاف کریں',
+      mainCategoryLabel: 'بنیادی زمرہ',
+      eventTypeLabel: 'پروگرام کی قسم',
+      allEventTypes: 'تمام اقسام',
+      locationLabel: 'مقام',
+      areaLabel: 'علاقہ / محلہ',
+      areaPlaceholder: 'مثلاً ڈونگری، باندرہ، کیمپ...',
+      audienceLabel: 'شرکاء',
+      audienceAll: 'سب',
+      audienceEveryone: 'سب کے لیے پروگرام',
+      audienceEveryoneShort: 'سب',
+      audienceMen: 'مرد حضرات کے لیے پروگرام',
+      audienceWomen: 'خواتین کے لیے پروگرام',
+      customDateRange: 'مخصوص تاریخیں',
+      fromDateLabel: 'از',
+      toDateLabel: 'تا',
+      recentSearches: 'حالیہ تلاش',
+      clearHistory: 'تاریخ صاف کریں',
+      suggestionsLabel: 'تجاویز',
+      loadMore: 'مزید پروگرام دیکھیں',
+      loadingEvents: 'پروگرام لوڈ ہو رہے ہیں...',
     },
     calendar: {
-      title: 'کمیونٹی کیلنڈر',
-      subtitle: 'پروگرام دیکھنے کے لیے کسی بھی نمایاں تاریخ پر ٹیپ کریں',
-      eventsOnDate: 'تاریخ کے پروگرام:',
-      noEventsOnDate: 'اس تاریخ کو کوئی پروگرام طے نہیں ہے۔',
+      title: 'شیعہ اسلامی و کمیونٹی کیلنڈر',
+      subtitle: 'ہندوستانی شیعہ رویتِ ہلال کے مطابق مشترکہ عیسوی و ہجری کیلنڈر',
+      eventsOnDate: 'کمیونٹی پروگرامز —',
+      noEventsOnDate: 'اس تاریخ کو کوئی کمیونٹی پروگرام طے نہیں ہے۔',
       multiDay: 'کئی دن',
       today: 'آج',
+      hijriTitle: 'ہندوستانی شیعہ ہجری کیلنڈر',
+      hijriSubtitle: 'ایک ہی کیلنڈر میں انگریزی اور ہندوستانی شیعہ ہجری تاریخیں',
+      religiousOccasions: 'شیعہ مذہبی ایام و مواقع',
+      noOccasionsOnDate: 'اس ہجری تاریخ کو کوئی اہم مذہبی موقع درج نہیں ہے۔',
+      upcomingOccasions: 'آنے والے اہم شیعہ مذہبی ایام',
+      confirmedStatus: 'تصدیق شدہ (ہندوستانی رویتِ ہلال)',
+      estimatedStatus: 'ممکنہ / متوقع (چاند نظر آنے سے مشروط)',
+      estimatedNote: 'ابتدائی ہندوستانی قمری اندازہ — ہلال کمیٹی کے اعلان کے بعد ایڈمن تصدیق سے خودکار طور پر اپڈیٹ ہوتا ہے۔',
+      moonSightingSource: 'رویتِ ہلال کا ذریعہ',
+      authorityLabel: 'ہندوستانی شیعہ ہلال اتھارٹی',
+      confirmedOn: 'تاریخِ تصدیق',
+      monthLengthDays: 'دن کا ہجری مہینہ',
+      addEventOnDate: 'اس تاریخ پر پروگرام شامل کریں',
+      offlineCached: 'آف لائن محفوظ کیلنڈر',
+      historicalSignificance: 'تاریخی و مذہبی اہمیت',
+      legendTitle: 'مذہبی ایام و تاریخ کے اشارے',
+      wiladatLabel: 'ولادت',
+      shahadatLabel: 'شہادت',
+      wafatLabel: 'وفات',
+      eidLabel: 'عید',
+      occasionLabel: 'دیگر مواقع',
     },
     details: {
       attendanceHeading: 'کیا آپ اس پروگرام میں شرکت کریں گے؟',
@@ -854,24 +1659,41 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dateAndTime: 'تاریخ اور وقت',
       duration: 'دورانیہ',
       preacher: 'ذاکر / مقرر',
+      madhkhwan: 'مدح خواں / شاعر',
+      nauhakhwan: 'نوحہ خواں',
+      anjumanSangat: 'انجمن / سنگت اور نوحہ خواں',
       organizer: 'منتظم',
       venueAndMap: 'مقام اور پتہ',
+      graveyardName: 'قبرستان کا نام',
+      expiredDate: 'تاریخِ وفات',
+      fatehaRequestShort: 'سورۂ فاتحہ کی گزارش',
+      fatehaRequestNote: 'سورۂ فاتحہ کی گزارش · وقت کی پابندی نہیں',
       contact: 'رابطہ نمبر',
-      foodAndNiyaz: 'تبرک و ضیافت',
-      foodProvided: 'تبرک / نیاز کا انتظام موجود ہے',
-      noFoodInfo: 'ضیافت کی تفصیل درج نہیں',
+      foodAndNiyaz: 'نذر / نیاز',
+      foodProvided: 'نذر / نیاز',
+      noFoodInfo: 'تفصیل درج نہیں',
+      niyazDineIn: 'ڈائن ان',
+      niyazTakeAway: 'ٹیک اوے',
+      parkingLabel: 'پارکنگ کی دستیابی',
+      parkingTwoWheeler: 'دو پہیہ گاڑی',
+      parkingBoth: 'دو اور چار پہیہ دونوں',
+      parkingNotAvailable: 'پارکنگ دستیاب نہیں',
       additionalNotes: 'مزید معلومات',
       signInToRsvp: 'حاضری درج کرنے کے لیے لاگ ان یا سائن اپ کریں',
       cancelledBanner: 'منتظم کی جانب سے یہ پروگرام منسوخ کر دیا گیا ہے۔',
       pastBanner: 'یہ پروگرام مکمل ہو چکا ہے اور تاریخ میں محفوظ ہے۔',
     },
     myEvents: {
+      allResponded: 'آنے والے',
       attendingYes: 'شرکت (ہاں)',
       attendingMaybe: 'شاید',
+      attendingNo: 'نہیں',
       createdByMe: 'میرے بنائے ہوئے',
       history: 'سابقہ پروگرام',
+      emptyAll: 'آپ نے ابھی تک کسی آنے والے پروگرام پر ہاں، شاید یا نہیں منتخب نہیں کیا۔',
       emptyAttending: 'آپ نے ابھی تک کسی آنے والے پروگرام کے لیے ہاں منتخب نہیں کیا۔',
       emptyMaybe: 'شاید کے طور پر کوئی پروگرام محفوظ نہیں۔',
+      emptyNo: 'نہیں کے طور پر کوئی آنے والا پروگرام محفوظ نہیں۔',
       emptyCreated: 'آپ نے ابھی تک کوئی پروگرام نہیں بنایا۔',
       emptyHistory: 'آپ کی تاریخ میں کوئی گزشتہ پروگرام موجود نہیں۔',
     },
@@ -904,6 +1726,40 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       privacy: 'رازداری کی ترتیبات',
       showProfileToOrganizers: 'انفرادی حاضری نجی رکھیں',
       savedSuccess: 'ترتیبات کامیابی سے محفوظ ہو گئیں۔',
+      location: 'علاقہ / لوکیشن',
+      accountCreated: 'اکاؤنٹ بننے کی تاریخ',
+      verificationStatus: 'تصدیق کی حیثیت',
+      verified: 'تصدیق شدہ',
+      notVerified: 'غیر تصدیق شدہ',
+      notProvided: 'درج نہیں',
+      myProfile: 'میرا پروفائل',
+      myEvents: 'میرے پروگرام',
+      addNewEvent: 'نیا پروگرام شامل کریں',
+      draftEvents: 'ڈرافٹ پروگرام',
+      pendingApproval: 'منظوری زیرِ التواء',
+      publishedEvents: 'شائع شدہ پروگرام',
+      settings: 'ترتیبات',
+      logout: 'لاگ آؤٹ',
+      deleteAccount: 'اکاؤنٹ حذف کریں',
+      dob: 'تاریخِ پیدائش',
+      avatar: 'پروفائل تصویر',
+      about: 'ہمارے بارے میں',
+      contact: 'رابطہ کریں',
+      termsAndConditions: 'شرائط و ضوابط',
+      privacyPolicy: 'رازداری کی پالیسی',
+      supportEmail: 'سپورٹ ای میل',
+      supportPhone: 'سپورٹ فون / واٹس ایپ',
+      editName: 'نام تبدیل کریں',
+      editDob: 'تاریخِ پیدائش منتخب کریں',
+      selectGender: 'جنس منتخب کریں',
+      editMobile: 'موبائل نمبر اپڈیٹ کریں',
+      editEmail: 'ای میل پتہ',
+      selectLanguage: 'زبان منتخب کریں',
+      changeAvatar: 'پروفائل تصویر تبدیل کریں',
+      confirmLogoutTitle: 'شیعہ اپڈیٹس سے لاگ آؤٹ کریں؟',
+      confirmLogoutMessage: 'آپ اپنے پروگرامز، حاضری اور الرٹس کے انتظام کے لیے کسی بھی وقت دوبارہ سائن ان کر سکتے ہیں۔',
+      notSet: 'درج نہیں',
+      copied: 'کاپی ہو گیا',
     },
     onboarding: {
       welcomeTitle: 'شیعہ اپڈیٹس میں خوش آمدید',
@@ -933,10 +1789,19 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       subtitle: 'ایڈمن کی منظوری کے لیے بینر جمع کرائیں۔ منظور شدہ اشتہارات اسپانسرڈ لیبل کے ساتھ دکھائے جائیں گے۔',
       businessName: 'کاروبار کا نام',
       businessCategory: 'کاروبار کی قسم',
+      businessCategoryPlaceholder: 'مثلاً حلال کیٹرنگ، اسلامی کتب، ملبوسات',
       contactDetails: 'رابطہ فون / ای میل',
       bannerTitle: 'بینر کا عنوان',
       bannerSubtitle: 'مختصر تفصیل',
       websiteLink: 'ویب سائٹ یا انسٹاگرام لنک',
+      creativeBanner: 'کریئیٹو بینر تصویر',
+      uploadBannerCta: 'کریئیٹو بینر اپلوڈ کریں',
+      changeBanner: 'بینر تبدیل کریں',
+      requiredDimension: 'کسی بھی سائز کی تصویر اپلوڈ کریں · 1200 × 675 px (16:9) میں کراپ کریں · PNG، JPG یا WebP',
+      bannerRequiredError: 'براہ کرم اپنی کریئیٹو بینر تصویر (1200 × 675 px) اپلوڈ کریں۔',
+      bannerDimensionError: 'بینر تصویر 16:9 (1200 × 675 px) تناسب میں ہونی چاہیے۔',
+      bannerTypeError: 'براہ کرم PNG، JPG یا WebP تصویر کی فائل اپلوڈ کریں۔',
+      bannerProcessing: 'بینر کی جانچ ہو رہی ہے...',
       duration: 'مدت',
       placement: 'مقام',
       submitRequest: 'منظوری کے لیے بھیجیں',
@@ -953,7 +1818,78 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       reports: 'حاضری رپورٹس',
       donations: 'عطیات کا ریکارڈ',
       notifications: 'اطلاعات بھیجیں',
+      inteqal: 'انتقال',
+      hijriCalendar: 'ہجری رویتِ ہلال',
       settings: 'پالیسی اور ترتیبات',
+    },
+    inteqal: {
+      menuTitle: 'انتقال',
+      formTitle: 'انتقال فارم',
+      formSubtitle: 'کمیونٹی کے انتقال سیکشن میں نمازِ جنازہ اور تدفین کی تفصیلات شائع کریں۔',
+      innaLillahi: 'انا للہ و انا الیہ راجعون',
+      sectionTitle: 'انتقال',
+      sectionSubtitle: 'ملک بھر کے انتقال، نمازِ جنازہ اور نمازِ وحشت کی تفصیلات',
+      postButton: 'انتقال شائع کریں',
+      photoLabel: 'مرحوم / مرحومہ کی تصویر (اختیاری)',
+      photoCta: 'تصویر اپلوڈ کریں',
+      photoChange: 'تصویر تبدیل کریں',
+      photoHint: 'PNG، JPG یا WebP · اختیاری',
+      photoTypeError: 'براہ کرم PNG، JPG یا WebP تصویر کی فائل اپلوڈ کریں۔',
+      deceasedName: 'مرحوم / مرحومہ کا نام',
+      fatherName: 'والد کا نام',
+      age: 'عمر',
+      ageOptional: 'عمر (اختیاری)',
+      agePlaceholder: 'مثلاً 68 سال',
+      birthDateOptional: 'تاریخِ پیدائش (اختیاری)',
+      gender: 'جنس',
+      male: 'مرد',
+      female: 'خاتون',
+      burialDate: 'تدفین / جنازہ کی تاریخ',
+      burialTime: 'تدفین کا وقت (نمازِ جنازہ)',
+      applicantName: 'درخواست گزار کا نام',
+      applicantContact: 'درخواست گزار کا رابطہ نمبر',
+      applicantRelation: 'مرحوم سے درخواست گزار کا رشتہ',
+      otherRelationPlaceholder: 'رشتہ تحریر کریں',
+      namazEWehshatHeading: 'نمازِ وحشت کی گزارش',
+      namazEWehshatBody: 'مومنین سے گزارش ہے کہ تدفین کی پہلی رات نمازِ وحشت ادا کریں اور سورہ فاتحہ کی تلاوت فرمائیں۔',
+      graveyardName: 'قبرستان کا نام',
+      graveyardLocation: 'قبرستان کا مقام / پتہ',
+      condolenceNotice: 'اعلان اور تعزیتی پیغام',
+      condolencePlaceholder: 'اگر درخواست گزار مرحوم کے لیے کوئی اضافی پیغام لکھنا چاہیں (مثلاً سوئم، مجلسِ ترحیم وغیرہ)...',
+      paymentSectionTitle: 'لسٹنگ کی ادائیگی',
+      listingFeeLabel: 'انتقال فیس',
+      listingFeeNote: 'ادائیگی مکمل ہوتے ہی آپ کی انتقال پوسٹ فوراً انتقال سیکشن میں لائیو ہو جائے گی۔',
+      payAndPublish: 'ادائیگی کریں اور شائع کریں',
+      publishedBanner: 'انتقال اب انتقال سیکشن میں لائیو ہے۔',
+      noListings: 'ابھی تک کوئی انتقال پوسٹ شائع نہیں ہوئی۔',
+      sonOf: 'ولد',
+      daughterOf: 'بنتِ',
+      applicantLabel: 'اعلان کنندہ',
+      yearsSuffix: 'سال',
+    },
+    deceased: {
+      sectionTitle: 'مرحوم / مرحومہ کی تفصیلات',
+      sectionSubtitle: 'درست رشتہ خودکار دکھانے کے لیے ترتیب وار تفصیلات درج کریں۔',
+      photoLabel: 'مرحوم / مرحومہ کی تصویر اپلوڈ کریں',
+      photoCta: 'تصویر اپلوڈ کریں',
+      photoChange: 'تصویر تبدیل کریں',
+      photoHint: 'اختیاری پورٹریٹ تصویر (JPG / PNG)۔',
+      genderLabel: 'مرحوم / مرحومہ کی جنس',
+      male: 'مرد',
+      female: 'خاتون',
+      selectGenderHint: 'پورا نام اور والد کا نام درج کرنے کے لیے پہلے اوپر جنس منتخب کریں۔',
+      genderRequiredError: 'براہ کرم مرحوم / مرحومہ کی جنس (مرد یا خاتون) منتخب کریں۔',
+      fullNameLabel: 'مرحوم / مرحومہ کا پورا نام',
+      fullNamePlaceholder: 'مثلاً: مرحوم علی رضا / مرحومہ فاطمہ زہرا',
+      fullNameRequiredError: 'براہ کرم مرحوم / مرحومہ کا پورا نام درج کریں۔',
+      fatherNameLabel: 'والد کا پورا نام',
+      fatherNamePlaceholder: 'والد کا پورا نام درج کریں (مثلاً: محمد حسین)',
+      fatherNameRequiredError: 'اس پروگرام کے لیے والد کا پورا نام لازمی ہے۔',
+      sonOf: 'ولد',
+      daughterOf: 'بنتِ',
+      previewLabel: 'خودکار رشتے کا پیش نظارہ',
+      conditionalToggleLabel: 'یہ اجتماع کسی مخصوص مرحوم / مرحومہ کے لیے ہے',
+      conditionalToggleHint: 'اگر یہ مجلس کسی مرحوم / مرحومہ کے ایصالِ ثواب کے لیے ہے تو ان کی تفصیلات شامل کرنے کے لیے اسے منتخب کریں۔',
     },
     statusLabels: {
       draft: 'ڈرافٹ',
@@ -961,6 +1897,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       cancelled: 'منسوخ',
       completed: 'مکمل',
       pending: 'زیرِ جائزہ',
+      paymentPending: 'ادائیگی زیرِ التوا',
+      paymentSuccessful: 'ادائیگی کامیاب',
+      paymentFailed: 'ادائیگی ناکام',
       active: 'فعال',
       inactive: 'غیر فعال',
       approved: 'منظور شدہ',
@@ -979,6 +1918,43 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
         'پروگرام صرف آپ کے موجودہ مقام سے 72 کلومیٹر کے دائرے میں ہی دیکھے جا سکتے ہیں اور ان پر کارروائی (شرکت، شیئرنگ، کیلنڈر یا راستہ) کی جا سکتی ہے۔',
       noEventsInRadius: 'آپ کے موجودہ مقام سے 72 کلومیٹر کے اندر کوئی پروگرام نہیں ملا۔',
       allWithinRadius: '72 کلومیٹر کے اندر تمام',
+    },
+    namaz: {
+      modalTitle: 'روزانہ نماز کے اوقات کی اطلاعات',
+      modalSubtitle: 'آپ کے منتخب شہر کے لیے شیعہ جعفری (اثنا عشری) روزانہ نماز کے اوقات اور الرٹس۔',
+      shortLabel: 'نماز الرٹس',
+      cityLabel: 'نماز کے اوقات کے لیے شہر',
+      followCityLabel: 'شہر تبدیل کرنے پر خودکار اپڈیٹ کریں',
+      todayScheduleTitle: 'آج کے شیعہ نماز کے اوقات',
+      nextPrayerLabel: 'اگلی نماز',
+      enableAlertsLabel: 'روزانہ نماز کی اطلاعات سبسکرائب کریں',
+      enableAlertsHint: 'اپنے منتخب شہر میں منتخب نمازوں کے لیے بروقت الرٹس حاصل کریں۔',
+      selectPrayersLabel: 'ان نمازوں کے لیے مطلع کریں',
+      leadTimeLabel: 'یاد دہانی کا وقت',
+      atPrayerTime: 'نماز کے وقت پر',
+      tenMinBefore: '10 منٹ پہلے',
+      fifteenMinBefore: '15 منٹ پہلے',
+      browserNotificationsLabel: 'براؤزر پش الرٹس',
+      browserAllowCta: 'براؤزر الرٹس کی اجازت دیں',
+      browserGranted: 'براؤزر الرٹس فعال ہیں',
+      browserBlocked: 'براؤزر سیٹنگز میں بلاک ہے',
+      browserUnsupported: 'ان ایپ الرٹس فعال ہیں',
+      testAlertButton: 'آزمائشی الرٹ',
+      saveSubscription: 'سبسکرپشن محفوظ کریں',
+      savedToast: 'روزانہ نماز الرٹ کی ترجیحات محفوظ ہو گئیں۔',
+      unsubscribeButton: 'سبسکرپشن ختم کریں',
+      subscribedStatus: 'سبسکرائب شدہ',
+      unsubscribedStatus: 'غیر فعال',
+      signInToSync: 'اپنے اکاؤنٹ کے ساتھ محفوظ کرنے کے لیے سائن ان کریں۔',
+      methodNote: 'شیعہ جعفری معیار (فجر 16°، مغرب 4°، عشاء 14°) کے مطابق۔',
+      fajr: 'فجر',
+      sunrise: 'طلوعِ آفتاب',
+      dhuhr: 'ظہر',
+      asr: 'عصر',
+      sunset: 'غروبِ آفتاب',
+      maghrib: 'مغرب',
+      isha: 'عشاء',
+      midnight: 'نصفِ شب',
     },
   },
 };

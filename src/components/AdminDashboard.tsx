@@ -1,53 +1,232 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Bell,
   Building2,
   Calendar,
-  Check,
-  Download,
+  CalendarDays,
+  ChevronRight,
+  CreditCard,
+  ExternalLink,
+  Eye,
+  FileText,
+  Globe2,
   HeartHandshake,
+  History,
+  Home,
+  Image as ImageIcon,
   LayoutDashboard,
+  Link2,
+  LogOut,
   MapPin,
+  Menu,
+  Mic,
+  MoonStar,
+  Package,
+  Pencil,
   Plus,
+  Receipt,
+  RotateCcw,
+  Search,
   Settings,
+  ShieldCheck,
+  Sparkles,
+  Store,
   Tags,
   Trash2,
+  TrendingUp,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import type {
+  AdminActivityLogRecord,
+  AdminCmsPageRecord,
+  AdminManagedPlatformSettings,
+  AdminModulePermissionKey,
+  AdminNotificationCampaign,
+  AdminPanelRole,
+  AdminRoleRecord,
   AppSettings,
+  BusinessProfile,
+  BusinessPromotionListing,
+  BusinessPromotionPackage,
+  BusinessPromotionPaymentRecord,
+  BusinessPromotionPricingRule,
+  BusinessStatus,
   CityItem,
   CommunityEvent,
+  DonationCampaign,
   DonationRecord,
   EventCategory,
+  EventSubcategory,
+  ExtendedPaymentMethod,
+  HijriMonthStartRecord,
+  InteqalAnnouncement,
   LanguageCode,
+  ModerationHistoryEntry,
+  OrganizerProfile,
+  PaymentTransactionRecord,
+  PreacherProfile,
+  PricingRuleRecord,
+  PromotionApprovalStatus,
+  PromotionPlacementOption,
   PromotionalBanner,
+  RolePermissionMatrixRecord,
+  TransactionStatus,
   UserProfile,
+  WorldwideLocationNode,
 } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { AVAILABLE_CATEGORY_ICONS, CategoryIcon } from './CategoryIcon';
 import { POSTER_PRESETS } from '../data/seedData';
+import { resolveEffectiveAdminRole } from '../data/adminSeedData';
 import {
   addDaysToDateStr,
-  exportRowsToCsv,
   getTodayDateStr,
   isPastEvent,
+  sanitizeExternalBannerUrl,
 } from '../utils/formatters';
+import {
+  formatIstDateTimeLabel,
+  getInteqalExpiryMs,
+  getInteqalLifecycleState,
+} from '../utils/inteqalExpiry';
+import {
+  extractInteqalDeceasedInfo,
+  getDeceasedGenderLabel,
+} from '../utils/deceasedPerson';
+import { UniversalImageUploader } from './UniversalImageUploader';
+import { HijriAdminSection } from './HijriAdminSection';
+import { AdminOverviewSection } from './admin/AdminOverviewSection';
+import { AdminEventsSection } from './admin/AdminEventsSection';
+import {
+  AdminActivitySection,
+  AdminCategoriesSection,
+} from './admin/AdminCategoriesActivitySection';
+import {
+  AdminOrganizersSection,
+  AdminPreachersSection,
+  AdminUsersDirectorySection,
+} from './admin/AdminUsersOrganizersSection';
+import { AdminLocationsMapSection } from './admin/AdminLocationsMapSection';
+import {
+  AdminMasterFinancialDashboard,
+  AdminPaymentsSection,
+  AdminPricingSection,
+  AdminRevenueReportsSection,
+} from './admin/AdminFinanceSection';
+import {
+  AdminBusinessPromotionSection,
+  type BusinessPromotionTab,
+} from './admin/AdminBusinessPromotionSection';
+import {
+  AdminDonationsSection,
+  type DonationSectionTab,
+} from './admin/AdminDonationsSection';
+import {
+  AdminActivityLogsSection,
+  AdminCmsSection,
+  AdminNotificationsSection,
+  AdminRolesSecuritySection,
+  AdminSettingsSection,
+} from './admin/AdminOperationsSection';
+import { canRoleAccessModule, type FullAdminSection } from './admin/AdminShared';
+
+export type AdminSection =
+  | FullAdminSection
+  | 'banners'
+  | 'cities'
+  | 'donations';
+
+const FINANCIAL_ONLY_SECTIONS = new Set<AdminSection>([
+  'financial_overview',
+  'event_revenue',
+  'promotion_revenue',
+  'donation_collections',
+  'payments',
+  'refunds',
+  'invoices',
+  'pricing',
+  'reports',
+  'promotion_pricing',
+  'promotion_payments',
+  'donation_dashboard',
+  'donation_records',
+  'donor_management',
+  'donation_campaigns',
+  'donation_receipts',
+  'donation_reports',
+  'donations',
+]);
 
 interface AdminDashboardProps {
   lang: LanguageCode;
+  onChangeLang?: (next: LanguageCode) => void;
   adminUid: string;
+  currentAdminName?: string;
+  currentAdminEmail?: string;
+  isPlatformOwner?: boolean;
+  adminRecords?: AdminRoleRecord[];
   events: CommunityEvent[];
   categories: EventCategory[];
   cities: CityItem[];
   banners: PromotionalBanner[];
   users: UserProfile[];
   donations: DonationRecord[];
+  inteqalAnnouncements: InteqalAnnouncement[];
+  moderationHistory?: ModerationHistoryEntry[];
+  hijriMonthStarts?: HijriMonthStartRecord[];
   appSettings: AppSettings | null;
+  initialSection?: AdminSection;
+  // Extended Worldwide Admin Datasets
+  organizers?: OrganizerProfile[];
+  preachers?: PreacherProfile[];
+  worldwideLocations?: WorldwideLocationNode[];
+  pricingRules?: PricingRuleRecord[];
+  transactions?: PaymentTransactionRecord[];
+  businesses?: BusinessProfile[];
+  businessPromotions?: BusinessPromotionListing[];
+  promotionPlacements?: PromotionPlacementOption[];
+  promotionPackages?: BusinessPromotionPackage[];
+  promotionPricingRules?: BusinessPromotionPricingRule[];
+  promotionPayments?: BusinessPromotionPaymentRecord[];
+  donationCampaigns?: DonationCampaign[];
+  cmsPages?: AdminCmsPageRecord[];
+  campaigns?: AdminNotificationCampaign[];
+  activityLogs?: AdminActivityLogRecord[];
+  rolePermissions?: RolePermissionMatrixRecord[];
+  platformSettings?: AdminManagedPlatformSettings;
+  // Action Handlers
   onExitAdmin: () => void;
+  onGoToHome?: () => void;
+  onLogout?: () => void;
+  onCreateEvent?: () => void;
+  onEditEvent?: (ev: CommunityEvent) => void;
+  onEditInteqal?: (item: InteqalAnnouncement) => void;
+  onSaveFullEvent?: (
+    payload: Omit<
+      CommunityEvent,
+      'yesCount' | 'noCount' | 'maybeCount' | 'totalResponses' | 'createdAt' | 'updatedAt'
+    >,
+    isNew: boolean
+  ) => Promise<void>;
+  onExtendListing?: (ev: CommunityEvent, extraDays: number) => Promise<void>;
   onSaveCategory: (cat: Omit<EventCategory, 'createdAt' | 'updatedAt'>, isNew: boolean) => Promise<void>;
+  onSaveSubcategories: (categoryId: string, subcategories: EventSubcategory[]) => Promise<void>;
+  onRenameSubcategory: (
+    categoryId: string,
+    subcategories: EventSubcategory[],
+    oldName: string,
+    newName: string,
+    syncEvents: boolean
+  ) => Promise<number>;
+  onDeleteSubcategory: (
+    categoryId: string,
+    remainingSubcategories: EventSubcategory[],
+    deletedName: string,
+    reassignToName?: string
+  ) => Promise<number>;
   onSaveCity: (city: Omit<CityItem, 'createdAt'>, isNew: boolean) => Promise<void>;
   onUpdateEventModeration: (
     eventId: string,
@@ -56,13 +235,19 @@ interface AdminDashboardProps {
   onDeleteEvent: (eventId: string) => Promise<void>;
   onUpdateBanner: (
     bannerId: string,
-    updates: Partial<Pick<PromotionalBanner, 'status' | 'startDate' | 'endDate' | 'placement'>>
+    updates: Partial<Pick<PromotionalBanner, 'status' | 'startDate' | 'endDate' | 'placement' | 'linkUrl'>>
   ) => Promise<void>;
   onCreateCommunityBanner: (
     input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
   onDeleteBanner: (bannerId: string) => Promise<void>;
   onUpdateUserRole: (uid: string, role: UserProfile['role'], isActive: boolean) => Promise<void>;
+  onUpdateInteqalStatus: (announcementId: string, status: InteqalAnnouncement['status']) => Promise<void>;
+  onDeleteInteqal: (announcementId: string) => Promise<void>;
+  onSaveHijriMonthStart?: (
+    input: Omit<HijriMonthStartRecord, 'id' | 'updatedByUid' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onDeleteHijriMonthStart?: (monthId: string) => Promise<void>;
   onBroadcastNotification: (input: {
     targetUid: string;
     city: string;
@@ -71,32 +256,166 @@ interface AdminDashboardProps {
     type: 'announcement';
   }) => Promise<void>;
   onSaveSettings: (settings: Omit<AppSettings, 'updatedAt'>) => Promise<void>;
+  onSaveOrganizer?: (
+    input: Omit<OrganizerProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<void>;
+  onDeleteOrganizer?: (id: string) => Promise<void>;
+  onSavePreacher?: (
+    input: Omit<PreacherProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<void>;
+  onDeletePreacher?: (id: string) => Promise<void>;
+  onSaveLocation?: (
+    input: Omit<WorldwideLocationNode, 'id' | 'createdAt'> & { id?: string }
+  ) => Promise<void>;
+  onDeleteLocation?: (id: string) => Promise<void>;
+  onSavePricingRule?: (rule: PricingRuleRecord) => Promise<void>;
+  onUpdateTransactionStatus?: (
+    txn: PaymentTransactionRecord,
+    nextStatus: TransactionStatus,
+    refundReason?: string
+  ) => Promise<void>;
+  onSaveBusiness?: (
+    input: Omit<BusinessProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<void>;
+  onUpdateBusinessStatus?: (business: BusinessProfile, status: BusinessStatus) => Promise<void>;
+  onSaveBusinessPromotion?: (
+    input: Omit<BusinessPromotionListing, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => Promise<void>;
+  onUpdateBusinessPromotionStatus?: (
+    promotion: BusinessPromotionListing,
+    approvalStatus: PromotionApprovalStatus,
+    paymentStatus?: BusinessPromotionListing['paymentStatus']
+  ) => Promise<void>;
+  onSavePromotionPlacement?: (placement: PromotionPlacementOption) => Promise<void>;
+  onSavePromotionPackage?: (
+    pkg: Omit<BusinessPromotionPackage, 'id' | 'updatedAt'> & { id?: string }
+  ) => Promise<void>;
+  onSavePromotionPricingRule?: (rule: BusinessPromotionPricingRule) => Promise<void>;
+  onRecordPromotionPayment?: (input: {
+    business: BusinessProfile;
+    promotion: BusinessPromotionListing;
+    packageName: string;
+    amount: number;
+    currency: BusinessPromotionPaymentRecord['currency'];
+    paymentMethod: ExtendedPaymentMethod;
+    paymentGateway: BusinessPromotionPaymentRecord['paymentGateway'];
+    transactionRef: string;
+    isManualOffline?: boolean;
+    offlineReferenceNotes?: string;
+    autoActivatePromotion?: boolean;
+  }) => Promise<void>;
+  onSaveDonationCampaign?: (
+    input: Omit<DonationCampaign, 'id' | 'createdAt'> & { id?: string }
+  ) => Promise<void>;
+  onSaveDonationRecord?: (
+    input: Omit<DonationRecord, 'id' | 'receiptNumber' | 'createdAt'> & { id?: string }
+  ) => Promise<void>;
+  onRefundDonation?: (donation: DonationRecord, reason: string) => Promise<void>;
+  onSaveCmsPage?: (page: AdminCmsPageRecord) => Promise<void>;
+  onSendCampaign?: (
+    input: Omit<AdminNotificationCampaign, 'id' | 'createdAt'>
+  ) => Promise<void>;
+  onSaveRolePermission?: (record: RolePermissionMatrixRecord) => Promise<void>;
+  onSavePlatformSettings?: (next: AdminManagedPlatformSettings) => void;
+  onRecordActivityLog?: (input: {
+    action: string;
+    module: AdminModulePermissionKey | 'auth';
+    targetLabel?: string;
+    details: string;
+  }) => Promise<void>;
 }
 
-type AdminSection =
-  | 'overview'
-  | 'events'
-  | 'categories'
-  | 'banners'
-  | 'cities'
-  | 'users'
-  | 'reports'
-  | 'donations'
-  | 'notifications'
-  | 'settings';
+const SECTION_LABELS: Record<AdminSection, string> = {
+  overview: 'Dashboard',
+  events: 'Event Management',
+  categories: 'Event Categories',
+  activity: 'Registrations & Activity',
+  inteqal: 'Inteqal Listings',
+  hijriCalendar: 'Hijri Calendar',
+  banners: 'Promotional Banners',
+  users: 'Users Directory',
+  organizers: 'Organizers',
+  preachers: 'Preachers Database',
+  locations: 'Locations & Event Map',
+  cities: 'Locations & Event Map',
+  financial_overview: 'Financial Overview',
+  event_revenue: 'Event Listing Revenue',
+  promotion_revenue: 'Business Promotion Revenue',
+  donation_collections: 'Donation Collections',
+  payments: 'All Transactions',
+  refunds: 'Refund Management',
+  invoices: 'Invoices & Receipts',
+  pricing: 'Event Listing Pricing',
+  reports: 'Financial Reports',
+  business_dashboard: 'Business Promotion Dashboard',
+  business_directory: 'Business Directory',
+  business_listings: 'Business Listings',
+  active_promotions: 'Active Promotions',
+  promotion_packages: 'Promotion Packages',
+  promotion_pricing: 'Promotion Pricing',
+  promotion_payments: 'Promotion Payments',
+  donation_dashboard: 'Donation Dashboard',
+  donation_records: 'Donation Records',
+  donor_management: 'Donor Management',
+  donation_campaigns: 'Donation Campaigns',
+  donation_receipts: 'Donation Receipts',
+  donation_reports: 'Donation Reports',
+  donations: 'Donation Dashboard',
+  notifications: 'Notification Centre',
+  cms: 'Content Management (CMS)',
+  admins: 'Admin & Role Matrix',
+  settings: 'System Settings',
+  logs: 'Activity & Security Logs',
+};
 
 export function AdminDashboard({
   lang,
+  onChangeLang,
   adminUid,
+  currentAdminName = 'Platform Admin',
+  currentAdminEmail = '',
+  isPlatformOwner = false,
+  adminRecords = [],
   events,
   categories,
   cities,
   banners,
   users,
   donations,
+  inteqalAnnouncements,
+  moderationHistory = [],
+  hijriMonthStarts = [],
   appSettings,
+  initialSection = 'overview',
+  organizers = [],
+  preachers = [],
+  worldwideLocations = [],
+  pricingRules = [],
+  transactions = [],
+  businesses = [],
+  businessPromotions = [],
+  promotionPlacements = [],
+  promotionPackages = [],
+  promotionPricingRules = [],
+  promotionPayments = [],
+  donationCampaigns = [],
+  cmsPages = [],
+  campaigns = [],
+  activityLogs = [],
+  rolePermissions = [],
+  platformSettings,
   onExitAdmin,
+  onGoToHome,
+  onLogout,
+  onCreateEvent,
+  onEditEvent,
+  onEditInteqal,
+  onSaveFullEvent,
+  onExtendListing,
   onSaveCategory,
+  onSaveSubcategories,
+  onRenameSubcategory,
+  onDeleteSubcategory,
   onSaveCity,
   onUpdateEventModeration,
   onDeleteEvent,
@@ -104,109 +423,316 @@ export function AdminDashboard({
   onCreateCommunityBanner,
   onDeleteBanner,
   onUpdateUserRole,
-  onBroadcastNotification,
+  onUpdateInteqalStatus,
+  onDeleteInteqal,
+  onSaveHijriMonthStart,
+  onDeleteHijriMonthStart,
   onSaveSettings,
+  onSaveOrganizer,
+  onDeleteOrganizer,
+  onSavePreacher,
+  onDeletePreacher,
+  onSaveLocation,
+  onDeleteLocation,
+  onSavePricingRule,
+  onUpdateTransactionStatus,
+  onSaveBusiness,
+  onUpdateBusinessStatus,
+  onSaveBusinessPromotion,
+  onUpdateBusinessPromotionStatus,
+  onSavePromotionPlacement,
+  onSavePromotionPackage,
+  onSavePromotionPricingRule,
+  onRecordPromotionPayment,
+  onSaveDonationCampaign,
+  onSaveDonationRecord,
+  onRefundDonation,
+  onSaveCmsPage,
+  onSendCampaign,
+  onSaveRolePermission,
+  onSavePlatformSettings,
+  onRecordActivityLog,
 }: AdminDashboardProps) {
   const t = TRANSLATIONS[lang];
   const todayStr = getTodayDateStr();
-  const [section, setSection] = useState<AdminSection>('overview');
 
-  // Category Form State
-  const [editingCat, setEditingCat] = useState<EventCategory | null>(null);
-  const [catName, setCatName] = useState('');
-  const [catNameHi, setCatNameHi] = useState('');
-  const [catNameUr, setCatNameUr] = useState('');
-  const [catIcon, setCatIcon] = useState('mic');
-  const [catColor, setCatColor] = useState('#064E3B');
-  const [catSort, setCatSort] = useState(categories.length + 1);
+  const normalizeInitial = (s: AdminSection): AdminSection => {
+    if (s === 'cities') return 'locations';
+    if (s === 'donations') return 'donation_dashboard';
+    return s;
+  };
 
-  // City Form State
-  const [cityName, setCityName] = useState('');
-  const [cityState, setCityState] = useState('');
-  const [cityCountry, setCityCountry] = useState('India');
+  const [section, setSection] = useState<AdminSection>(normalizeInitial(initialSection));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [dateRangeFilter, setDateRangeFilter] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [bellOpen, setBellOpen] = useState(false);
 
-  // Community Banner Form State
+  // Active Role & Owner Preview Switcher
+  const baseRole = resolveEffectiveAdminRole(isPlatformOwner);
+  const [previewRole, setPreviewRole] = useState<AdminPanelRole>(baseRole);
+  const activeRole: AdminPanelRole = isPlatformOwner ? previewRole : baseRole;
+
+  const canViewFinancials = useMemo(() => {
+    if (activeRole === 'organizer') return false;
+    const roleEntry = rolePermissions.find((r) => r.id === activeRole);
+    if (roleEntry) return Boolean(roleEntry.canAccessFinancials);
+    return activeRole === 'owner' || activeRole === 'super_admin' || activeRole === 'admin';
+  }, [activeRole, rolePermissions]);
+
+  // Event Deep-Links into Events Screen
+  const [selectedEventForDetails, setSelectedEventForDetails] = useState<CommunityEvent | null>(null);
+  const [eventViewTrigger, setEventViewTrigger] = useState<'list' | 'create'>('list');
+
+  // Legacy Inteqal inspector state
+  const [inspectedInteqalId, setInspectedInteqalId] = useState<string | null>(null);
+  const [confirmDeleteInteqalId, setConfirmDeleteInteqalId] = useState<string | null>(null);
+
+  // Legacy Banner composer state
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerSubtitle, setBannerSubtitle] = useState('');
-  const [bannerType, setBannerType] = useState<'community' | 'announcement'>('community');
-  const [bannerCity, setBannerCity] = useState('Mumbai');
+  const [bannerType, setBannerType] = useState<'community' | 'announcement' | 'sponsored'>('community');
+  const [bannerCity, setBannerCity] = useState(cities[0]?.name || 'Mumbai');
+  const [bannerLinkUrl, setBannerLinkUrl] = useState('');
+  const [bannerLinkError, setBannerLinkError] = useState<string | null>(null);
   const [bannerImage, setBannerImage] = useState(POSTER_PRESETS[0].url);
+  const [editingBannerLinkId, setEditingBannerLinkId] = useState<string | null>(null);
+  const [editingBannerLinkValue, setEditingBannerLinkValue] = useState('');
+  const [editingBannerLinkError, setEditingBannerLinkError] = useState<string | null>(null);
+  const [savingBannerLink, setSavingBannerLink] = useState(false);
 
-  // Notification Broadcast State
-  const [notifCity, setNotifCity] = useState('All');
-  const [notifTitle, setNotifTitle] = useState('');
-  const [notifMsg, setNotifMsg] = useState('');
-  const [notifSent, setNotifSent] = useState(false);
+  // Date-range filtered events for dashboard/reports when not 'all'
+  const dateScopedEvents = useMemo(() => {
+    if (dateRangeFilter === 'all') return events;
+    const days = dateRangeFilter === '7d' ? 7 : dateRangeFilter === '30d' ? 30 : 90;
+    const cutoff = addDaysToDateStr(todayStr, -days);
+    return events.filter((e) => e.eventDate >= cutoff || !isPastEvent(e, todayStr));
+  }, [events, dateRangeFilter, todayStr]);
 
-  // Settings State
-  const [retentionDays, setRetentionDays] = useState(appSettings?.pastEventRetentionDays ?? 30);
-  const [autoArchive, setAutoArchive] = useState(appSettings?.autoArchivePastEvents ?? true);
-  const [defaultCity, setDefaultCity] = useState(appSettings?.defaultCity ?? 'Mumbai');
-  const [settingsSaved, setSettingsSaved] = useState(false);
+  // Ensure organizer preview cannot remain parked on restricted financial screens
+  useEffect(() => {
+    if (!canViewFinancials && FINANCIAL_ONLY_SECTIONS.has(section)) {
+      setSection('overview');
+    }
+  }, [canViewFinancials, section]);
 
-  const pendingBanners = useMemo(
-    () => banners.filter((b) => b.status === 'pending'),
+  const navigateTo = (next: AdminSection) => {
+    if (!canViewFinancials && FINANCIAL_ONLY_SECTIONS.has(next)) {
+      return;
+    }
+    setSection(next);
+    setMobileNavOpen(false);
+    setGlobalQuery('');
+  };
+
+  // Global Search Results across modules
+  const globalMatches = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: Array<{
+      id: string;
+      kind: string;
+      label: string;
+      sub: string;
+      onClick: () => void;
+    }> = [];
+
+    for (const ev of events) {
+      if (
+        `${ev.title} ${ev.city || ''} ${ev.organizerName || ''} ${ev.categoryName}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        results.push({
+          id: `ev_${ev.id}`,
+          kind: 'Event',
+          label: ev.title,
+          sub: `${ev.city ? `${ev.city} · ` : ''}${ev.eventDate}`,
+          onClick: () => {
+            setSelectedEventForDetails(ev);
+            setEventViewTrigger('list');
+            navigateTo('events');
+          },
+        });
+      }
+      if (results.length >= 4) break;
+    }
+
+    for (const u of users) {
+      if (`${u.displayName} ${u.email || ''} ${u.city}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `usr_${u.uid}`,
+          kind: 'User',
+          label: u.displayName,
+          sub: `${u.city} · ${u.role}`,
+          onClick: () => navigateTo('users'),
+        });
+      }
+      if (results.length >= 7) break;
+    }
+
+    for (const org of organizers) {
+      if (`${org.organizationName} ${org.name} ${org.city}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `org_${org.id}`,
+          kind: 'Organizer',
+          label: org.organizationName,
+          sub: `${org.city}, ${org.country}`,
+          onClick: () => navigateTo('organizers'),
+        });
+      }
+      if (results.length >= 10) break;
+    }
+
+    for (const pr of preachers) {
+      if (`${pr.name} ${pr.city} ${pr.country}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `pr_${pr.id}`,
+          kind: 'Preacher',
+          label: pr.name,
+          sub: `${pr.city}, ${pr.country}`,
+          onClick: () => navigateTo('preachers'),
+        });
+      }
+      if (results.length >= 12) break;
+    }
+
+    if (canViewFinancials) {
+      for (const txn of transactions) {
+        if (`${txn.invoiceNumber} ${txn.transactionRef} ${txn.userName}`.toLowerCase().includes(q)) {
+          results.push({
+            id: `txn_${txn.id}`,
+            kind: 'Invoice',
+            label: txn.invoiceNumber,
+            sub: `${txn.userName} · ${txn.status}`,
+            onClick: () => navigateTo('payments'),
+          });
+        }
+        if (results.length >= 15) break;
+      }
+    }
+
+    return results;
+  }, [globalQuery, events, users, organizers, preachers, transactions, canViewFinancials]);
+
+  const expiringSoonCount = useMemo(() => {
+    const next7 = addDaysToDateStr(todayStr, 7);
+    return events.filter((e) => {
+      const end = e.endDate || e.eventDate;
+      return e.status === 'published' && end >= todayStr && end <= next7;
+    }).length;
+  }, [events, todayStr]);
+
+  const pendingBannersCount = useMemo(
+    () => banners.filter((b) => b.status === 'pending').length,
     [banners]
   );
 
-  const totalConfirmedAttendance = useMemo(
-    () => events.reduce((acc, e) => acc + (e.yesCount || 0), 0),
-    [events]
-  );
-
-  const totalDonationInr = useMemo(
-    () => donations.reduce((acc, d) => acc + (d.amountInr || 0), 0),
-    [donations]
-  );
-
-  const handleSaveCategorySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!catName.trim()) return;
-    await onSaveCategory(
-      {
-        id: editingCat?.id || '',
-        name: catName.trim(),
-        nameHi: catNameHi.trim() || undefined,
-        nameUr: catNameUr.trim() || undefined,
-        iconName: catIcon,
-        colorHex: catColor,
-        isActive: editingCat ? editingCat.isActive : true,
-        sortOrder: Number(catSort) || 1,
-      },
-      !editingCat
-    );
-    setEditingCat(null);
-    setCatName('');
-    setCatNameHi('');
-    setCatNameUr('');
-  };
-
-  const handleAddCitySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cityName.trim() || !cityState.trim()) return;
-    await onSaveCity(
-      {
-        id: '',
-        name: cityName.trim(),
-        state: cityState.trim(),
-        country: cityCountry.trim() || 'India',
-        isActive: true,
-        sortOrder: cities.length + 1,
-      },
-      true
-    );
-    setCityName('');
-    setCityState('');
-  };
+  const navGroups: Array<{
+    heading: string;
+    items: Array<{
+      id: AdminSection;
+      label: string;
+      icon: typeof LayoutDashboard;
+      badge?: number;
+      financialOnly?: boolean;
+      moduleKey?: AdminModulePermissionKey;
+    }>;
+  }> = [
+    {
+      heading: 'Overview',
+      items: [
+        { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, moduleKey: 'dashboard' },
+      ],
+    },
+    {
+      heading: 'Events & Discovery',
+      items: [
+        { id: 'events', label: 'Event Management', icon: Calendar, badge: events.length, moduleKey: 'events' },
+        { id: 'categories', label: 'Event Categories', icon: Tags, moduleKey: 'categories' },
+        { id: 'activity', label: 'Registrations & Activity', icon: Activity, moduleKey: 'activity' },
+        { id: 'inteqal', label: 'Inteqal Listings', icon: HeartHandshake, badge: inteqalAnnouncements.length },
+        { id: 'hijriCalendar', label: 'Hijri Calendar', icon: MoonStar },
+        { id: 'banners', label: 'Promotional Banners', icon: ImageIcon, badge: pendingBannersCount || undefined },
+      ],
+    },
+    {
+      heading: 'Community & Geography',
+      items: [
+        { id: 'users', label: 'Users', icon: Users, moduleKey: 'users' },
+        { id: 'organizers', label: 'Organizers', icon: Building2, moduleKey: 'organizers' },
+        { id: 'preachers', label: 'Preachers', icon: Mic, moduleKey: 'preachers' },
+        { id: 'locations', label: 'Locations & Map', icon: Globe2, moduleKey: 'locations' },
+      ],
+    },
+    {
+      heading: 'REVENUE & PAYMENTS',
+      items: [
+        { id: 'financial_overview', label: 'Financial Overview', icon: Wallet, financialOnly: true, moduleKey: 'reports' },
+        { id: 'event_revenue', label: 'Event Listing Revenue', icon: Calendar, financialOnly: true, moduleKey: 'reports' },
+        { id: 'promotion_revenue', label: 'Business Promotion Revenue', icon: Store, financialOnly: true, moduleKey: 'reports' },
+        { id: 'donation_collections', label: 'Donation Collections', icon: HeartHandshake, financialOnly: true, moduleKey: 'donations' },
+        { id: 'payments', label: 'All Transactions', icon: CreditCard, financialOnly: true, moduleKey: 'payments' },
+        { id: 'refunds', label: 'Refund Management', icon: RotateCcw, financialOnly: true, moduleKey: 'payments' },
+        { id: 'invoices', label: 'Invoices & Receipts', icon: Receipt, financialOnly: true, moduleKey: 'payments' },
+        { id: 'pricing', label: 'Event Listing Pricing', icon: TrendingUp, financialOnly: true, moduleKey: 'pricing' },
+        { id: 'reports', label: 'Financial Reports', icon: FileText, financialOnly: true, moduleKey: 'reports' },
+      ],
+    },
+    {
+      heading: 'BUSINESS PROMOTION',
+      items: [
+        { id: 'business_dashboard', label: 'Business Dashboard', icon: Store, moduleKey: 'businesses' },
+        { id: 'business_directory', label: 'Business Directory', icon: Building2, badge: businesses.length || undefined, moduleKey: 'businesses' },
+        { id: 'business_listings', label: 'Business Listings', icon: Sparkles, moduleKey: 'businesses' },
+        { id: 'active_promotions', label: 'Active Promotions', icon: MapPin, moduleKey: 'businesses' },
+        { id: 'promotion_packages', label: 'Promotion Packages', icon: Package, moduleKey: 'businesses' },
+        { id: 'promotion_pricing', label: 'Promotion Pricing', icon: TrendingUp, financialOnly: true, moduleKey: 'pricing' },
+        { id: 'promotion_payments', label: 'Promotion Payments', icon: CreditCard, financialOnly: true, moduleKey: 'payments' },
+      ],
+    },
+    {
+      heading: 'SUPPORT THE COMMUNITY',
+      items: [
+        { id: 'donation_dashboard', label: 'Donation Dashboard', icon: HeartHandshake, financialOnly: true, moduleKey: 'donations' },
+        { id: 'donation_records', label: 'Donation Records', icon: CreditCard, badge: donations.length || undefined, financialOnly: true, moduleKey: 'donations' },
+        { id: 'donor_management', label: 'Donor Management', icon: Users, financialOnly: true, moduleKey: 'donations' },
+        { id: 'donation_campaigns', label: 'Donation Campaigns', icon: Sparkles, financialOnly: true, moduleKey: 'donations' },
+        { id: 'donation_receipts', label: 'Donation Receipts', icon: Receipt, financialOnly: true, moduleKey: 'donations' },
+        { id: 'donation_reports', label: 'Donation Reports', icon: FileText, financialOnly: true, moduleKey: 'donations' },
+      ],
+    },
+    {
+      heading: 'Platform & Security',
+      items: [
+        { id: 'notifications', label: 'Notifications', icon: Bell, moduleKey: 'notifications' },
+        { id: 'cms', label: 'Content Management', icon: FileText, moduleKey: 'cms' },
+        { id: 'admins', label: 'Admin Management', icon: ShieldCheck, moduleKey: 'admins' },
+        { id: 'settings', label: 'Settings', icon: Settings, moduleKey: 'settings' },
+        { id: 'logs', label: 'Activity Logs', icon: History, moduleKey: 'logs' },
+      ],
+    },
+  ];
 
   const handleAddBannerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bannerTitle.trim()) return;
+    setBannerLinkError(null);
+    let normalizedLinkUrl: string | undefined;
+    if (bannerLinkUrl.trim()) {
+      const safe = sanitizeExternalBannerUrl(bannerLinkUrl);
+      if (!safe) {
+        setBannerLinkError('Please enter a valid external URL (https://...).');
+        return;
+      }
+      normalizedLinkUrl = safe;
+    }
     await onCreateCommunityBanner({
       title: bannerTitle.trim(),
       subtitle: bannerSubtitle.trim(),
       type: bannerType,
-      imageUrl: bannerImage,
+      imageUrl: bannerImage || POSTER_PRESETS[0].url,
+      ...(normalizedLinkUrl ? { linkUrl: normalizedLinkUrl } : {}),
       city: bannerCity,
       startDate: todayStr,
       endDate: addDaysToDateStr(todayStr, 30),
@@ -214,807 +740,1354 @@ export function AdminDashboard({
       placement: 'home_carousel',
       submittedByUid: adminUid,
     });
+    void onRecordActivityLog?.({
+      action: 'Published Promotional Banner',
+      module: 'cms',
+      targetLabel: bannerTitle.trim(),
+      details: `Published ${bannerType} banner for ${bannerCity}.`,
+    });
     setBannerTitle('');
     setBannerSubtitle('');
+    setBannerLinkUrl('');
+    setBannerImage(POSTER_PRESETS[0].url);
   };
 
-  const handleBroadcast = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!notifTitle.trim() || !notifMsg.trim()) return;
-    await onBroadcastNotification({
-      targetUid: 'all',
-      city: notifCity,
-      title: notifTitle.trim(),
-      message: notifMsg.trim(),
-      type: 'announcement',
-    });
-    setNotifTitle('');
-    setNotifMsg('');
-    setNotifSent(true);
-    window.setTimeout(() => setNotifSent(false), 3000);
+  const handleSaveBannerLink = async (bannerId: string) => {
+    setEditingBannerLinkError(null);
+    const trimmed = editingBannerLinkValue.trim();
+    let nextLinkUrl = '';
+    if (trimmed) {
+      const safe = sanitizeExternalBannerUrl(trimmed);
+      if (!safe) {
+        setEditingBannerLinkError('Please enter a valid external URL.');
+        return;
+      }
+      nextLinkUrl = safe;
+    }
+    setSavingBannerLink(true);
+    try {
+      await onUpdateBanner(bannerId, { linkUrl: nextLinkUrl });
+      setEditingBannerLinkId(null);
+    } finally {
+      setSavingBannerLink(false);
+    }
   };
 
-  const handleSaveSettingsSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await onSaveSettings({
-      id: 'global',
-      pastEventRetentionDays: Math.max(7, Number(retentionDays) || 30),
-      autoArchivePastEvents: autoArchive,
-      defaultCity,
-    });
-    setSettingsSaved(true);
-    window.setTimeout(() => setSettingsSaved(false), 3000);
-  };
+  const inspectedInteqal = useMemo(
+    () =>
+      inspectedInteqalId
+        ? inteqalAnnouncements.find((item) => item.id === inspectedInteqalId) || null
+        : null,
+    [inteqalAnnouncements, inspectedInteqalId]
+  );
 
-  const navItems: Array<{ id: AdminSection; label: string; icon: React.ReactNode }> = [
-    { id: 'overview', label: t.admin.overview, icon: <LayoutDashboard className="w-4 h-4" /> },
-    { id: 'events', label: t.admin.events, icon: <Calendar className="w-4 h-4" /> },
-    { id: 'categories', label: t.admin.categories, icon: <Tags className="w-4 h-4" /> },
-    { id: 'banners', label: t.admin.banners, icon: <Building2 className="w-4 h-4" /> },
-    { id: 'cities', label: t.admin.cities, icon: <MapPin className="w-4 h-4" /> },
-    { id: 'users', label: t.admin.users, icon: <Users className="w-4 h-4" /> },
-    { id: 'reports', label: t.admin.reports, icon: <Download className="w-4 h-4" /> },
-    { id: 'donations', label: t.admin.donations, icon: <HeartHandshake className="w-4 h-4" /> },
-    { id: 'notifications', label: t.admin.notifications, icon: <Bell className="w-4 h-4" /> },
-    { id: 'settings', label: t.admin.settings, icon: <Settings className="w-4 h-4" /> },
-  ];
+  const activeBreadcrumbs = SECTION_LABELS[section] || 'Dashboard';
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] flex flex-col lg:flex-row">
-      {/* Sidebar */}
-      <aside className="lg:w-64 bg-[#0F172A] text-white shrink-0 flex flex-col">
-        <div className="p-5 border-b border-white/10 flex items-center justify-between">
-          <div>
-            <div className="text-base font-semibold tracking-tight">{t.appName}</div>
-            <div className="text-xs text-[#E5C168]">{t.admin.title}</div>
+    <div className="min-h-screen bg-[#FAF8F1] text-[#252525] flex flex-col lg:flex-row">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#053B2B] text-[#FAF8F1] border-r border-[#C5A04A]/25">
+        <div className="islamic-lattice-bg px-5 py-4 border-b border-white/10">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-widest text-[#E9C97B]">
+                Worldwide Admin
+              </div>
+              <div className="text-lg font-bold tracking-tight text-white">Shia Updates</div>
+            </div>
+            <button
+              type="button"
+              onClick={onExitAdmin}
+              title="Back to Public App"
+              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF8F1] flex items-center justify-center cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
           </div>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {navGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => {
+              if (item.financialOnly && !canViewFinancials) return false;
+              if (item.moduleKey && rolePermissions.length > 0) {
+                return canRoleAccessModule(activeRole, item.moduleKey, rolePermissions, 'view');
+              }
+              return true;
+            });
+            if (visibleItems.length === 0) return null;
+            return (
+              <div key={group.heading} className="space-y-1">
+                <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#FAF8F1]/55">
+                  {group.heading}
+                </div>
+                {visibleItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigateTo(item.id)}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#075C43] text-white border border-[#C5A04A]/50 shadow-xs'
+                          : 'text-[#FAF8F1]/80 hover:bg-white/8 hover:text-white'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 truncate">
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#E9C97B]' : ''}`} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {typeof item.badge === 'number' && item.badge > 0 && (
+                        <span className="text-[11px] font-bold tabular-nums text-[#E9C97B]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-white/10 space-y-1.5">
           <button
             type="button"
             onClick={onExitAdmin}
-            className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+            className="w-full h-9 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>App</span>
+            <ArrowLeft className="w-3.5 h-3.5 text-[#E9C97B]" />
+            <span>Back to Discovery App</span>
           </button>
-        </div>
-
-        <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
-          {navItems.map((item) => (
+          {onLogout && (
             <button
-              key={item.id}
               type="button"
-              onClick={() => setSection(item.id)}
-              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                section === item.id
-                  ? 'bg-[#064E3B] text-white'
-                  : 'text-stone-300 hover:bg-white/10 hover:text-white'
-              }`}
+              onClick={onLogout}
+              className="w-full h-9 px-3 rounded-xl hover:bg-red-500/20 text-xs font-medium text-[#FAF8F1]/85 flex items-center gap-2 cursor-pointer"
             >
-              {item.icon}
-              <span>{item.label}</span>
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
             </button>
-          ))}
-        </nav>
+          )}
+        </div>
       </aside>
 
-      {/* Main Workspace */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full space-y-6">
-        {section === 'overview' && (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.overview}</h1>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
-              <div className="bg-white rounded-2xl border border-stone-200 p-5">
-                <div className="text-xs text-stone-500">Total Events</div>
-                <div className="text-2xl font-bold text-[#0F172A] mt-1">{events.length}</div>
-              </div>
-              <div className="bg-white rounded-2xl border border-stone-200 p-5">
-                <div className="text-xs text-stone-500">Confirmed Attendance (YES)</div>
-                <div className="text-2xl font-bold text-[#064E3B] mt-1">{totalConfirmedAttendance}</div>
-              </div>
-              <div className="bg-white rounded-2xl border border-stone-200 p-5">
-                <div className="text-xs text-stone-500">Pending Business Ads</div>
-                <div className="text-2xl font-bold text-[#B4832E] mt-1">{pendingBanners.length}</div>
-              </div>
-              <div className="bg-white rounded-2xl border border-stone-200 p-5">
-                <div className="text-xs text-stone-500">Registered Users</div>
-                <div className="text-2xl font-bold text-[#0F172A] mt-1">{users.length}</div>
-              </div>
-            </div>
-
-            {pendingBanners.length > 0 && (
-              <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
-                <h2 className="text-base font-semibold text-[#0F172A]">Pending Business Ad Requests</h2>
-                <div className="divide-y divide-stone-100">
-                  {pendingBanners.map((b) => (
-                    <div key={b.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-semibold text-[#0F172A]">
-                          {b.businessName || b.title}
-                        </div>
-                        <div className="text-xs text-stone-500">
-                          {b.city} · {b.startDate} to {b.endDate} · {b.contactDetails}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateBanner(b.id, { status: 'active' })}
-                          className="px-3 py-1.5 rounded-lg bg-[#064E3B] text-white text-xs font-medium cursor-pointer"
-                        >
-                          {t.actions.approve}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateBanner(b.id, { status: 'rejected' })}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs font-medium cursor-pointer"
-                        >
-                          {t.actions.reject}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+      {/* Mobile Drawer Overlay */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 lg:hidden flex"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <div
+            className="w-72 bg-[#053B2B] text-[#FAF8F1] h-full overflow-y-auto p-4 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[#E9C97B] font-bold">
+                  Worldwide Admin
                 </div>
+                <div className="text-base font-bold text-white">Shia Updates</div>
               </div>
-            )}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="p-1.5 rounded-lg bg-white/10 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {navGroups.map((group) => {
+              const visibleItems = group.items.filter((item) => {
+                if (item.financialOnly && !canViewFinancials) return false;
+                if (item.moduleKey && rolePermissions.length > 0) {
+                  return canRoleAccessModule(activeRole, item.moduleKey, rolePermissions, 'view');
+                }
+                return true;
+              });
+              if (visibleItems.length === 0) return null;
+              return (
+                <div key={group.heading} className="space-y-1">
+                  <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#FAF8F1]/55">
+                    {group.heading}
+                  </div>
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = section === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigateTo(item.id)}
+                        className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 ${
+                          active ? 'bg-[#075C43] text-white' : 'text-[#FAF8F1]/80'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
 
-        {section === 'events' && (
-          <div className="space-y-4">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.events}</h1>
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-[#FAF9F6] border-b border-stone-200 text-xs text-stone-600">
-                    <tr>
-                      <th className="py-3 px-4 font-semibold">Event</th>
-                      <th className="py-3 px-4 font-semibold">City & Date</th>
-                      <th className="py-3 px-4 font-semibold">Status</th>
-                      <th className="py-3 px-4 font-semibold">Moderation</th>
-                      <th className="py-3 px-4 font-semibold text-right">YES / Total</th>
-                      <th className="py-3 px-4 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-100 tabular-nums">
-                    {events.map((ev) => (
-                      <tr key={ev.id} className="hover:bg-stone-50">
-                        <td className="py-3 px-4">
-                          <div className="font-medium text-[#0F172A]">{ev.title}</div>
-                          <div className="text-xs text-stone-500">{ev.organizerName}</div>
-                        </td>
-                        <td className="py-3 px-4 text-xs text-stone-600">
-                          {ev.city} · {ev.eventDate} {isPastEvent(ev, todayStr) ? '(Past)' : ''}
-                        </td>
-                        <td className="py-3 px-4 text-xs font-medium">{t.statusLabels[ev.status]}</td>
-                        <td className="py-3 px-4 text-xs font-medium">{t.statusLabels[ev.moderationStatus]}</td>
-                        <td className="py-3 px-4 text-right font-semibold text-[#064E3B]">
-                          {ev.yesCount} / {ev.totalResponses}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {ev.moderationStatus !== 'approved' && (
-                              <button
-                                type="button"
-                                onClick={() => onUpdateEventModeration(ev.id, { moderationStatus: 'approved' })}
-                                className="px-2.5 py-1 rounded-lg bg-[#064E3B] text-white text-xs cursor-pointer"
-                              >
-                                {t.actions.approve}
-                              </button>
-                            )}
-                            {ev.status === 'published' && (
-                              <button
-                                type="button"
-                                onClick={() => onUpdateEventModeration(ev.id, { status: 'cancelled' })}
-                                className="px-2.5 py-1 rounded-lg border border-stone-200 text-xs text-stone-700 cursor-pointer"
-                              >
-                                {t.actions.cancel}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteEvent(ev.id)}
-                              className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                              title={t.actions.delete}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <div className="pt-3 border-t border-white/10 space-y-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  (onGoToHome ?? onExitAdmin)();
+                }}
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#075C43] border border-[#C5A04A]/50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer hover:bg-[#096E50] transition-colors"
+              >
+                <Home className="w-4 h-4 text-[#E9C97B] shrink-0" />
+                <span>Shia Updates</span>
+              </button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {section === 'categories' && (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.categories}</h1>
-
-            <form onSubmit={handleSaveCategorySubmit} className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4 text-sm">
-              <div className="text-base font-semibold text-[#0F172A]">
-                {editingCat ? `Edit Category: ${editingCat.name}` : 'Add New Category'}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="English Name (e.g. Milad)"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <input
-                  type="text"
-                  value={catNameHi}
-                  onChange={(e) => setCatNameHi(e.target.value)}
-                  placeholder="Hindi Name (Optional)"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <input
-                  type="text"
-                  value={catNameUr}
-                  onChange={(e) => setCatNameUr(e.target.value)}
-                  placeholder="Urdu Name (Optional)"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <select
-                  value={catIcon}
-                  onChange={(e) => setCatIcon(e.target.value)}
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  {AVAILABLE_CATEGORY_ICONS.map((ic) => (
-                    <option key={ic.id} value={ic.id}>
-                      {ic.label}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="color"
-                  value={catColor}
-                  onChange={(e) => setCatColor(e.target.value)}
-                  className="h-10 w-full px-2 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  value={catSort}
-                  onChange={(e) => setCatSort(Number(e.target.value))}
-                  placeholder="Sort Order"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-              </div>
-              <div className="flex items-center gap-2">
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top SaaS Navigation Header */}
+        <header className="sticky top-0 z-30 bg-white border-b border-[#E5DFCF] px-4 sm:px-6 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Left: Mobile menu + Breadcrumbs + Mobile App Home Button */}
+            <div className="flex items-center justify-between gap-2 w-full lg:w-auto min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#064E3B] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open Navigation"
+                  className="lg:hidden w-9 h-9 rounded-lg border border-[#E5DFCF] flex items-center justify-center text-[#252525] shrink-0"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>{editingCat ? t.actions.save : 'Add Category'}</span>
+                  <Menu className="w-4 h-4" />
                 </button>
-                {editingCat && (
+                <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingCat(null);
-                      setCatName('');
-                      setCatNameHi('');
-                      setCatNameUr('');
-                    }}
-                    className="px-4 py-2 rounded-xl border border-stone-200 text-xs sm:text-sm cursor-pointer"
+                    onClick={() => navigateTo('overview')}
+                    className="font-semibold text-[#5B666B] hover:text-[#075C43] cursor-pointer shrink-0"
                   >
-                    {t.actions.cancel}
+                    Admin
                   </button>
-                )}
+                  <ChevronRight className="w-3.5 h-3.5 text-[#C5A04A] shrink-0" />
+                  <span className="font-bold text-[#252525] truncate">{activeBreadcrumbs}</span>
+                </nav>
               </div>
-            </form>
 
-            <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100">
-              {categories.map((c) => (
-                <div key={c.id} className="p-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
-                      style={{ backgroundColor: c.colorHex || '#064E3B' }}
+              <button
+                type="button"
+                onClick={() => (onGoToHome ?? onExitAdmin)()}
+                className="lg:hidden min-h-[38px] px-3 py-1.5 rounded-xl bg-[#075C43] border border-[#C5A04A]/50 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-xs hover:bg-[#054635] cursor-pointer transition-colors"
+              >
+                <Home className="w-3.5 h-3.5 text-[#E9C97B] shrink-0" />
+                <span>Shia Updates</span>
+              </button>
+            </div>
+
+            {/* Center: Global Search */}
+            <div className="relative flex-1 max-w-md min-w-[200px]">
+              <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                placeholder="Global search events, users, organizers, invoices..."
+                className="w-full h-9 pl-9 pr-8 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+              />
+              {globalQuery && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5B666B] hover:text-[#252525]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {globalMatches.length > 0 && (
+                <div className="absolute left-0 right-0 top-11 z-40 bg-white rounded-xl border border-[#E5DFCF] shadow-xl divide-y divide-[#EFECE2] max-h-72 overflow-y-auto">
+                  {globalMatches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={m.onClick}
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-[#FAF8F1] flex items-center justify-between gap-2 cursor-pointer"
                     >
-                      <CategoryIcon iconName={c.iconName} className="w-4 h-4" />
-                    </span>
-                    <div>
-                      <div className="font-semibold text-sm text-[#0F172A]">
-                        {c.name} <span className="text-xs text-stone-400">#{c.sortOrder}</span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#252525] truncate">
+                          {m.label}
+                        </div>
+                        <div className="text-[11px] text-[#5B666B] truncate">{m.sub}</div>
                       </div>
-                      <div className="text-xs text-stone-500">
-                        {c.nameHi || '—'} · {c.nameUr || '—'}
-                      </div>
+                      <span className="text-[10px] font-bold uppercase text-[#075C43] shrink-0">
+                        {m.kind}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Date Range, Language, Notifications, Role Switcher */}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Dashboard Date Range"
+                value={dateRangeFilter}
+                onChange={(e) =>
+                  setDateRangeFilter(e.target.value as '7d' | '30d' | '90d' | 'all')
+                }
+                className="h-9 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#252525]"
+              >
+                <option value="7d">Last 7 Days</option>
+                <option value="30d">Last 30 Days</option>
+                <option value="90d">Last 90 Days</option>
+                <option value="all">All Time</option>
+              </select>
+
+              {onChangeLang && (
+                <select
+                  aria-label="Admin Language"
+                  value={lang}
+                  onChange={(e) => onChangeLang(e.target.value as LanguageCode)}
+                  className="h-9 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] uppercase"
+                >
+                  <option value="en">EN</option>
+                  <option value="hi">HI</option>
+                  <option value="ur">UR</option>
+                </select>
+              )}
+
+              {/* Notification Bell */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBellOpen((o) => !o)}
+                  aria-label="Admin Notifications"
+                  className="w-9 h-9 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#EFECE2] flex items-center justify-center relative cursor-pointer"
+                >
+                  <Bell className="w-4 h-4 text-[#075C43]" />
+                  {(expiringSoonCount > 0 || pendingBannersCount > 0) && (
+                    <span className="w-2 h-2 rounded-full bg-[#C5A04A] absolute top-1.5 right-1.5" />
+                  )}
+                </button>
+                {bellOpen && (
+                  <div className="absolute right-0 top-11 z-40 w-72 bg-white rounded-2xl border border-[#E5DFCF] shadow-xl p-3 space-y-2 text-xs">
+                    <div className="font-bold text-[#252525] border-b border-[#EFECE2] pb-2">
+                      Operational Alerts
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        setEditingCat(c);
-                        setCatName(c.name);
-                        setCatNameHi(c.nameHi || '');
-                        setCatNameUr(c.nameUr || '');
-                        setCatIcon(c.iconName);
-                        setCatColor(c.colorHex);
-                        setCatSort(c.sortOrder);
+                        setBellOpen(false);
+                        navigateTo('events');
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-medium cursor-pointer"
+                      className="w-full text-left p-2 rounded-lg hover:bg-[#FAF8F1] cursor-pointer"
                     >
-                      {t.actions.edit}
+                      <div className="font-semibold text-[#075C43] tabular-nums">
+                        {expiringSoonCount} listings expiring within 7 days
+                      </div>
+                      <div className="text-[11px] text-[#5B666B]">Review & extend durations</div>
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        onSaveCategory(
-                          { ...c, isActive: !c.isActive },
-                          false
-                        )
-                      }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                        c.isActive
-                          ? 'bg-[#064E3B]/10 text-[#064E3B]'
-                          : 'bg-stone-100 text-stone-600'
-                      }`}
+                      onClick={() => {
+                        setBellOpen(false);
+                        navigateTo('banners');
+                      }}
+                      className="w-full text-left p-2 rounded-lg hover:bg-[#FAF8F1] cursor-pointer"
                     >
-                      {c.isActive ? t.statusLabels.active : t.statusLabels.inactive}
+                      <div className="font-semibold text-[#9A7729] tabular-nums">
+                        {pendingBannersCount} banner approvals pending
+                      </div>
+                      <div className="text-[11px] text-[#5B666B]">Inspect promotional requests</div>
                     </button>
                   </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {section === 'banners' && (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.banners}</h1>
-
-            <form onSubmit={handleAddBannerSubmit} className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4 text-sm">
-              <div className="text-base font-semibold text-[#0F172A]">Publish Community Banner / Announcement</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={bannerTitle}
-                  onChange={(e) => setBannerTitle(e.target.value)}
-                  placeholder="Banner Headline"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <input
-                  type="text"
-                  value={bannerSubtitle}
-                  onChange={(e) => setBannerSubtitle(e.target.value)}
-                  placeholder="Subtitle"
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-                <select
-                  value={bannerType}
-                  onChange={(e) => setBannerType(e.target.value as 'community' | 'announcement')}
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  <option value="community">Community Graphic</option>
-                  <option value="announcement">Announcement</option>
-                </select>
-                <select
-                  value={bannerCity}
-                  onChange={(e) => setBannerCity(e.target.value)}
-                  className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-                <select
-                  value={bannerImage}
-                  onChange={(e) => setBannerImage(e.target.value)}
-                  className="sm:col-span-2 h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  {POSTER_PRESETS.map((p) => (
-                    <option key={p.url} value={p.url}>{p.label}</option>
-                  ))}
-                </select>
+                )}
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#064E3B] text-white text-xs sm:text-sm font-medium cursor-pointer"
-              >
-                Publish Banner
-              </button>
-            </form>
 
-            <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100">
-              {banners.map((b) => (
-                <div key={b.id} className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-semibold text-[#B4832E]">
-                      {b.type.toUpperCase()} · {b.city} · {b.clicks} clicks
-                    </div>
-                    <div className="font-semibold text-sm text-[#0F172A]">{b.title}</div>
-                    <div className="text-xs text-stone-500">
-                      {b.startDate} to {b.endDate} · Status: {t.statusLabels[b.status]}
-                    </div>
+              {/* Active Role Switcher (allows Owner to verify Organizer RBAC scoping live) */}
+              {isPlatformOwner && (
+                <select
+                  aria-label="Preview Admin Role"
+                  value={activeRole}
+                  onChange={(e) => setPreviewRole(e.target.value as AdminPanelRole)}
+                  className="h-9 px-2.5 rounded-lg border border-[#C5A04A]/60 bg-[#FAF8F1] text-xs font-semibold text-[#075C43]"
+                  title="Preview Role Access & Financial Restrictions"
+                >
+                  <option value="owner">Role: Owner</option>
+                  <option value="super_admin">Role: Super Admin</option>
+                  <option value="admin">Role: Admin</option>
+                  <option value="organizer">Preview: Organizer (No Finance)</option>
+                </select>
+              )}
+
+              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-[#E5DFCF]">
+                <div className="w-8 h-8 rounded-full bg-[#075C43] text-white text-xs font-bold flex items-center justify-center">
+                  {currentAdminName.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="text-left leading-tight">
+                  <div className="text-xs font-bold text-[#252525] max-w-[110px] truncate">
+                    {currentAdminName}
                   </div>
-                  <div className="flex items-center gap-2">
-                    {b.status !== 'active' && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateBanner(b.id, { status: 'active' })}
-                        className="px-3 py-1.5 rounded-lg bg-[#064E3B] text-white text-xs cursor-pointer"
-                      >
-                        Activate
-                      </button>
-                    )}
-                    {b.status === 'active' && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateBanner(b.id, { status: 'inactive' })}
-                        className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs cursor-pointer"
-                      >
-                        Deactivate
-                      </button>
-                    )}
-                    {b.status === 'pending' && (
-                      <button
-                        type="button"
-                        onClick={() => onUpdateBanner(b.id, { status: 'rejected' })}
-                        className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 text-xs cursor-pointer"
-                      >
-                        {t.actions.reject}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onDeleteBanner(b.id)}
-                      className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                  <div className="text-[10px] text-[#5B666B] uppercase">
+                    {activeRole.replace('_', ' ')}
                   </div>
                 </div>
-              ))}
+              </div>
             </div>
           </div>
-        )}
+        </header>
 
-        {section === 'cities' && (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.cities}</h1>
-            <form onSubmit={handleAddCitySubmit} className="bg-white rounded-2xl border border-stone-200 p-5 flex flex-wrap gap-3 text-sm">
-              <input
-                type="text"
-                required
-                value={cityName}
-                onChange={(e) => setCityName(e.target.value)}
-                placeholder="City Name (e.g. Surat)"
-                className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6] flex-1 min-w-[160px]"
-              />
-              <input
-                type="text"
-                required
-                value={cityState}
-                onChange={(e) => setCityState(e.target.value)}
-                placeholder="State (e.g. Gujarat)"
-                className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6] flex-1 min-w-[160px]"
-              />
-              <input
-                type="text"
-                value={cityCountry}
-                onChange={(e) => setCityCountry(e.target.value)}
-                placeholder="Country"
-                className="h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6] w-32"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#064E3B] text-white font-medium cursor-pointer"
-              >
-                Add City
-              </button>
-            </form>
-            <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100">
-              {cities.map((c) => (
-                <div key={c.id} className="p-4 flex items-center justify-between">
-                  <div>
-                    <div className="font-semibold text-sm text-[#0F172A]">{c.name}</div>
-                    <div className="text-xs text-stone-500">{c.state}, {c.country}</div>
-                  </div>
+        {/* Active Workspace Canvas */}
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          {section === 'overview' && (
+            <AdminOverviewSection
+              activeRole={activeRole}
+              canViewFinancials={canViewFinancials}
+              events={dateScopedEvents}
+              categories={categories}
+              users={users}
+              organizers={organizers}
+              preachers={preachers}
+              transactions={transactions}
+              donations={donations}
+              activityLogs={activityLogs}
+              onNavigate={(target) => navigateTo(target)}
+              onQuickCreateEvent={() => {
+                setEventViewTrigger('create');
+                setSelectedEventForDetails(null);
+                navigateTo('events');
+              }}
+              onOpenEventDetails={(ev) => {
+                setSelectedEventForDetails(ev);
+                setEventViewTrigger('list');
+                navigateTo('events');
+              }}
+            />
+          )}
+
+          {section === 'events' && (
+            <AdminEventsSection
+              events={events}
+              categories={categories}
+              cities={cities}
+              organizers={organizers}
+              preachers={preachers}
+              pricingRules={pricingRules}
+              adminUid={adminUid}
+              canViewFinancials={canViewFinancials}
+              initialViewMode={eventViewTrigger}
+              selectedEventForDetails={selectedEventForDetails}
+              onClearSelectedDetails={() => setSelectedEventForDetails(null)}
+              onSaveFullEvent={async (payload, isNew) => {
+                if (onSaveFullEvent) {
+                  await onSaveFullEvent(payload, isNew);
+                }
+                void onRecordActivityLog?.({
+                  action: isNew ? 'Created Event Listing' : 'Edited Event Details',
+                  module: 'events',
+                  targetLabel: payload.title,
+                  details: `${isNew ? 'Published' : 'Updated'} ${payload.categoryName} in ${payload.city}, ${payload.country || 'India'}.`,
+                });
+              }}
+              onUpdateModeration={async (eventId, updates) => {
+                await onUpdateEventModeration(eventId, updates);
+                void onRecordActivityLog?.({
+                  action: 'Updated Event Moderation',
+                  module: 'events',
+                  targetLabel: eventId,
+                  details: `Set ${Object.entries(updates)
+                    .map(([k, v]) => `${k}=${v}`)
+                    .join(', ')}.`,
+                });
+              }}
+              onExtendListing={async (ev, extraDays) => {
+                if (onExtendListing) {
+                  await onExtendListing(ev, extraDays);
+                }
+                void onRecordActivityLog?.({
+                  action: 'Extended Event Listing Duration',
+                  module: 'events',
+                  targetLabel: ev.title,
+                  details: `Extended listing validity by +${extraDays} days.`,
+                });
+              }}
+              onDeleteEvent={async (eventId) => {
+                await onDeleteEvent(eventId);
+                void onRecordActivityLog?.({
+                  action: 'Deleted Event',
+                  module: 'events',
+                  targetLabel: eventId,
+                  details: 'Removed event listing from platform.',
+                });
+              }}
+              onOpenLegacyForm={onCreateEvent ? () => onCreateEvent() : undefined}
+            />
+          )}
+
+          {section === 'categories' && (
+            <AdminCategoriesSection
+              categories={categories}
+              events={events}
+              canViewFinancials={canViewFinancials}
+              onSaveCategory={async (cat, isNew) => {
+                await onSaveCategory(cat, isNew);
+                void onRecordActivityLog?.({
+                  action: isNew ? 'Created Event Category' : 'Updated Event Category',
+                  module: 'categories',
+                  targetLabel: cat.name,
+                  details: `Saved category configuration (${cat.name}).`,
+                });
+              }}
+              onSaveSubcategories={onSaveSubcategories}
+              onRenameSubcategory={onRenameSubcategory}
+              onDeleteSubcategory={onDeleteSubcategory}
+            />
+          )}
+
+          {section === 'activity' && (
+            <AdminActivitySection
+              events={events}
+              categories={categories}
+              onToggleAttendanceEnabled={
+                onSaveFullEvent
+                  ? async (ev) => {
+                      await onSaveFullEvent(
+                        {
+                          ...ev,
+                          attendanceEnabled: ev.attendanceEnabled === false ? true : false,
+                        },
+                        false
+                      );
+                    }
+                  : undefined
+              }
+            />
+          )}
+
+          {section === 'users' && (
+            <AdminUsersDirectorySection
+              users={users}
+              events={events}
+              transactions={transactions}
+              isPlatformOwner={isPlatformOwner}
+              canViewFinancials={canViewFinancials}
+              onUpdateUserRole={async (uid, role, isActive) => {
+                await onUpdateUserRole(uid, role, isActive);
+                void onRecordActivityLog?.({
+                  action: 'Updated User Account Role/Status',
+                  module: 'users',
+                  targetLabel: uid,
+                  details: `Set role=${role}, active=${isActive}.`,
+                });
+              }}
+              onOpenEventDetails={(ev) => {
+                setSelectedEventForDetails(ev);
+                navigateTo('events');
+              }}
+            />
+          )}
+
+          {section === 'organizers' && (
+            <AdminOrganizersSection
+              organizers={organizers}
+              events={events}
+              onSaveOrganizer={async (input) => {
+                if (onSaveOrganizer) await onSaveOrganizer(input);
+                void onRecordActivityLog?.({
+                  action: input.id ? 'Updated Organizer Profile' : 'Added Organizer',
+                  module: 'organizers',
+                  targetLabel: input.organizationName,
+                  details: `${input.city}, ${input.country} (${input.status}).`,
+                });
+              }}
+              onDeleteOrganizer={async (id) => {
+                if (onDeleteOrganizer) await onDeleteOrganizer(id);
+                void onRecordActivityLog?.({
+                  action: 'Deleted Organizer',
+                  module: 'organizers',
+                  targetLabel: id,
+                  details: 'Removed organizer profile.',
+                });
+              }}
+              onOpenEventDetails={(ev) => {
+                setSelectedEventForDetails(ev);
+                navigateTo('events');
+              }}
+            />
+          )}
+
+          {section === 'preachers' && (
+            <AdminPreachersSection
+              preachers={preachers}
+              events={events}
+              onSavePreacher={async (input) => {
+                if (onSavePreacher) await onSavePreacher(input);
+                void onRecordActivityLog?.({
+                  action: input.id ? 'Updated Preacher Profile' : 'Added Preacher',
+                  module: 'preachers',
+                  targetLabel: input.name,
+                  details: `${input.city}, ${input.country}.`,
+                });
+              }}
+              onDeletePreacher={async (id) => {
+                if (onDeletePreacher) await onDeletePreacher(id);
+              }}
+            />
+          )}
+
+          {(section === 'locations' || section === 'cities') && (
+            <AdminLocationsMapSection
+              locations={worldwideLocations}
+              cities={cities}
+              events={events}
+              categories={categories}
+              onSaveLocation={async (input) => {
+                if (onSaveLocation) await onSaveLocation(input);
+                void onRecordActivityLog?.({
+                  action: 'Saved Worldwide Location',
+                  module: 'locations',
+                  targetLabel: input.venueName,
+                  details: `${input.area}, ${input.city}, ${input.country}.`,
+                });
+              }}
+              onDeleteLocation={async (id) => {
+                if (onDeleteLocation) await onDeleteLocation(id);
+              }}
+              onSaveCity={onSaveCity}
+              onOpenEventDetails={(ev) => {
+                setSelectedEventForDetails(ev);
+                navigateTo('events');
+              }}
+            />
+          )}
+
+          {(section === 'financial_overview' ||
+            section === 'event_revenue' ||
+            section === 'promotion_revenue' ||
+            section === 'donation_collections') && (
+            <AdminMasterFinancialDashboard
+              activeTab={section}
+              onSelectTab={(tab) => navigateTo(tab)}
+              canViewFinancials={canViewFinancials}
+              events={events}
+              inteqalAnnouncements={inteqalAnnouncements}
+              transactions={transactions}
+              promotionPayments={promotionPayments}
+              donations={donations}
+              onOpenDonationsModule={() => navigateTo('donation_dashboard')}
+              onOpenBusinessPayments={() => navigateTo('promotion_payments')}
+            />
+          )}
+
+          {(section === 'payments' || section === 'refunds' || section === 'invoices') && (
+            <AdminPaymentsSection
+              mode={section === 'refunds' ? 'refunds' : section === 'invoices' ? 'invoices' : 'all'}
+              canViewFinancials={canViewFinancials}
+              transactions={transactions}
+              donations={donations}
+              onUpdateTransactionStatus={async (txn, nextStatus, reason) => {
+                if (onUpdateTransactionStatus) {
+                  await onUpdateTransactionStatus(txn, nextStatus, reason);
+                }
+                void onRecordActivityLog?.({
+                  action: nextStatus === 'refunded' ? 'Processed Payment Refund' : 'Updated Transaction',
+                  module: 'payments',
+                  targetLabel: txn.invoiceNumber,
+                  details: `${nextStatus.toUpperCase()}: ${reason || txn.transactionRef}`,
+                });
+              }}
+            />
+          )}
+
+          {section === 'pricing' && (
+            <AdminPricingSection
+              canViewFinancials={canViewFinancials}
+              pricingRules={pricingRules}
+              categories={categories}
+              onSavePricingRule={async (rule) => {
+                if (onSavePricingRule) await onSavePricingRule(rule);
+                void onRecordActivityLog?.({
+                  action: 'Updated Pricing Rule',
+                  module: 'pricing',
+                  targetLabel: rule.categoryName,
+                  details: `1-day fee ₹${rule.pricePerDayInr}, discount ${rule.discountPercent || 0}%.`,
+                });
+              }}
+            />
+          )}
+
+          {section === 'reports' && (
+            <AdminRevenueReportsSection
+              canViewFinancials={canViewFinancials}
+              events={events}
+              categories={categories}
+              users={users}
+              organizers={organizers}
+              transactions={transactions}
+              donations={donations}
+              inteqalAnnouncements={inteqalAnnouncements}
+              promotionPayments={promotionPayments}
+            />
+          )}
+
+          {(section === 'business_dashboard' ||
+            section === 'business_directory' ||
+            section === 'business_listings' ||
+            section === 'active_promotions' ||
+            section === 'promotion_packages' ||
+            section === 'promotion_pricing' ||
+            section === 'promotion_payments') && (
+            <AdminBusinessPromotionSection
+              activeTab={section as BusinessPromotionTab}
+              onSelectTab={(tab) => navigateTo(tab)}
+              canViewFinancials={canViewFinancials}
+              businesses={businesses}
+              promotions={businessPromotions}
+              placements={promotionPlacements}
+              packages={promotionPackages}
+              pricingRules={promotionPricingRules}
+              promotionPayments={promotionPayments}
+              onSaveBusiness={async (input) => {
+                if (onSaveBusiness) await onSaveBusiness(input);
+              }}
+              onUpdateBusinessStatus={async (biz, status) => {
+                if (onUpdateBusinessStatus) await onUpdateBusinessStatus(biz, status);
+              }}
+              onSavePromotion={async (input) => {
+                if (onSaveBusinessPromotion) await onSaveBusinessPromotion(input);
+              }}
+              onUpdatePromotionStatus={async (promo, approvalStatus, paymentStatus) => {
+                if (onUpdateBusinessPromotionStatus) {
+                  await onUpdateBusinessPromotionStatus(promo, approvalStatus, paymentStatus);
+                }
+              }}
+              onSavePlacement={async (placement) => {
+                if (onSavePromotionPlacement) await onSavePromotionPlacement(placement);
+              }}
+              onSavePackage={async (pkg) => {
+                if (onSavePromotionPackage) await onSavePromotionPackage(pkg);
+              }}
+              onSavePricingRule={async (rule) => {
+                if (onSavePromotionPricingRule) await onSavePromotionPricingRule(rule);
+              }}
+              onRecordPromotionPayment={async (input) => {
+                if (onRecordPromotionPayment) await onRecordPromotionPayment(input);
+              }}
+              onRecordActivityLog={onRecordActivityLog}
+            />
+          )}
+
+          {(section === 'donation_dashboard' ||
+            section === 'donation_records' ||
+            section === 'donor_management' ||
+            section === 'donation_campaigns' ||
+            section === 'donation_receipts' ||
+            section === 'donation_reports' ||
+            section === 'donations') && (
+            <AdminDonationsSection
+              activeTab={
+                (section === 'donations' ? 'donation_dashboard' : section) as DonationSectionTab
+              }
+              onSelectTab={(tab) => navigateTo(tab)}
+              canViewFinancials={canViewFinancials}
+              donations={donations}
+              campaigns={donationCampaigns}
+              events={events}
+              onSaveCampaign={async (input) => {
+                if (onSaveDonationCampaign) await onSaveDonationCampaign(input);
+              }}
+              onSaveDonation={async (input) => {
+                if (onSaveDonationRecord) await onSaveDonationRecord(input);
+              }}
+              onRefundDonation={async (don, reason) => {
+                if (onRefundDonation) await onRefundDonation(don, reason);
+              }}
+              onRecordActivityLog={onRecordActivityLog}
+            />
+          )}
+
+          {section === 'notifications' && (
+            <AdminNotificationsSection
+              campaigns={campaigns}
+              events={events}
+              categories={categories}
+              onSendCampaign={async (input) => {
+                if (onSendCampaign) await onSendCampaign(input);
+                void onRecordActivityLog?.({
+                  action: 'Sent Notification Campaign',
+                  module: 'notifications',
+                  targetLabel: input.title,
+                  details: `Target: ${input.targetCountry} (${input.targetAudience}).`,
+                });
+              }}
+            />
+          )}
+
+          {section === 'cms' && (
+            <AdminCmsSection
+              pages={cmsPages}
+              currentAdminName={currentAdminName}
+              onSavePage={async (page) => {
+                if (onSaveCmsPage) await onSaveCmsPage(page);
+                void onRecordActivityLog?.({
+                  action: 'Updated CMS Page',
+                  module: 'cms',
+                  targetLabel: page.title,
+                  details: `Published=${page.isPublished}.`,
+                });
+              }}
+            />
+          )}
+
+          {section === 'admins' && (
+            <AdminRolesSecuritySection
+              users={users}
+              adminRecords={adminRecords}
+              rolePermissions={rolePermissions}
+              isPlatformOwner={isPlatformOwner}
+              onUpdateUserRole={async (uid, role, isActive) => {
+                await onUpdateUserRole(uid, role, isActive);
+                void onRecordActivityLog?.({
+                  action: 'Modified Admin Privilege',
+                  module: 'admins',
+                  targetLabel: uid,
+                  details: `Role changed to ${role}.`,
+                });
+              }}
+              onSaveRolePermission={async (record) => {
+                if (onSaveRolePermission) await onSaveRolePermission(record);
+                void onRecordActivityLog?.({
+                  action: 'Updated Role Permission Matrix',
+                  module: 'admins',
+                  targetLabel: record.label,
+                  details: 'Adjusted module CRUD matrix.',
+                });
+              }}
+            />
+          )}
+
+          {section === 'settings' && platformSettings && (
+            <AdminSettingsSection
+              appSettings={appSettings}
+              platformSettings={platformSettings}
+              cities={cities}
+              currentAdminName={currentAdminName}
+              currentAdminEmail={currentAdminEmail}
+              activeRole={activeRole}
+              onSaveAppSettings={async (next) => {
+                await onSaveSettings(next);
+                void onRecordActivityLog?.({
+                  action: 'Updated System Settings',
+                  module: 'settings',
+                  targetLabel: 'Platform Config',
+                  details: `Retention=${next.pastEventRetentionDays}d, BaseFee=₹${next.eventPublishingFeeInr}.`,
+                });
+              }}
+              onSavePlatformSettings={(next) => {
+                onSavePlatformSettings?.(next);
+              }}
+            />
+          )}
+
+          {section === 'logs' && <AdminActivityLogsSection logs={activityLogs} />}
+
+          {/* Preserved Legacy Inteqal Moderation Section */}
+          {section === 'inteqal' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+                    {t.admin.inteqal}
+                  </h1>
+                  <p className="text-xs text-[#5B666B] mt-0.5">
+                    Moderate 24-hour bereavement & Namaz-e-Janaza announcements.
+                  </p>
+                </div>
+                {onEditEvent && (
                   <button
                     type="button"
-                    onClick={() => onSaveCity({ ...c, isActive: !c.isActive }, false)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
-                      c.isActive ? 'bg-[#064E3B]/10 text-[#064E3B]' : 'bg-stone-100 text-stone-600'
-                    }`}
+                    onClick={() => navigateTo('events')}
+                    className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs font-semibold text-[#075C43] cursor-pointer"
                   >
-                    {c.isActive ? t.statusLabels.active : t.statusLabels.inactive}
+                    Open Event Listings
                   </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                )}
+              </div>
 
-        {section === 'users' && (
-          <div className="space-y-4">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.users}</h1>
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-[#FAF9F6] border-b border-stone-200 text-xs text-stone-600">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Member</th>
-                    <th className="py-3 px-4 font-semibold">City & Language</th>
-                    <th className="py-3 px-4 font-semibold">Role</th>
-                    <th className="py-3 px-4 font-semibold text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {users.map((u) => (
-                    <tr key={u.uid}>
-                      <td className="py-3 px-4 font-medium text-[#0F172A]">{u.displayName}</td>
-                      <td className="py-3 px-4 text-xs text-stone-600">
-                        {u.city} · {u.preferredLanguage.toUpperCase()}
-                      </td>
-                      <td className="py-3 px-4">
-                        <select
-                          value={u.role}
-                          onChange={(e) =>
-                            onUpdateUserRole(u.uid, e.target.value as UserProfile['role'], u.isActive)
-                          }
-                          className="h-8 px-2 rounded-lg border border-stone-200 text-xs bg-white"
-                        >
-                          <option value="member">Member</option>
-                          <option value="organizer">Organizer</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateUserRole(u.uid, u.role, !u.isActive)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer ${
-                            u.isActive ? 'bg-[#064E3B]/10 text-[#064E3B]' : 'bg-red-50 text-red-700'
-                          }`}
-                        >
-                          {u.isActive ? t.statusLabels.active : t.statusLabels.inactive}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+                {inteqalAnnouncements.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-[#5B666B]">
+                    {t.inteqal.noListings}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left tabular-nums">
+                      <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                        <tr>
+                          <th className="py-3 px-4 font-semibold">Deceased</th>
+                          <th className="py-3 px-4 font-semibold">Burial & Kabrastan</th>
+                          <th className="py-3 px-4 font-semibold">Applicant</th>
+                          {canViewFinancials && (
+                            <th className="py-3 px-4 font-semibold">Payment</th>
+                          )}
+                          <th className="py-3 px-4 font-semibold">Status</th>
+                          <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EFECE2]">
+                        {inteqalAnnouncements.map((item) => {
+                          const lifecycle = getInteqalLifecycleState(item);
+                          const expiryMs = getInteqalExpiryMs(item);
+                          const deceasedInfo = extractInteqalDeceasedInfo(item, lang);
+                          const deceasedSubline =
+                            deceasedInfo.relationshipLabel ||
+                            deceasedInfo.legacyNeutralFatherLabel;
+                          return (
+                            <tr key={item.id} className="hover:bg-[#FAF8F1]/65 align-top">
+                              <td className="py-3 px-4">
+                                <div className="flex items-start gap-2.5">
+                                  {deceasedInfo.photoUrl && (
+                                    <div className="w-10 h-12 rounded-lg border border-[#E5DFCF] overflow-hidden shrink-0">
+                                      <img
+                                        src={deceasedInfo.photoUrl}
+                                        alt={deceasedInfo.name || item.deceasedName}
+                                        className="w-full h-full object-cover object-top"
+                                      />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="font-semibold text-[#252525]">
+                                      {deceasedInfo.name || item.deceasedName}
+                                    </div>
+                                    {deceasedSubline && (
+                                      <div className="text-xs font-medium text-[#075C43]">
+                                        {deceasedSubline}
+                                      </div>
+                                    )}
+                                    <div className="text-[11px] text-[#5B666B]">
+                                      {[
+                                        deceasedInfo.gender
+                                          ? getDeceasedGenderLabel(deceasedInfo.gender, lang)
+                                          : '',
+                                        item.age?.trim() || '',
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-[#5B666B]">
+                                <div className="font-medium text-[#252525]">
+                                  {item.burialDate} · {item.burialTime}
+                                </div>
+                                <div>
+                                  {item.graveyardName}, {item.city}
+                                </div>
+                                {expiryMs !== null && (
+                                  <div className="text-[11px] mt-0.5">
+                                    Expires: {formatIstDateTimeLabel(expiryMs)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 text-xs text-[#5B666B]">
+                                <div className="font-medium text-[#252525]">
+                                  {item.applicantName} ({item.applicantRelation})
+                                </div>
+                                <div>{item.applicantContact}</div>
+                              </td>
+                              {canViewFinancials && (
+                                <td className="py-3 px-4 text-xs">
+                                  <div className="font-semibold text-[#075C43]">
+                                    ₹{item.paymentAmountInr} · {item.paymentMethod.toUpperCase()}
+                                  </div>
+                                  <div className="font-mono text-[#5B666B]">
+                                    {item.paymentReference}
+                                  </div>
+                                </td>
+                              )}
+                              <td className="py-3 px-4 text-xs font-semibold uppercase">
+                                <span
+                                  className={
+                                    lifecycle === 'active' || lifecycle === 'upcoming'
+                                      ? 'text-[#075C43]'
+                                      : lifecycle === 'expired'
+                                      ? 'text-red-700'
+                                      : 'text-[#5B666B]'
+                                  }
+                                >
+                                  {lifecycle}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setInspectedInteqalId(item.id)}
+                                    className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-xs font-medium text-[#075C43] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>Details</span>
+                                  </button>
+                                  {onEditInteqal && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onEditInteqal(item)}
+                                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#252525] inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                      <span>{t.actions.edit}</span>
+                                    </button>
+                                  )}
+                                  {item.status !== 'archived' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onUpdateInteqalStatus(item.id, 'archived')}
+                                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-xs text-[#252525] cursor-pointer"
+                                    >
+                                      Archive
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onUpdateInteqalStatus(item.id, 'published')}
+                                      className="h-8 px-2.5 rounded-lg bg-[#075C43] text-white text-xs cursor-pointer"
+                                    >
+                                      Republish
+                                    </button>
+                                  )}
+                                  {confirmDeleteInteqalId === item.id ? (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await onDeleteInteqal(item.id);
+                                        setConfirmDeleteInteqalId(null);
+                                      }}
+                                      className="h-8 px-2.5 rounded-lg bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                                    >
+                                      Confirm Delete
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteInteqalId(item.id)}
+                                      className="h-8 w-8 rounded-lg text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {section === 'reports' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.reports}</h1>
-              <button
-                type="button"
-                onClick={() =>
-                  exportRowsToCsv(
-                    `shia-updates-events-report-${todayStr}.csv`,
-                    ['Title', 'Category', 'City', 'Date', 'Audience', 'YES', 'MAYBE', 'NO', 'Total'],
-                    events.map((e) => [
-                      e.title,
-                      e.categoryName,
-                      e.city,
-                      e.eventDate,
-                      e.audienceType,
-                      e.yesCount,
-                      e.maybeCount,
-                      e.noCount,
-                      e.totalResponses,
-                    ])
-                  )
-                }
-                className="px-4 py-2 rounded-xl bg-[#064E3B] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>{t.actions.exportCsv}</span>
-              </button>
-            </div>
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-              <table className="w-full text-sm text-left tabular-nums">
-                <thead className="bg-[#FAF9F6] border-b border-stone-200 text-xs text-stone-600">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Event</th>
-                    <th className="py-3 px-4 font-semibold">City</th>
-                    <th className="py-3 px-4 font-semibold text-right">YES</th>
-                    <th className="py-3 px-4 font-semibold text-right">MAYBE</th>
-                    <th className="py-3 px-4 font-semibold text-right">NO</th>
-                    <th className="py-3 px-4 font-semibold text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {events.map((e) => (
-                    <tr key={e.id}>
-                      <td className="py-3 px-4 font-medium text-[#0F172A]">{e.title}</td>
-                      <td className="py-3 px-4 text-xs text-stone-600">{e.city}</td>
-                      <td className="py-3 px-4 text-right font-bold text-[#064E3B]">{e.yesCount}</td>
-                      <td className="py-3 px-4 text-right text-[#B4832E]">{e.maybeCount}</td>
-                      <td className="py-3 px-4 text-right text-stone-500">{e.noCount}</td>
-                      <td className="py-3 px-4 text-right font-semibold">{e.totalResponses}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+          {/* Preserved Hijri Calendar Hilal Administration */}
+          {section === 'hijriCalendar' && onSaveHijriMonthStart && onDeleteHijriMonthStart && (
+            <HijriAdminSection
+              records={hijriMonthStarts}
+              onSaveMonthStart={onSaveHijriMonthStart}
+              onDeleteMonthStart={onDeleteHijriMonthStart}
+            />
+          )}
 
-        {section === 'donations' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
+          {/* Preserved Promotional Banners & Sponsorship Moderation */}
+          {section === 'banners' && (
+            <div className="space-y-6">
               <div>
-                <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.donations}</h1>
-                <p className="text-sm text-stone-600 tabular-nums">
-                  Total Recorded (Private Admin Ledger): ₹{totalDonationInr.toLocaleString('en-IN')}
+                <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+                  Promotional Banners & Ads
+                </h1>
+                <p className="text-xs text-[#5B666B] mt-0.5">
+                  Publish home-carousel announcements and moderate community business advertisements.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  exportRowsToCsv(
-                    `shia-updates-donations-${todayStr}.csv`,
-                    ['Reference', 'Donor', 'Purpose', 'Method', 'Amount INR'],
-                    donations.map((d) => [d.referenceNumber, d.donorName, d.purpose, d.paymentMethod, d.amountInr])
-                  )
-                }
-                className="px-4 py-2 rounded-xl bg-[#064E3B] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+
+              <form
+                onSubmit={handleAddBannerSubmit}
+                className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 text-sm shadow-xs"
               >
-                <Download className="w-4 h-4" />
-                <span>{t.actions.exportCsv}</span>
-              </button>
-            </div>
-            <div className="bg-white rounded-2xl border border-stone-200 overflow-x-auto">
-              <table className="w-full text-sm text-left tabular-nums">
-                <thead className="bg-[#FAF9F6] border-b border-stone-200 text-xs text-stone-600">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Reference</th>
-                    <th className="py-3 px-4 font-semibold">Donor</th>
-                    <th className="py-3 px-4 font-semibold">Purpose</th>
-                    <th className="py-3 px-4 font-semibold">Method</th>
-                    <th className="py-3 px-4 font-semibold text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {donations.map((d) => (
-                    <tr key={d.id}>
-                      <td className="py-3 px-4 font-mono-tabular text-xs">{d.referenceNumber}</td>
-                      <td className="py-3 px-4 font-medium">{d.donorName}</td>
-                      <td className="py-3 px-4 text-xs text-stone-600">{d.purpose}</td>
-                      <td className="py-3 px-4 text-xs uppercase">{d.paymentMethod}</td>
-                      <td className="py-3 px-4 text-right font-semibold text-[#064E3B]">
-                        ₹{d.amountInr.toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {section === 'notifications' && (
-          <div className="space-y-4 max-w-xl">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.notifications}</h1>
-            <form onSubmit={handleBroadcast} className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4 text-sm">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-stone-600">Target City</label>
-                <select
-                  value={notifCity}
-                  onChange={(e) => setNotifCity(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  <option value="All">All Cities</option>
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-stone-600">Announcement Title</label>
-                <input
-                  type="text"
-                  required
-                  value={notifTitle}
-                  onChange={(e) => setNotifTitle(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-stone-600">Message</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={notifMsg}
-                  onChange={(e) => setNotifMsg(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                {notifSent ? (
-                  <span className="text-xs font-medium text-[#047857] inline-flex items-center gap-1">
-                    <Check className="w-4 h-4" /> Sent to community feed.
-                  </span>
-                ) : (
-                  <span />
-                )}
+                <div className="text-base font-bold text-[#075C43]">
+                  Publish Community Banner / Announcement
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={bannerTitle}
+                    onChange={(e) => setBannerTitle(e.target.value)}
+                    placeholder="Banner Headline"
+                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={bannerSubtitle}
+                    onChange={(e) => setBannerSubtitle(e.target.value)}
+                    placeholder="Subtitle"
+                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                  />
+                  <select
+                    value={bannerType}
+                    onChange={(e) =>
+                      setBannerType(e.target.value as 'community' | 'announcement' | 'sponsored')
+                    }
+                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  >
+                    <option value="community">Community Graphic</option>
+                    <option value="announcement">Announcement</option>
+                    <option value="sponsored">Sponsored Advertisement</option>
+                  </select>
+                  <select
+                    value={bannerCity}
+                    onChange={(e) => setBannerCity(e.target.value)}
+                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  >
+                    {cities.map((c) => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                  <div className="sm:col-span-2 space-y-1">
+                    <input
+                      type="text"
+                      value={bannerLinkUrl}
+                      onChange={(e) => {
+                        setBannerLinkUrl(e.target.value);
+                        if (bannerLinkError) setBannerLinkError(null);
+                      }}
+                      placeholder="Destination URL (https://...)"
+                      className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                    />
+                    {bannerLinkError && <p className="text-xs text-red-700">{bannerLinkError}</p>}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <UniversalImageUploader
+                      preset="adminBanner"
+                      targetWidth={1200}
+                      targetHeight={675}
+                      aspectRatio={16 / 9}
+                      maxFileSizeMb={25}
+                      acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
+                      outputFormat="image/jpeg"
+                      compressionQuality={0.9}
+                      label="Banner Image"
+                      required
+                      ctaLabel="Upload Custom Banner Image"
+                      changeLabel="Change Banner"
+                      value={bannerImage}
+                      onChange={(url) => setBannerImage(url)}
+                      onRemove={() => setBannerImage('')}
+                      quickPresets={POSTER_PRESETS}
+                    />
+                  </div>
+                </div>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#064E3B] text-white font-medium cursor-pointer"
+                  className="h-10 px-4 rounded-xl bg-[#075C43] text-white hover:bg-[#054635] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  Send Announcement
+                  <Plus className="w-4 h-4" />
+                  <span>Publish Banner</span>
+                </button>
+              </form>
+
+              <div className="bg-white rounded-2xl border border-[#E5DFCF] divide-y divide-[#EFECE2] shadow-xs">
+                {banners.map((b) => {
+                  const safeDestUrl = sanitizeExternalBannerUrl(b.linkUrl);
+                  const isEditingLink = editingBannerLinkId === b.id;
+                  return (
+                    <div key={b.id} className="p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-xs font-semibold text-[#9A7729]">
+                            {b.type.toUpperCase()} · {b.city} · {b.clicks} clicks
+                          </div>
+                          <div className="font-bold text-sm text-[#252525]">{b.title}</div>
+                          <div className="text-xs text-[#5B666B]">
+                            {b.startDate} to {b.endDate} · Status: {b.status}
+                          </div>
+                          {safeDestUrl && (
+                            <div className="text-xs flex items-center gap-1.5 text-[#075C43]">
+                              <Link2 className="w-3.5 h-3.5 shrink-0" />
+                              <a
+                                href={safeDestUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:underline truncate inline-flex items-center gap-1"
+                              >
+                                <span className="truncate">{safeDestUrl}</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditingLink) {
+                                setEditingBannerLinkId(null);
+                              } else {
+                                setEditingBannerLinkId(b.id);
+                                setEditingBannerLinkValue(b.linkUrl || '');
+                              }
+                            }}
+                            className="h-8 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#075C43] cursor-pointer"
+                          >
+                            {isEditingLink ? 'Cancel' : 'Edit Link'}
+                          </button>
+                          {b.status !== 'active' ? (
+                            <button
+                              type="button"
+                              onClick={() => void onUpdateBanner(b.id, { status: 'active' })}
+                              className="h-8 px-3 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Activate
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void onUpdateBanner(b.id, { status: 'inactive' })}
+                              className="h-8 px-3 rounded-lg border border-[#E5DFCF] text-xs cursor-pointer"
+                            >
+                              Deactivate
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteBanner(b.id)}
+                            className="h-8 w-8 rounded-lg text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      {isEditingLink && (
+                        <div className="flex gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={editingBannerLinkValue}
+                            onChange={(e) => setEditingBannerLinkValue(e.target.value)}
+                            placeholder="https://..."
+                            className="flex-1 h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingBannerLink}
+                            onClick={() => void handleSaveBannerLink(b.id)}
+                            className="h-9 px-4 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Save Link
+                          </button>
+                          {editingBannerLinkError && (
+                            <span className="text-xs text-red-700">{editingBannerLinkError}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Inteqal Inspector Modal */}
+      {inspectedInteqal && (() => {
+        const deceasedInfo = extractInteqalDeceasedInfo(inspectedInteqal, lang);
+        const itemLogs = moderationHistory.filter(
+          (entry) => entry.targetType === 'inteqal' && entry.targetId === inspectedInteqal.id
+        );
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setInspectedInteqalId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-[#EFECE2] pb-3">
+                <div>
+                  <div className="text-xs font-semibold text-[#075C43]">Inteqal Announcement</div>
+                  <h2 className="text-lg font-bold text-[#252525]">
+                    {deceasedInfo.name || inspectedInteqal.deceasedName}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedInteqalId(null)}
+                  className="p-1.5 rounded-lg hover:bg-[#FAF8F1]"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
-          </div>
-        )}
-
-        {section === 'settings' && (
-          <div className="space-y-4 max-w-xl">
-            <h1 className="text-2xl font-semibold text-[#0F172A]">{t.admin.settings}</h1>
-            <form onSubmit={handleSaveSettingsSubmit} className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4 text-sm">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-stone-600">
-                  Past Event History Retention Period (Days)
-                </label>
-                <input
-                  type="number"
-                  min={7}
-                  max={3650}
-                  value={retentionDays}
-                  onChange={(e) => setRetentionDays(Number(e.target.value))}
-                  className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6] tabular-nums"
-                />
-                <p className="text-xs text-stone-500">
-                  Default is 30 days. Future and active events are never auto-deleted.
-                </p>
+              <div className="text-xs space-y-1.5 text-[#5B666B]">
+                <div>
+                  <strong className="text-[#252525]">Relation:</strong>{' '}
+                  {deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel || '—'}
+                </div>
+                <div>
+                  <strong className="text-[#252525]">Janaza:</strong>{' '}
+                  {inspectedInteqal.burialDate} · {inspectedInteqal.burialTime}
+                </div>
+                <div>
+                  <strong className="text-[#252525]">Kabrastan:</strong>{' '}
+                  {inspectedInteqal.graveyardName}, {inspectedInteqal.city}
+                </div>
+                <div>
+                  <strong className="text-[#252525]">Applicant:</strong>{' '}
+                  {inspectedInteqal.applicantName} ({inspectedInteqal.applicantContact})
+                </div>
               </div>
-              <label className="flex items-center justify-between gap-3 cursor-pointer">
-                <span className="font-medium text-[#0F172A]">Automatically move finished events to Past History</span>
-                <input
-                  type="checkbox"
-                  checked={autoArchive}
-                  onChange={(e) => setAutoArchive(e.target.checked)}
-                  className="w-4 h-4 accent-[#064E3B]"
-                />
-              </label>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-stone-600">Default Launch City</label>
-                <select
-                  value={defaultCity}
-                  onChange={(e) => setDefaultCity(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-stone-200 bg-[#FAF9F6]"
-                >
-                  {cities.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
+              {itemLogs.length > 0 && (
+                <div className="text-xs space-y-1 bg-[#FAF8F1] p-3 rounded-xl border border-[#E5DFCF]">
+                  <div className="font-bold text-[#075C43]">Moderation Trail</div>
+                  {itemLogs.map((l) => (
+                    <div key={l.id} className="text-[#5B666B]">
+                      {l.action}: {l.changesSummary}
+                    </div>
                   ))}
-                </select>
-              </div>
-              <div className="flex items-center justify-between pt-2">
-                {settingsSaved ? (
-                  <span className="text-xs font-medium text-[#047857] inline-flex items-center gap-1">
-                    <Check className="w-4 h-4" /> Policy updated.
-                  </span>
-                ) : (
-                  <span />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                {onEditInteqal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = inspectedInteqal;
+                      setInspectedInteqalId(null);
+                      onEditInteqal(target);
+                    }}
+                    className="h-9 px-4 rounded-xl bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Edit Inteqal
+                  </button>
                 )}
                 <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#064E3B] text-white font-medium cursor-pointer"
+                  type="button"
+                  onClick={() => setInspectedInteqalId(null)}
+                  className="h-9 px-4 rounded-xl border border-[#E5DFCF] text-xs font-medium cursor-pointer"
                 >
-                  {t.actions.save}
+                  Close
                 </button>
               </div>
-            </form>
+            </div>
           </div>
-        )}
-      </main>
+        );
+      })()}
     </div>
   );
 }

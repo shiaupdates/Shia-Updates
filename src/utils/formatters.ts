@@ -1,36 +1,57 @@
 import type { CommunityEvent, EventCategory, LanguageCode } from '../types';
+import { addDaysCalendarStr, getIstTodayDateStr } from './eventDateValidation';
 
 export function getTodayDateStr(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getIstTodayDateStr();
 }
 
 export function addDaysToDateStr(baseDate: string, days: number): string {
-  const [y, m, d] = baseDate.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + days);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return addDaysCalendarStr(baseDate, days);
+}
+
+export function getEffectiveEventEndDate(ev: CommunityEvent): string {
+  const isFateha =
+    ev.categoryId === 'cat_fateha' ||
+    /\b(fateha|fatiha|fatihah)\b/i.test((ev.categoryName || '').trim());
+  if (ev.endDate && ev.endDate >= ev.eventDate) {
+    return ev.endDate;
+  }
+  if (isFateha) {
+    if (typeof ev.fatehaDays === 'number' && Number.isFinite(ev.fatehaDays) && ev.fatehaDays >= 1) {
+      return addDaysToDateStr(ev.eventDate, Math.round(ev.fatehaDays) - 1);
+    }
+    if (ev.status === 'published') {
+      return addDaysToDateStr(ev.eventDate, 29);
+    }
+  }
+  return ev.eventDate;
 }
 
 export function isPastEvent(ev: CommunityEvent, todayStr = getTodayDateStr()): boolean {
-  const effectiveEnd = ev.endDate && ev.endDate >= ev.eventDate ? ev.endDate : ev.eventDate;
-  return ev.status === 'completed' || effectiveEnd < todayStr;
+  if (ev.status === 'completed' || ev.status === 'cancelled') return true;
+  const effectiveEnd = getEffectiveEventEndDate(ev);
+  return effectiveEnd < todayStr;
 }
 
 export function isEventOnDate(ev: CommunityEvent, targetDate: string): boolean {
-  const end = ev.endDate && ev.endDate >= ev.eventDate ? ev.endDate : ev.eventDate;
+  if (ev.status === 'completed' || ev.status === 'cancelled') return false;
+  const end = getEffectiveEventEndDate(ev);
   return targetDate >= ev.eventDate && targetDate <= end;
 }
 
 export function formatReadableDate(dateStr: string, lang: LanguageCode = 'en'): string {
-  if (!dateStr || dateStr.length !== 10) return dateStr;
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
+  const cleaned = (dateStr || '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) return cleaned;
+  const [, yStr, mStr, dStr] = match;
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  const dt = new Date(Date.UTC(y, m - 1, d, 6, 30, 0));
+  if (Number.isNaN(dt.getTime())) return cleaned;
   const locale = lang === 'hi' ? 'hi-IN' : lang === 'ur' ? 'ur-PK' : 'en-IN';
   return dt.toLocaleDateString(locale, {
+    timeZone: 'Asia/Kolkata',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -39,8 +60,23 @@ export function formatReadableDate(dateStr: string, lang: LanguageCode = 'en'): 
 }
 
 export function formatTime12h(time24: string): string {
-  if (!time24 || !time24.includes(':')) return time24;
-  const [hh, mm] = time24.split(':').map(Number);
+  const cleaned = (time24 || '').trim();
+  if (!cleaned) return '';
+  const amPmMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i.exec(cleaned);
+  if (amPmMatch) {
+    const h = Number(amPmMatch[1]);
+    const m = Number(amPmMatch[2]);
+    if (Number.isInteger(h) && Number.isInteger(m) && h >= 1 && h <= 12 && m >= 0 && m <= 59) {
+      return `${h}:${String(m).padStart(2, '0')} ${amPmMatch[3].toUpperCase()}`;
+    }
+  }
+  const h24Match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(cleaned);
+  if (!h24Match) return cleaned;
+  const hh = Number(h24Match[1]);
+  const mm = Number(h24Match[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return cleaned;
+  }
   const period = hh >= 12 ? 'PM' : 'AM';
   const hour12 = hh % 12 === 0 ? 12 : hh % 12;
   return `${hour12}:${String(mm).padStart(2, '0')} ${period}`;
@@ -59,22 +95,50 @@ export function computeDurationLabel(startTime: string, endTime: string): string
   return `${mins} min`;
 }
 
+function isInteqalCategoryLike(id?: string, name?: string): boolean {
+  if (id === 'cat_intaqal') return true;
+  if (!name) return false;
+  return /^int[ae]qal(\s+announcements?)?$/i.test(name.trim());
+}
+
+function localizedInteqalLabel(lang: LanguageCode): string {
+  if (lang === 'hi') return 'इंतिक़ाल';
+  if (lang === 'ur') return 'انتقال';
+  return 'Inteqal';
+}
+
 export function getCategoryLabel(cat: EventCategory | undefined, lang: LanguageCode): string {
   if (!cat) return '';
+  if (isInteqalCategoryLike(cat.id, cat.name)) {
+    return localizedInteqalLabel(lang);
+  }
   if (lang === 'hi' && cat.nameHi) return cat.nameHi;
   if (lang === 'ur' && cat.nameUr) return cat.nameUr;
   return cat.name;
 }
 
+export function getEventCategoryLabel(
+  cat: EventCategory | undefined,
+  event: Pick<CommunityEvent, 'categoryId' | 'categoryName'>,
+  lang: LanguageCode
+): string {
+  if (isInteqalCategoryLike(cat?.id || event.categoryId, cat?.name || event.categoryName)) {
+    return localizedInteqalLabel(lang);
+  }
+  return getCategoryLabel(cat, lang) || event.categoryName;
+}
+
 export function buildGoogleMapsDirectionsUrl(ev: CommunityEvent): string {
-  const query = encodeURIComponent(ev.mapQuery || `${ev.venueName}, ${ev.address}, ${ev.city}`);
+  const venueParts = [ev.venueName, ev.address, ev.city].filter(Boolean).join(', ');
+  const query = encodeURIComponent(ev.mapQuery || venueParts);
   return `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
 export function downloadEventIcs(ev: CommunityEvent): void {
   const cleanDate = ev.eventDate.replace(/-/g, '');
-  const cleanStart = ev.startTime.replace(':', '') + '00';
-  const cleanEnd = ev.endTime.replace(':', '') + '00';
+  const cleanStart = (ev.startTime || '09:00').replace(':', '') + '00';
+  const cleanEnd = (ev.endTime || '10:00').replace(':', '') + '00';
+  const locationLine = [ev.venueName, ev.address, ev.city].filter(Boolean).join(', ');
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -84,7 +148,7 @@ export function downloadEventIcs(ev: CommunityEvent): void {
     `DTSTART:${cleanDate}T${cleanStart}`,
     `DTEND:${cleanDate}T${cleanEnd}`,
     `SUMMARY:${ev.title}`,
-    `LOCATION:${ev.venueName}, ${ev.address}, ${ev.city}`,
+    `LOCATION:${locationLine}`,
     `DESCRIPTION:${ev.description.replace(/\n/g, '\\n')}`,
     'END:VEVENT',
     'END:VCALENDAR',
@@ -126,6 +190,24 @@ const CITY_COORDINATES: Array<{ name: string; lat: number; lng: number }> = [
   { name: 'Lucknow', lat: 26.8467, lng: 80.9462 },
   { name: 'Bengaluru', lat: 12.9716, lng: 77.5946 },
   { name: 'Chennai', lat: 13.0827, lng: 80.2707 },
+  { name: 'Karbala', lat: 32.616, lng: 44.0249 },
+  { name: 'Najaf', lat: 31.9996, lng: 44.3358 },
+  { name: 'Baghdad', lat: 33.3152, lng: 44.3661 },
+  { name: 'Mashhad', lat: 36.2605, lng: 59.6168 },
+  { name: 'Qom', lat: 34.6416, lng: 50.8746 },
+  { name: 'Tehran', lat: 35.6892, lng: 51.389 },
+  { name: 'Karachi', lat: 24.8607, lng: 67.0011 },
+  { name: 'Lahore', lat: 31.5204, lng: 74.3587 },
+  { name: 'Islamabad', lat: 33.6844, lng: 73.0479 },
+  { name: 'London', lat: 51.5072, lng: -0.1276 },
+  { name: 'Birmingham', lat: 52.4862, lng: -1.8904 },
+  { name: 'Dearborn', lat: 42.3223, lng: -83.1763 },
+  { name: 'Houston', lat: 29.7604, lng: -95.3698 },
+  { name: 'New York', lat: 40.7128, lng: -74.006 },
+  { name: 'Chicago', lat: 41.8781, lng: -87.6298 },
+  { name: 'Toronto', lat: 43.6532, lng: -79.3832 },
+  { name: 'Vancouver', lat: 49.2827, lng: -123.1207 },
+  { name: 'Sydney', lat: -33.8688, lng: 151.2093 },
 ];
 
 export function getCityCoordinates(cityName: string): { lat: number; lng: number } | null {
@@ -201,3 +283,34 @@ export function matchNearestIndianCity(lat: number, lng: number, availableCityNa
   }
   return best;
 }
+
+export function sanitizeExternalBannerUrl(raw: string | undefined | null): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+
+  // Reject explicit non-HTTP(S) schemes (e.g. javascript:, data:, vbscript:, file:)
+  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+
+  // Reject relative paths or protocol-relative URLs without a real host
+  if (trimmed.startsWith('/')) {
+    return null;
+  }
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return null;
+    }
+    const normalized = parsed.toString();
+    return normalized.length <= 400 ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+

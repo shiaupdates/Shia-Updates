@@ -1,15 +1,51 @@
 @import "tailwindcss";
 
+@theme {
+  --color-emerald-brand: #075B45;
+  --color-emerald-hover: #054635;
+  --color-emerald-deep: #043D2E;
+  --color-gold-champagne: #BD984B;
+  --color-gold-ink: #755718;
+  --color-ivory-warm: #FAF7F0;
+  --color-ivory-surface: #FFFDF8;
+  --color-ivory-subtle: #F4EFE2;
+  --color-charcoal-ink: #263238;
+  --color-charcoal-muted: #4E5B61;
+}
+
 @layer base {
   :root {
     --font-display: 'Outfit', 'Noto Sans Devanagari', 'Noto Naskh Arabic', sans-serif;
     --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Naskh Arabic', sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+
+    /* Official Shia Updates Design Tokens */
+    --su-emerald: #075B45;
+    --su-emerald-hover: #054635;
+    --su-emerald-deep: #043D2E;
+    --su-gold: #BD984B;
+    --su-gold-ink: #755718;
+    --su-ivory: #FAF7F0;
+    --su-surface: #FFFDF8;
+    --su-surface-cream: #FCF9F1;
+    --su-surface-subtle: #F4EFE2;
+    --su-charcoal: #263238;
+    --su-charcoal-muted: #4E5B61;
+    --su-border-gold: rgba(189, 152, 75, 0.4);
   }
 
   html {
     font-family: var(--font-sans);
+    background-color: var(--su-ivory);
+    color: var(--su-charcoal);
     scroll-behavior: smooth;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: var(--su-ivory);
+    color: var(--su-charcoal);
+    overflow-x: hidden;
   }
 
   html[lang="ur"] {
@@ -18,6 +54,23 @@
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: rgba(7, 91, 69, 0.12);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #075B45;
+    outline-offset: 2px;
   }
 }
 
@@ -30,9 +83,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Subtle Champagne Gold hairline divider matching Inteqal & Fateha cards */
+.gold-hairline {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(189, 152, 75, 0.85) 0%, rgba(189, 152, 75, 0.45) 55%, rgba(189, 152, 75, 0) 100%);
+}
+
 /* Subtle Islamic geometric lattice accent for hero/drawer headers */
 .islamic-lattice-bg {
-  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23C59B38' stroke-width='0.75' stroke-opacity='0.14'%3E%3Cpath d='M32 0L40 24L64 32L40 40L32 64L24 40L0 32L24 24Z'/%3E%3Ccircle cx='32' cy='32' r='10'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23BD984B' stroke-width='0.75' stroke-opacity='0.16'%3E%3Cpath d='M32 0L40 24L64 32L40 40L32 64L24 40L0 32L24 24Z'/%3E%3Ccircle cx='32' cy='32' r='10'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 64px 64px;
 }
 
@@ -43,4 +102,51 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Subtle app-like page transition animation */
+@keyframes pageSlideInLtr {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageSlideInRtl {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.page-slide-in {
+  animation: pageSlideInLtr 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[dir="rtl"] .page-slide-in {
+  animation-name: pageSlideInRtl;
+}
+
+/* Accessibility: honor user reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

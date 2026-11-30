@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, type User } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -8,6 +8,10 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function isFirebaseUserVerified(user: User | null | undefined): boolean {
+  return Boolean(user && (user.emailVerified || Boolean(user.phoneNumber)));
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -35,11 +39,71 @@ export interface FirestoreErrorInfo {
   };
 }
 
+let firestoreQuotaNotified = false;
+
+export function isFirestoreQuotaError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    const text = String(error || '').toLowerCase();
+    return (
+      text.includes('resource-exhausted') ||
+      text.includes('quota limit exceeded') ||
+      text.includes('quota exceeded') ||
+      text.includes('free daily read units')
+    );
+  }
+  const code = String((error as { code?: unknown }).code || '').toLowerCase();
+  const message = String((error as { message?: unknown }).message || '').toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    code === 'firestore/resource-exhausted' ||
+    message.includes('resource-exhausted') ||
+    message.includes('quota limit exceeded') ||
+    message.includes('quota exceeded') ||
+    message.includes('free daily read units')
+  );
+}
+
+export function isFirestoreOfflineOrUnavailableError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return true;
+  }
+  if (!error || typeof error !== 'object') return false;
+  const code = String((error as { code?: unknown }).code || '').toLowerCase();
+  const message = String((error as { message?: unknown }).message || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'firestore/unavailable' ||
+    message.includes('the client is offline') ||
+    message.includes('failed to get document because the client is offline')
+  );
+}
+
+export function notifyFirestoreQuotaExceeded(error?: unknown): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('firestore-quota-exceeded', {
+        detail: {
+          message: error instanceof Error ? error.message : String(error || ''),
+        },
+      })
+    );
+  }
+  if (!firestoreQuotaNotified) {
+    firestoreQuotaNotified = true;
+    console.warn(
+      'Firestore daily read quota reached; falling back to locally cached or starter data.'
+    );
+  }
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  if (isFirestoreQuotaError(error)) {
+    notifyFirestoreQuotaExceeded(error);
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -66,6 +130,10 @@ export async function testFirestoreConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      notifyFirestoreQuotaExceeded(error);
+      return false;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration: client is offline.');
       return false;

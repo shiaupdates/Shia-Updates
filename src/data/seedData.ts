@@ -1,4 +1,10 @@
-import type { CityItem, CommunityEvent, EventCategory, PromotionalBanner } from '../types';
+import type {
+  CityItem,
+  CommunityEvent,
+  EventCategory,
+  EventSubcategory,
+  PromotionalBanner,
+} from '../types';
 import { addDaysToDateStr, getTodayDateStr } from '../utils/formatters';
 
 export const GENERATED_IMAGES = {
@@ -28,6 +34,44 @@ export const INITIAL_CITIES: CityItem[] = [
   { id: 'city_chennai', name: 'Chennai', state: 'Tamil Nadu', country: 'India', isActive: true, sortOrder: 8 },
 ];
 
+export const DEFAULT_MAJLIS_SUBCATEGORIES: EventSubcategory[] = [
+  { id: 'sub_majlis_shahadat_wafat', name: 'Shahadat/Wafat', isActive: true, sortOrder: 1 },
+  { id: 'sub_majlis_esal_e_sawab', name: 'Esal E Sawab', isActive: true, sortOrder: 2 },
+  { id: 'sub_majlis_teejah', name: 'Teejah', isActive: true, sortOrder: 3 },
+  { id: 'sub_majlis_daswan', name: 'Daswan', isActive: true, sortOrder: 4 },
+  { id: 'sub_majlis_beeswan', name: 'Beeswan', isActive: true, sortOrder: 5 },
+  { id: 'sub_majlis_teeswan', name: 'Teeswan', isActive: true, sortOrder: 6 },
+  { id: 'sub_majlis_chaliswan', name: 'Chaliswan', isActive: true, sortOrder: 7 },
+  { id: 'sub_majlis_barsi', name: 'Barsi', isActive: true, sortOrder: 8 },
+];
+
+export const DEFAULT_JULOOS_SUBCATEGORIES: EventSubcategory[] = [
+  { id: 'sub_juloos_ayyam', name: 'Ayyam', isActive: true, sortOrder: 1 },
+  { id: 'sub_juloos_wiladat', name: 'Wiladat', isActive: true, sortOrder: 2 },
+];
+
+export function getDefaultSubcategoriesForCategory(
+  categoryId: string,
+  categoryName?: string
+): EventSubcategory[] {
+  const normalizedName = (categoryName || '').trim().toLowerCase();
+  if (categoryId === 'cat_majlis' || normalizedName === 'majlis') {
+    return DEFAULT_MAJLIS_SUBCATEGORIES.map((s) => ({ ...s }));
+  }
+  if (categoryId === 'cat_juloos' || normalizedName === 'juloos') {
+    return DEFAULT_JULOOS_SUBCATEGORIES.map((s) => ({ ...s }));
+  }
+  return [];
+}
+
+export function resolveCategorySubcategories(cat?: Pick<EventCategory, 'id' | 'name' | 'subcategories'>): EventSubcategory[] {
+  if (!cat) return [];
+  const raw = Array.isArray(cat.subcategories)
+    ? cat.subcategories
+    : getDefaultSubcategoriesForCategory(cat.id, cat.name);
+  return [...raw].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
+}
+
 export const INITIAL_CATEGORIES: EventCategory[] = [
   {
     id: 'cat_majlis',
@@ -38,6 +82,7 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     colorHex: '#064E3B',
     isActive: true,
     sortOrder: 1,
+    subcategories: DEFAULT_MAJLIS_SUBCATEGORIES.map((s) => ({ ...s })),
   },
   {
     id: 'cat_juloos',
@@ -48,16 +93,7 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     colorHex: '#1E293B',
     isActive: true,
     sortOrder: 2,
-  },
-  {
-    id: 'cat_namaz',
-    name: 'Namaz',
-    nameHi: 'नमाज़',
-    nameUr: 'نماز',
-    iconName: 'compass',
-    colorHex: '#047857',
-    isActive: true,
-    sortOrder: 3,
+    subcategories: DEFAULT_JULOOS_SUBCATEGORIES.map((s) => ({ ...s })),
   },
   {
     id: 'cat_amaal',
@@ -91,13 +127,23 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
   },
   {
     id: 'cat_intaqal',
-    name: 'Intaqal',
-    nameHi: 'इंतिक़ाल / ईसाल-ए-सवाब',
-    nameUr: 'انتقال / ایصالِ ثواب',
-    iconName: 'heart',
+    name: 'Inteqal',
+    nameHi: 'इंतिक़ाल',
+    nameUr: 'انتقال',
+    iconName: 'grave',
     colorHex: '#475569',
     isActive: true,
     sortOrder: 7,
+  },
+  {
+    id: 'cat_fateha',
+    name: 'Fateha',
+    nameHi: 'फ़ातिहा',
+    nameUr: 'فاتحہ',
+    iconName: 'prayer_hands',
+    colorHex: '#475569',
+    isActive: true,
+    sortOrder: 8,
   },
   {
     id: 'cat_dastarkhwan',
@@ -107,17 +153,17 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     iconName: 'utensils',
     colorHex: '#065F46',
     isActive: true,
-    sortOrder: 8,
+    sortOrder: 9,
   },
   {
     id: 'cat_jashan',
-    name: 'Jashan',
-    nameHi: 'जश्न',
-    nameUr: 'جشن',
+    name: 'Mehfil',
+    nameHi: 'महफ़िल',
+    nameUr: 'محفل',
     iconName: 'sparkles',
     colorHex: '#B4832E',
     isActive: true,
-    sortOrder: 9,
+    sortOrder: 10,
   },
   {
     id: 'cat_sehri',
@@ -127,7 +173,7 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     iconName: 'moon',
     colorHex: '#0F172A',
     isActive: true,
-    sortOrder: 10,
+    sortOrder: 11,
   },
 ];
 
@@ -219,7 +265,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 18.9585,
       longitude: 72.8384,
       foodAvailable: true,
-      foodDetails: 'Tabarruk & light Niyaz packets distributed after Ziyarat.',
+      foodDetails: 'Take Away',
       additionalInfo: 'Please mark YES in advance so Niyaz boxes are prepared accurately.',
       status: 'published',
       moderationStatus: 'approved',
@@ -251,7 +297,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 18.957,
       longitude: 72.8371,
       foodAvailable: true,
-      foodDetails: 'Tea & refreshments served at 5:00 PM.',
+      foodDetails: 'Dine In',
       additionalInfo: 'Childcare volunteers available near the ground courtyard.',
       status: 'published',
       moderationStatus: 'approved',
@@ -284,7 +330,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 19.0596,
       longitude: 72.8295,
       foodAvailable: true,
-      foodDetails: 'Warm kahwa and midnight Niyaz dinner served.',
+      foodDetails: 'Dine In',
       additionalInfo: 'Two-wheeler parking available inside the adjacent school gate.',
       status: 'published',
       moderationStatus: 'approved',
@@ -292,38 +338,6 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       noCount: 19,
       maybeCount: 44,
       totalResponses: 277,
-    },
-    {
-      id: 'ev_mumbai_namaz_juma',
-      title: 'Namaz-e-Juma & Khutbah on Youth Ethics',
-      categoryId: 'cat_namaz',
-      categoryName: 'Namaz',
-      description:
-        'Congregational Friday prayers followed by a community Q&A session for students and young professionals on ethics, career stewardship, and civic service.',
-      posterUrl: GENERATED_IMAGES.communityHallPoster,
-      audienceType: 'both',
-      eventDate: inThreeDays,
-      startTime: '12:45',
-      endTime: '14:15',
-      preacherName: 'Hujjatul Islam Maulana Abbas Jafri',
-      organizerId: adminUid,
-      organizerName: 'Mazgaon Shia Jamaat',
-      contactNumber: '+91 98208 33194',
-      city: 'Mumbai',
-      venueName: 'Rahmatabad Imambargah',
-      address: 'Nesbit Road, Mazgaon, Mumbai 400010',
-      mapQuery: 'Mazgaon Nesbit Road Mumbai',
-      latitude: 18.969,
-      longitude: 72.8422,
-      foodAvailable: false,
-      foodDetails: '',
-      additionalInfo: 'Wudu facilities open from 12:15 PM.',
-      status: 'published',
-      moderationStatus: 'approved',
-      yesCount: 175,
-      noCount: 6,
-      maybeCount: 31,
-      totalResponses: 212,
     },
     {
       id: 'ev_mumbai_iftar_fellowship',
@@ -348,7 +362,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 19.2813,
       longitude: 72.878,
       foodAvailable: true,
-      foodDetails: 'Full Iftar platter & communal dinner served.',
+      foodDetails: 'Dine In',
       additionalInfo: 'Family seating zones clearly marked.',
       status: 'published',
       moderationStatus: 'approved',
@@ -380,7 +394,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 18.5158,
       longitude: 73.8794,
       foodAvailable: true,
-      foodDetails: 'Sabeel water & sharbat stations along route.',
+      foodDetails: 'Take Away',
       additionalInfo: 'Volunteers report at 3:15 PM.',
       status: 'published',
       moderationStatus: 'approved',
@@ -393,7 +407,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       id: 'ev_mumbai_past_majlis',
       title: 'Majlis-e-Soyem & Esal-e-Sawab',
       categoryId: 'cat_intaqal',
-      categoryName: 'Intaqal',
+      categoryName: 'Inteqal',
       description:
         'Quran Khwani and Majlis-e-Tarheem held in memory of Marhum Haji Asghar Ali Merchant. Retained in past event history for organizer records.',
       posterUrl: GENERATED_IMAGES.shabEDariPoster,
@@ -412,7 +426,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       latitude: 18.9576,
       longitude: 72.8365,
       foodAvailable: true,
-      foodDetails: 'Niyaz boxes distributed after Fatihah.',
+      foodDetails: 'Take Away',
       additionalInfo: 'Completed gathering archived in History.',
       status: 'completed',
       moderationStatus: 'approved',
