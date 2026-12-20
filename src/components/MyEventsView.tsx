@@ -1,124 +1,151 @@
-import { useMemo, useState } from 'react';
-import { CalendarPlus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Clock } from 'lucide-react';
 import type {
   AttendanceStatus,
   CommunityEvent,
   EventCategory,
+  HijriMonthStartRecord,
   InteqalAnnouncement,
   LanguageCode,
+  PromotionalBanner,
   UserGeoLocation,
 } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { getDistanceToEventKm, getTodayDateStr, isPastEvent } from '../utils/formatters';
+import { getDistanceToEventKm } from '../utils/formatters';
+import { isEventEnded, isEventExpiredForCleanup } from '../utils/eventExpiry';
 import {
   formatIstDateTimeLabel,
   getInteqalExpiryMs,
   getInteqalLifecycleState,
+  isInteqalExpired,
   isInteqalPubliclyActive,
 } from '../utils/inteqalExpiry';
+import { isPrivateEvent } from '../utils/privateInvite';
+import type { ContactRequestTarget } from './ContactRequestModal';
 import { EventCard } from './EventCard';
 import { InteqalCard, type InteqalStatusBadge } from './InteqalViews';
 
-export type MyEventsSubTab = 'all' | 'yes' | 'maybe' | 'no' | 'created' | 'history';
-export type MyEventsCreatedFilter = 'all' | 'published' | 'drafts' | 'pending' | 'past';
+export type MyEventsSubTab = 'my-events' | 'interested' | 'draft' | 'pending' | 'published';
 
 interface MyEventsViewProps {
   events: CommunityEvent[];
   organizerEvents: CommunityEvent[];
   userInteqalAnnouncements?: InteqalAnnouncement[];
+  userBanners?: PromotionalBanner[];
   categories: EventCategory[];
+  hijriMonthStarts?: HijriMonthStartRecord[];
   lang: LanguageCode;
   userLocation: UserGeoLocation;
   isSignedIn: boolean;
   currentUid?: string | null;
   isAdmin?: boolean;
   userAttendanceMap: Record<string, AttendanceStatus>;
+  onOpenContactRequest?: (target: ContactRequestTarget) => void;
   subTab?: MyEventsSubTab;
   onSubTabChange?: (next: MyEventsSubTab) => void;
-  createdFilter?: MyEventsCreatedFilter;
-  onCreatedFilterChange?: (next: MyEventsCreatedFilter) => void;
   onSelectEvent: (ev: CommunityEvent) => void;
-  onEditEvent: (ev: CommunityEvent) => void;
-  onDeleteEvent?: (ev: CommunityEvent) => Promise<void>;
+  onRepostEvent?: (ev: CommunityEvent) => void;
   onSelectInteqal?: (item: InteqalAnnouncement) => void;
-  onEditInteqal?: (item: InteqalAnnouncement) => void;
-  onDeleteInteqal?: (item: InteqalAnnouncement) => Promise<void>;
-  onCreateEvent: () => void;
+  onSelectInteqalById?: (inteqalId: string) => void;
   onRequireSignIn: () => void;
 }
 
-function buildInteqalCardMeta(item: InteqalAnnouncement): {
+function buildInteqalCardMeta(
+  item: InteqalAnnouncement,
+  isAdmin = false
+): {
   statusBadge: InteqalStatusBadge;
   expiryLabel?: string;
 } {
   const lifecycle = getInteqalLifecycleState(item);
   const expiryMs = getInteqalExpiryMs(item);
-  const formattedExpiry = expiryMs !== null ? formatIstDateTimeLabel(expiryMs) : undefined;
+  const formattedExpiry =
+    isAdmin && expiryMs !== null ? formatIstDateTimeLabel(expiryMs) : undefined;
 
   if (lifecycle === 'upcoming') {
     return {
       statusBadge: { label: 'Upcoming', tone: 'upcoming' },
-      expiryLabel: formattedExpiry ? `Visible until ${formattedExpiry}` : undefined,
+      expiryLabel: formattedExpiry
+        ? `Visible until ${formattedExpiry}`
+        : 'Janaza ke 24 ghante baad tak live',
     };
   }
   if (lifecycle === 'active') {
     return {
       statusBadge: { label: 'Active · 24h Window', tone: 'active' },
-      expiryLabel: formattedExpiry ? `Visible until ${formattedExpiry}` : undefined,
+      expiryLabel: formattedExpiry
+        ? `Visible until ${formattedExpiry}`
+        : 'Janaza ke 24 ghante baad tak live',
     };
   }
   if (lifecycle === 'expired') {
     return {
       statusBadge: { label: 'Expired (Hidden from Public)', tone: 'expired' },
-      expiryLabel: formattedExpiry ? `Expired ${formattedExpiry}` : undefined,
+      expiryLabel: formattedExpiry
+        ? `Expired ${formattedExpiry}`
+        : 'Janaza ke 24 ghante baad tak live',
     };
   }
   return {
     statusBadge: { label: 'Archived', tone: 'archived' },
-    expiryLabel: formattedExpiry ? `Window ended ${formattedExpiry}` : undefined,
+    expiryLabel: formattedExpiry
+      ? `Window ended ${formattedExpiry}`
+      : 'Janaza ke 24 ghante baad tak live',
   };
+}
+
+function getCreatedMs(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') return Date.parse(val) || 0;
+  if (val instanceof Date) return val.getTime();
+  if (
+    typeof val === 'object' &&
+    'toMillis' in val &&
+    typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  ) {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  return 0;
 }
 
 export function MyEventsView({
   events,
   organizerEvents,
   userInteqalAnnouncements = [],
+  userBanners = [],
   categories,
+  hijriMonthStarts = [],
   lang,
   userLocation,
   isSignedIn,
   currentUid,
   isAdmin = false,
   userAttendanceMap,
+  onOpenContactRequest,
   subTab: controlledSubTab,
   onSubTabChange,
-  createdFilter: controlledCreatedFilter,
-  onCreatedFilterChange,
   onSelectEvent,
-  onEditEvent,
-  onDeleteEvent,
+  onRepostEvent,
   onSelectInteqal,
-  onEditInteqal,
-  onDeleteInteqal,
-  onCreateEvent,
+  onSelectInteqalById,
   onRequireSignIn,
 }: MyEventsViewProps) {
   const t = TRANSLATIONS[lang];
-  const todayStr = getTodayDateStr();
-  const [uncontrolledSubTab, setUncontrolledSubTab] = useState<MyEventsSubTab>('all');
-  const [uncontrolledCreatedFilter, setUncontrolledCreatedFilter] =
-    useState<MyEventsCreatedFilter>('all');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [uncontrolledSubTab, setUncontrolledSubTab] = useState<MyEventsSubTab>('my-events');
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const subTab = controlledSubTab ?? uncontrolledSubTab;
   const setSubTab = (next: MyEventsSubTab) => {
     if (onSubTabChange) onSubTabChange(next);
     else setUncontrolledSubTab(next);
-  };
-
-  const createdFilter = controlledCreatedFilter ?? uncontrolledCreatedFilter;
-  const setCreatedFilter = (next: MyEventsCreatedFilter) => {
-    if (onCreatedFilterChange) onCreatedFilterChange(next);
-    else setUncontrolledCreatedFilter(next);
   };
 
   const categoryMap = useMemo(() => {
@@ -127,95 +154,80 @@ export function MyEventsView({
     return m;
   }, [categories]);
 
+  const visibleOrganizerEvents = useMemo(
+    () => organizerEvents.filter((ev) => !isEventExpiredForCleanup(ev, nowMs)),
+    [organizerEvents, nowMs]
+  );
+
+  const visibleUserInteqal = useMemo(
+    () => userInteqalAnnouncements.filter((item) => !isInteqalExpired(item, nowMs)),
+    [userInteqalAnnouncements, nowMs]
+  );
+
   const allKnownEvents = useMemo(() => {
     const byId = new Map<string, CommunityEvent>();
     for (const ev of events) byId.set(ev.id, ev);
-    for (const ev of organizerEvents) {
+    for (const ev of visibleOrganizerEvents) {
       if (!byId.has(ev.id)) byId.set(ev.id, ev);
     }
     return Array.from(byId.values());
-  }, [events, organizerEvents]);
+  }, [events, visibleOrganizerEvents]);
 
-  const allRespondedUpcoming = useMemo(() => {
-    return allKnownEvents
-      .filter((ev) => Boolean(userAttendanceMap[ev.id]) && !isPastEvent(ev, todayStr))
-      .sort((a, b) =>
-        `${a.eventDate} ${a.startTime || ''}`.localeCompare(`${b.eventDate} ${b.startTime || ''}`)
-      );
-  }, [allKnownEvents, userAttendanceMap, todayStr]);
+  const interestedEvents = useMemo(() => {
+    const upcoming: CommunityEvent[] = [];
+    const past: CommunityEvent[] = [];
+    for (const ev of allKnownEvents) {
+      const rsvp = userAttendanceMap[ev.id];
+      if (rsvp !== 'yes' && rsvp !== 'maybe') continue;
+      if (isEventExpiredForCleanup(ev, nowMs)) continue;
+      if (isEventEnded(ev, nowMs) || ev.status === 'completed' || ev.status === 'cancelled') {
+        past.push(ev);
+      } else {
+        upcoming.push(ev);
+      }
+    }
+    upcoming.sort((a, b) =>
+      `${a.eventDate} ${a.startTime || ''}`.localeCompare(`${b.eventDate} ${b.startTime || ''}`)
+    );
+    past.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+    return [...upcoming, ...past];
+  }, [allKnownEvents, userAttendanceMap, nowMs]);
 
-  const attendingYesEvents = useMemo(() => {
-    return allRespondedUpcoming.filter((ev) => userAttendanceMap[ev.id] === 'yes');
-  }, [allRespondedUpcoming, userAttendanceMap]);
-
-  const maybeEvents = useMemo(() => {
-    return allRespondedUpcoming.filter((ev) => userAttendanceMap[ev.id] === 'maybe');
-  }, [allRespondedUpcoming, userAttendanceMap]);
-
-  const noEvents = useMemo(() => {
-    return allRespondedUpcoming.filter((ev) => userAttendanceMap[ev.id] === 'no');
-  }, [allRespondedUpcoming, userAttendanceMap]);
-
-  const { activeInteqal, pastOrExpiredInteqal } = useMemo(() => {
+  const { activeInteqal, orderedInteqal } = useMemo(() => {
     const active: InteqalAnnouncement[] = [];
-    const pastOrExpired: InteqalAnnouncement[] = [];
-    for (const item of userInteqalAnnouncements) {
+    const expired: InteqalAnnouncement[] = [];
+    for (const item of visibleUserInteqal) {
       if (isInteqalPubliclyActive(item)) {
         active.push(item);
       } else {
-        pastOrExpired.push(item);
+        expired.push(item);
       }
     }
-    return { activeInteqal: active, pastOrExpiredInteqal: pastOrExpired };
-  }, [userInteqalAnnouncements]);
+    return { activeInteqal: active, orderedInteqal: [...active, ...expired] };
+  }, [visibleUserInteqal]);
 
-  const historyEvents = useMemo(() => {
-    const combined = new Map<string, CommunityEvent>();
-    for (const ev of allKnownEvents) {
-      if (isPastEvent(ev, todayStr) && userAttendanceMap[ev.id]) {
-        combined.set(ev.id, ev);
-      }
-    }
-    for (const ev of organizerEvents) {
-      if (isPastEvent(ev, todayStr)) {
-        combined.set(ev.id, ev);
-      }
-    }
-    return Array.from(combined.values()).sort((a, b) =>
-      b.eventDate.localeCompare(a.eventDate)
-    );
-  }, [allKnownEvents, organizerEvents, userAttendanceMap, todayStr]);
-
-  const { publishedCreated, draftCreated, pendingApprovalCreated, pastCreated } = useMemo(() => {
+  const {
+    allMyEventsOrdered,
+    publishedCreated,
+    draftCreated,
+    pendingApprovalCreated,
+  } = useMemo(() => {
     const published: CommunityEvent[] = [];
     const drafts: CommunityEvent[] = [];
     const pending: CommunityEvent[] = [];
-    const past: CommunityEvent[] = [];
+    const pastOrCancelled: CommunityEvent[] = [];
 
-    for (const ev of organizerEvents) {
-      if (ev.status === 'cancelled' || ev.status === 'completed') {
-        past.push(ev);
-      } else if (ev.status === 'draft') {
+    for (const ev of visibleOrganizerEvents) {
+      if (ev.status === 'draft') {
         drafts.push(ev);
       } else if (ev.moderationStatus === 'pending' || ev.moderationStatus === 'rejected') {
         pending.push(ev);
-      } else if (isPastEvent(ev, todayStr)) {
-        past.push(ev);
+      } else if (ev.status === 'cancelled' || ev.status === 'completed' || isEventEnded(ev, nowMs)) {
+        pastOrCancelled.push(ev);
       } else {
         published.push(ev);
       }
     }
-
-    const getCreatedMs = (val: unknown): number => {
-      if (!val) return 0;
-      if (typeof val === 'number') return val;
-      if (typeof val === 'string') return Date.parse(val) || 0;
-      if (val instanceof Date) return val.getTime();
-      if (typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis?: unknown }).toMillis === 'function') {
-        return (val as { toMillis: () => number }).toMillis();
-      }
-      return 0;
-    };
 
     published.sort((a, b) =>
       `${a.eventDate} ${a.startTime || ''}`.localeCompare(`${b.eventDate} ${b.startTime || ''}`)
@@ -230,17 +242,30 @@ export function MyEventsView({
         getCreatedMs(b.createdAt) - getCreatedMs(a.createdAt) ||
         (b.eventDate || '').localeCompare(a.eventDate || '')
     );
-    past.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+    pastOrCancelled.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
 
     return {
+      allMyEventsOrdered: [...published, ...pending, ...drafts, ...pastOrCancelled],
       publishedCreated: published,
       draftCreated: drafts,
       pendingApprovalCreated: pending,
-      pastCreated: past,
     };
-  }, [organizerEvents, todayStr]);
+  }, [visibleOrganizerEvents, nowMs]);
 
-  const getCreatedStatusLabel = (ev: CommunityEvent): string => {
+  const pendingBanners = useMemo(
+    () => userBanners.filter((b) => b.status === 'pending'),
+    [userBanners]
+  );
+
+  const getEventStatusLabel = (ev: CommunityEvent): string => {
+    if (isPrivateEvent(ev)) {
+      if (ev.status === 'cancelled') return 'Khaas Dawat · Hidden';
+      if (ev.status === 'draft') return t.statusLabels.draft;
+      if (ev.moderationStatus === 'pending') return 'Khaas Dawat · Pending';
+      if (ev.moderationStatus === 'rejected') return 'Khaas Dawat · Rejected';
+      if (ev.status === 'completed' || isEventEnded(ev, nowMs)) return `Khaas Dawat · ${t.organizer.past}`;
+      return 'Khaas Dawat · Live';
+    }
     if (ev.status === 'cancelled') return t.statusLabels.cancelled;
     if (ev.status === 'draft') {
       if (ev.paymentStatus === 'pending') return t.statusLabels.paymentPending;
@@ -249,8 +274,8 @@ export function MyEventsView({
     }
     if (ev.moderationStatus === 'pending') return t.statusLabels.pending;
     if (ev.moderationStatus === 'rejected') return t.statusLabels.rejected;
-    if (ev.status === 'completed' || isPastEvent(ev, todayStr)) return t.organizer.past;
-    return t.statusLabels.published;
+    if (ev.status === 'completed' || isEventEnded(ev, nowMs)) return t.organizer.past;
+    return t.statusLabels.approved;
   };
 
   if (!isSignedIn) {
@@ -269,150 +294,111 @@ export function MyEventsView({
     );
   }
 
-  const totalCreatedCount = organizerEvents.length + userInteqalAnnouncements.length;
-  const publishedTotalCount = publishedCreated.length + activeInteqal.length;
-  const pastTotalCount = pastCreated.length + pastOrExpiredInteqal.length;
-  const historyTotalCount = historyEvents.length + pastOrExpiredInteqal.length;
+  const myEventsCount = visibleOrganizerEvents.length + visibleUserInteqal.length;
+  const interestedCount = interestedEvents.length;
+  const draftCount = draftCreated.length;
+  const pendingCount = pendingApprovalCreated.length + pendingBanners.length;
+  const publishedCount = publishedCreated.length + activeInteqal.length;
 
-  const isEmptyForActiveSubTab =
-    subTab === 'all'
-      ? allRespondedUpcoming.length === 0
-      : subTab === 'yes'
-      ? attendingYesEvents.length === 0
-      : subTab === 'maybe'
-      ? maybeEvents.length === 0
-      : subTab === 'no'
-      ? noEvents.length === 0
-      : subTab === 'created'
-      ? totalCreatedCount === 0
-      : historyTotalCount === 0;
-
-  const activeList =
-    subTab === 'all'
-      ? allRespondedUpcoming
-      : subTab === 'yes'
-      ? attendingYesEvents
-      : subTab === 'maybe'
-      ? maybeEvents
-      : noEvents;
+  const isEmptyForActiveTab =
+    subTab === 'my-events'
+      ? myEventsCount === 0
+      : subTab === 'interested'
+      ? interestedCount === 0
+      : subTab === 'draft'
+      ? draftCount === 0
+      : subTab === 'pending'
+      ? pendingCount === 0
+      : publishedCount === 0;
 
   const emptyMessage =
-    subTab === 'all'
-      ? t.myEvents.emptyAll
-      : subTab === 'yes'
-      ? t.myEvents.emptyAttending
-      : subTab === 'maybe'
-      ? t.myEvents.emptyMaybe
-      : subTab === 'no'
-      ? t.myEvents.emptyNo
-      : subTab === 'created'
+    subTab === 'my-events'
       ? t.myEvents.emptyCreated
-      : t.myEvents.emptyHistory;
+      : subTab === 'interested'
+      ? t.myEvents.emptyInterested
+      : subTab === 'draft'
+      ? t.myEvents.emptyDraft
+      : subTab === 'pending'
+      ? t.myEvents.emptyPending
+      : t.myEvents.emptyPublished;
 
-  const renderCreatedSection = (
-    heading: string,
+  const renderEventGrid = (
     list: CommunityEvent[],
-    inteqalList: InteqalAnnouncement[] = []
+    inteqalList: InteqalAnnouncement[] = [],
+    options?: { showCreatorStatus?: boolean; allowRepost?: boolean }
   ) => {
-    const combinedCount = list.length + inteqalList.length;
-    if (combinedCount === 0) return null;
+    const showCreatorStatus = options?.showCreatorStatus ?? true;
+    const allowRepost = options?.allowRepost ?? true;
     return (
-      <section className="space-y-3">
-        <div className="flex items-center justify-between border-b border-[#BD984B]/30 pb-2">
-          <div className="flex items-center gap-2">
-            <svg viewBox="0 0 24 24" className="w-[15.5px] h-[15.5px] text-[#BD984B] shrink-0" fill="currentColor" aria-hidden="true">
-              <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-            </svg>
-            <h2 className="text-base sm:text-lg font-bold text-[#075B45]">
-              {heading}{' '}
-              <span className="text-[#4E5B61] font-medium tabular-nums">({combinedCount})</span>
-            </h2>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {inteqalList.map((item) => {
-            const meta = buildInteqalCardMeta(item);
-            const canEditThisInteqal =
-              Boolean(isAdmin || (currentUid && item.submittedByUid === currentUid)) &&
-              (item.status !== 'archived' || isAdmin);
-            const canDeleteThisInteqal = Boolean(
-              isAdmin || (currentUid && item.submittedByUid === currentUid)
-            );
-            return (
-              <InteqalCard
-                key={item.id}
-                item={item}
-                lang={lang}
-                statusBadge={meta.statusBadge}
-                expiryLabel={meta.expiryLabel}
-                onSelect={(selected) => onSelectInteqal?.(selected)}
-                onEdit={canEditThisInteqal ? onEditInteqal : undefined}
-                onDelete={canDeleteThisInteqal ? onDeleteInteqal : undefined}
-              />
-            );
-          })}
-          {list.map((ev) => {
-            const canManageEv = Boolean(
-              isAdmin ||
-                (currentUid && (ev.createdBy === currentUid || ev.organizerId === currentUid))
-            );
-            return (
-              <EventCard
-                key={ev.id}
-                event={ev}
-                category={categoryMap[ev.categoryId]}
-                lang={lang}
-                userRsvp={userAttendanceMap[ev.id]}
-                distanceKm={getDistanceToEventKm(ev, userLocation)}
-                statusLabel={getCreatedStatusLabel(ev)}
-                showResponseCount={
-                  canManageEv &&
-                  ev.status !== 'draft' &&
-                  ev.moderationStatus !== 'pending' &&
-                  ev.moderationStatus !== 'rejected'
-                }
-                onSelect={onSelectEvent}
-                onEdit={canManageEv ? onEditEvent : undefined}
-                onDelete={canManageEv ? onDeleteEvent : undefined}
-              />
-            );
-          })}
-        </div>
-      </section>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {inteqalList.map((item) => {
+          const meta = buildInteqalCardMeta(item, isAdmin);
+          return (
+            <InteqalCard
+              key={item.id}
+              item={item}
+              lang={lang}
+              hijriMonthStarts={hijriMonthStarts}
+              statusBadge={meta.statusBadge}
+              expiryLabel={meta.expiryLabel}
+              currentUid={currentUid}
+              onOpenContactRequest={onOpenContactRequest}
+              onSelect={(selected) => onSelectInteqal?.(selected)}
+            />
+          );
+        })}
+        {list.map((ev) => {
+          const canManageEv = Boolean(
+            isAdmin ||
+              (currentUid && (ev.createdBy === currentUid || ev.organizerId === currentUid))
+          );
+          const canRepostEv = Boolean(
+            allowRepost &&
+              canManageEv &&
+              onRepostEvent &&
+              ev.status !== 'draft' &&
+              isEventEnded(ev, nowMs)
+          );
+          return (
+            <EventCard
+              key={ev.id}
+              event={ev}
+              category={categoryMap[ev.categoryId]}
+              lang={lang}
+              hijriMonthStarts={hijriMonthStarts}
+              userRsvp={userAttendanceMap[ev.id]}
+              distanceKm={getDistanceToEventKm(ev, userLocation)}
+              statusLabel={showCreatorStatus ? getEventStatusLabel(ev) : undefined}
+              canShare={!isPrivateEvent(ev) || canManageEv}
+              showResponseCount={
+                canManageEv &&
+                ev.status !== 'draft' &&
+                ev.moderationStatus !== 'pending' &&
+                ev.moderationStatus !== 'rejected'
+              }
+              currentUid={currentUid}
+              onOpenContactRequest={onOpenContactRequest}
+              onSelect={onSelectEvent}
+              onSelectInteqalById={onSelectInteqalById}
+              onRepost={canRepostEv ? onRepostEvent : undefined}
+            />
+          );
+        })}
+      </div>
     );
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <svg viewBox="0 0 24 24" className="w-[17.6px] h-[17.6px] sm:w-[19.8px] sm:h-[19.8px] text-[#BD984B] shrink-0" fill="currentColor" aria-hidden="true">
-            <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-          </svg>
-          <h1 className="text-2xl font-bold text-[#075B45] tracking-tight">{t.nav.myEvents}</h1>
-        </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={onCreateEvent}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
-          >
-            <CalendarPlus className="w-4 h-4" />
-            <span>{t.actions.createEvent}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Sub-Tabs */}
+      {/* 5 Tabs Inside Events */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-[#F2ECE0] border border-[#BD984B]/35 rounded-xl w-full sm:w-auto sm:inline-flex">
         {(
           [
-            { id: 'all', label: t.myEvents.allResponded, count: allRespondedUpcoming.length },
-            { id: 'yes', label: t.myEvents.attendingYes, count: attendingYesEvents.length },
-            { id: 'maybe', label: t.myEvents.attendingMaybe, count: maybeEvents.length },
-            { id: 'no', label: t.myEvents.attendingNo, count: noEvents.length },
-            { id: 'created', label: t.myEvents.createdByMe, count: totalCreatedCount },
-            { id: 'history', label: t.myEvents.history, count: historyTotalCount },
+            { id: 'my-events', label: t.myEvents.tabMyEvents, count: myEventsCount },
+            { id: 'interested', label: t.myEvents.tabInterested, count: interestedCount },
+            { id: 'draft', label: t.myEvents.tabDraft, count: draftCount },
+            { id: 'pending', label: t.myEvents.tabPending, count: pendingCount },
+            { id: 'published', label: t.myEvents.tabPublished, count: publishedCount },
           ] as const
         ).map((tab) => (
           <button
@@ -430,149 +416,47 @@ export function MyEventsView({
         ))}
       </div>
 
-      {isEmptyForActiveSubTab ? (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-10 text-center space-y-3 shadow-xs">
+      {isEmptyForActiveTab ? (
+        <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-10 text-center space-y-2 shadow-xs">
           <p className="text-sm text-[#4E5B61]">{emptyMessage}</p>
-          {subTab === 'created' && (
-            <button
-              type="button"
-              onClick={onCreateEvent}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
-            >
-              {t.actions.createEvent}
-            </button>
-          )}
         </div>
-      ) : subTab === 'created' ? (
-        <div className="space-y-6">
-          {/* Organizer Created-Events Filter Strip */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: 'all', label: 'All Created', count: totalCreatedCount },
-                { id: 'published', label: t.profile.publishedEvents, count: publishedTotalCount },
-                { id: 'drafts', label: t.profile.draftEvents, count: draftCreated.length },
-                { id: 'pending', label: t.profile.pendingApproval, count: pendingApprovalCreated.length },
-                { id: 'past', label: 'Past & Expired', count: pastTotalCount },
-              ] as const
-            ).map((filterItem) => (
-              <button
-                key={filterItem.id}
-                type="button"
-                onClick={() => setCreatedFilter(filterItem.id)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                  createdFilter === filterItem.id
-                    ? 'bg-[#075B45] text-[#FAF7F0] border-[#BD984B]/60'
-                    : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/40 hover:border-[#075B45]/50 hover:bg-[#F4EFE2]'
-                }`}
-              >
-                {filterItem.label} ({filterItem.count})
-              </button>
-            ))}
-          </div>
-
-          {createdFilter === 'all' ? (
-            <div className="space-y-8">
-              {renderCreatedSection(t.profile.publishedEvents, publishedCreated, activeInteqal)}
-              {draftCreated.length > 0 && renderCreatedSection(t.profile.draftEvents, draftCreated)}
-              {pendingApprovalCreated.length > 0 &&
-                renderCreatedSection(t.profile.pendingApproval, pendingApprovalCreated)}
-              {renderCreatedSection('Past & Expired', pastCreated, pastOrExpiredInteqal)}
-            </div>
-          ) : createdFilter === 'published' ? (
-            publishedTotalCount > 0 ? (
-              renderCreatedSection(t.profile.publishedEvents, publishedCreated, activeInteqal)
-            ) : (
-              <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-8 text-center text-sm text-[#4E5B61] shadow-xs">
-                No published upcoming events yet.
+      ) : subTab === 'my-events' ? (
+        renderEventGrid(allMyEventsOrdered, orderedInteqal)
+      ) : subTab === 'interested' ? (
+        renderEventGrid(interestedEvents, [], { showCreatorStatus: false, allowRepost: false })
+      ) : subTab === 'draft' ? (
+        renderEventGrid(draftCreated)
+      ) : subTab === 'pending' ? (
+        <div className="space-y-5">
+          {pendingBanners.length > 0 && (
+            <div className="space-y-2.5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#755718]">
+                Pending Business Ads ({pendingBanners.length})
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {pendingBanners.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-4 rounded-2xl bg-[#FFFDF8] border border-[#BD984B]/40 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#263238] truncate">
+                        {b.title}
+                      </div>
+                      <div className="text-xs text-[#4E5B61] truncate">
+                        {b.businessName || b.city} · {t.statusLabels.pending}
+                      </div>
+                    </div>
+                    <Clock className="w-4 h-4 text-[#BD984B] shrink-0" />
+                  </div>
+                ))}
               </div>
-            )
-          ) : createdFilter === 'drafts' ? (
-            draftCreated.length > 0 ? (
-              renderCreatedSection(t.profile.draftEvents, draftCreated)
-            ) : (
-              <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-8 text-center text-sm text-[#4E5B61] shadow-xs">
-                No saved draft events.
-              </div>
-            )
-          ) : createdFilter === 'pending' ? (
-            pendingApprovalCreated.length > 0 ? (
-              renderCreatedSection(t.profile.pendingApproval, pendingApprovalCreated)
-            ) : (
-              <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-8 text-center text-sm text-[#4E5B61] shadow-xs">
-                No events awaiting approval.
-              </div>
-            )
-          ) : pastTotalCount > 0 ? (
-            renderCreatedSection('Past & Expired', pastCreated, pastOrExpiredInteqal)
-          ) : (
-            <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-8 text-center text-sm text-[#4E5B61] shadow-xs">
-              No past or expired events yet.
             </div>
           )}
-        </div>
-      ) : subTab === 'history' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {pastOrExpiredInteqal.map((item) => {
-            const meta = buildInteqalCardMeta(item);
-            const canManageInteqal = Boolean(
-              isAdmin || (currentUid && item.submittedByUid === currentUid)
-            );
-            return (
-              <InteqalCard
-                key={item.id}
-                item={item}
-                lang={lang}
-                statusBadge={meta.statusBadge}
-                expiryLabel={meta.expiryLabel}
-                onSelect={(selected) => onSelectInteqal?.(selected)}
-                onEdit={canManageInteqal && (item.status !== 'archived' || isAdmin) ? onEditInteqal : undefined}
-                onDelete={canManageInteqal ? onDeleteInteqal : undefined}
-              />
-            );
-          })}
-          {historyEvents.map((ev) => {
-            const canManageEv = Boolean(
-              isAdmin ||
-                (currentUid && (ev.createdBy === currentUid || ev.organizerId === currentUid))
-            );
-            return (
-              <EventCard
-                key={ev.id}
-                event={ev}
-                category={categoryMap[ev.categoryId]}
-                lang={lang}
-                userRsvp={userAttendanceMap[ev.id]}
-                distanceKm={getDistanceToEventKm(ev, userLocation)}
-                onSelect={onSelectEvent}
-                onEdit={canManageEv ? onEditEvent : undefined}
-                onDelete={canManageEv ? onDeleteEvent : undefined}
-              />
-            );
-          })}
+          {pendingApprovalCreated.length > 0 && renderEventGrid(pendingApprovalCreated)}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {activeList.map((ev) => {
-            const canManageEv = Boolean(
-              isAdmin ||
-                (currentUid && (ev.createdBy === currentUid || ev.organizerId === currentUid))
-            );
-            return (
-              <EventCard
-                key={ev.id}
-                event={ev}
-                category={categoryMap[ev.categoryId]}
-                lang={lang}
-                userRsvp={userAttendanceMap[ev.id]}
-                distanceKm={getDistanceToEventKm(ev, userLocation)}
-                onSelect={onSelectEvent}
-                onEdit={canManageEv ? onEditEvent : undefined}
-                onDelete={canManageEv ? onDeleteEvent : undefined}
-              />
-            );
-          })}
-        </div>
+        renderEventGrid(publishedCreated, activeInteqal)
       )}
     </div>
   );

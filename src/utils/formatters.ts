@@ -1,5 +1,6 @@
 import type { CommunityEvent, EventCategory, LanguageCode } from '../types';
 import { addDaysCalendarStr, getIstTodayDateStr } from './eventDateValidation';
+import { isEventEnded } from './eventExpiry';
 
 export function getTodayDateStr(): string {
   return getIstTodayDateStr();
@@ -11,8 +12,11 @@ export function addDaysToDateStr(baseDate: string, days: number): string {
 
 export function getEffectiveEventEndDate(ev: CommunityEvent): string {
   const isFateha =
+    ev.categoryId === 'cat_esal_e_sawab' ||
     ev.categoryId === 'cat_fateha' ||
-    /\b(fateha|fatiha|fatihah)\b/i.test((ev.categoryName || '').trim());
+    /\b(esal[\s-]*e[\s-]*sawab|esale[\s-]*sawab|fateha|fatiha|fatihah)\b/i.test(
+      (ev.categoryName || '').trim()
+    );
   if (ev.endDate && ev.endDate >= ev.eventDate) {
     return ev.endDate;
   }
@@ -27,14 +31,12 @@ export function getEffectiveEventEndDate(ev: CommunityEvent): string {
   return ev.eventDate;
 }
 
-export function isPastEvent(ev: CommunityEvent, todayStr = getTodayDateStr()): boolean {
-  if (ev.status === 'completed' || ev.status === 'cancelled') return true;
-  const effectiveEnd = getEffectiveEventEndDate(ev);
-  return effectiveEnd < todayStr;
+export function isPastEvent(ev: CommunityEvent, _todayStr = getTodayDateStr()): boolean {
+  return isEventEnded(ev);
 }
 
-export function isEventOnDate(ev: CommunityEvent, targetDate: string): boolean {
-  if (ev.status === 'completed' || ev.status === 'cancelled') return false;
+export function isEventOnDate(ev: CommunityEvent, targetDate: string, nowMs = Date.now()): boolean {
+  if (isEventEnded(ev, nowMs)) return false;
   const end = getEffectiveEventEndDate(ev);
   return targetDate >= ev.eventDate && targetDate <= end;
 }
@@ -159,6 +161,80 @@ export function downloadEventIcs(ev: CommunityEvent): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = `${ev.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function downloadInteqalIcs(item: {
+  id: string;
+  deceasedName: string;
+  fatherName?: string;
+  burialDate: string;
+  burialTime?: string;
+  graveyardName?: string;
+  graveyardLocation?: string;
+  city?: string;
+  janazaPlace?: string;
+}): void {
+  const cleanDate = (item.burialDate || '').replace(/-/g, '');
+  if (cleanDate.length !== 8) return;
+
+  let startHour = 9;
+  let startMin = 0;
+  const rawTime = (item.burialTime || '').trim();
+  const match24 = /^(\d{1,2}):(\d{2})/.exec(rawTime);
+  if (match24) {
+    startHour = Math.min(23, Math.max(0, Number(match24[1])));
+    startMin = Math.min(59, Math.max(0, Number(match24[2])));
+    if (/pm/i.test(rawTime) && startHour < 12) startHour += 12;
+    if (/am/i.test(rawTime) && startHour === 12) startHour = 0;
+  }
+
+  const endTotalMin = startHour * 60 + startMin + 60;
+  const endHour = Math.floor(endTotalMin / 60) % 24;
+  const endMin = endTotalMin % 60;
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+
+  const dtStart = `${cleanDate}T${pad2(startHour)}${pad2(startMin)}00`;
+  const dtEnd = `${cleanDate}T${pad2(endHour)}${pad2(endMin)}00`;
+  const locationLine = [item.graveyardName, item.graveyardLocation, item.city]
+    .map((v) => (v || '').trim())
+    .filter(Boolean)
+    .join(', ');
+  const summary = `Inteqal: ${item.deceasedName}`;
+  const descParts = [
+    `Namaz-e-Janaza / Tadfeen: ${item.deceasedName}`,
+    item.fatherName ? `Walid/Walida: ${item.fatherName}` : '',
+    item.janazaPlace ? `Janaza Place: ${item.janazaPlace}` : '',
+    locationLine ? `Qabristan: ${locationLine}` : '',
+    'Surah Fatiha aur Namaz-e-Wehshat ki guzarish.',
+  ].filter(Boolean);
+
+  const escapeIcs = (val: string) =>
+    val.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Shia Updates//Inteqal Notices//EN',
+    'BEGIN:VEVENT',
+    `UID:inteqal-${item.id}@shiaupdates.app`,
+    `DTSTART:${dtStart}`,
+    `DTEND:${dtEnd}`,
+    `SUMMARY:${escapeIcs(summary)}`,
+    `LOCATION:${escapeIcs(locationLine)}`,
+    `DESCRIPTION:${escapeIcs(descParts.join('\n'))}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `inteqal-${item.deceasedName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48) || 'notice'}.ics`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

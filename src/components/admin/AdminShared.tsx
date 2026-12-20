@@ -5,6 +5,8 @@ import type { AdminModulePermissionKey, AdminPanelRole, RolePermissionMatrixReco
 export type FullAdminSection =
   | 'overview'
   | 'events'
+  | 'private_events'
+  | 'reported_listings'
   | 'categories'
   | 'activity'
   | 'users'

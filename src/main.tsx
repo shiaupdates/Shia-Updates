@@ -1,7 +1,23 @@
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    (window as unknown as { __shiaDeferredInstallPrompt?: Event }).__shiaDeferredInstallPrompt = e;
+    window.dispatchEvent(new CustomEvent('shia-pwa-prompt-ready'));
+  });
+  if ('serviceWorker' in navigator) {
+    try {
+      registerSW({ immediate: true });
+    } catch {
+      // Non-blocking fallback when service worker is unavailable
+    }
+  }
+}
 
 // Tier 1 Google Maps Platform quota & auth failure listeners (Demo Key defense)
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {

@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Building2,
   Calendar,
   Check,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Landmark,
   MapPin,
@@ -13,7 +11,8 @@ import {
 } from 'lucide-react';
 import type { LanguageCode, PromotionalBanner } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { LazyCarouselImage, ResilientImage } from './CategoryIcon';
+import { ResilientImage } from './CategoryIcon';
+import { PeekCarousel } from './PeekCarousel';
 import { formatReadableDate, sanitizeExternalBannerUrl } from '../utils/formatters';
 import { buildAbsoluteDetailUrl } from '../utils/routing';
 
@@ -23,53 +22,62 @@ interface PromoCarouselProps {
   onBannerClick: (banner: PromotionalBanner) => void;
 }
 
+const MAX_HOME_BANNERS = 5;
+
+function PromoSlideMedia({
+  mobileSrc,
+  desktopSrc,
+  alt,
+  title,
+  isFirst,
+  hasLink,
+}: {
+  mobileSrc: string;
+  desktopSrc?: string;
+  alt: string;
+  title: string;
+  isFirst: boolean;
+  hasLink: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed || (!mobileSrc && !desktopSrc)) {
+    return (
+      <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
+        <Landmark className="w-7 h-7 text-[#BD984B] mb-1.5" />
+        <span className="text-xs font-medium text-[#FAF7F0]/95 line-clamp-2 max-w-[220px]">
+          {title}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <picture className="w-full h-full block">
+      {desktopSrc && desktopSrc !== mobileSrc && (
+        <source media="(min-width: 768px)" srcSet={desktopSrc} />
+      )}
+      <img
+        src={mobileSrc || desktopSrc}
+        alt={alt}
+        loading="eager"
+        decoding="async"
+        fetchPriority={isFirst ? 'high' : 'auto'}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`w-full h-full object-cover object-center transition-transform duration-500 ${
+          hasLink ? 'group-hover:scale-[1.02]' : ''
+        }`}
+      />
+    </picture>
+  );
+}
+
 export function PromoCarousel({ banners, lang, onBannerClick }: PromoCarouselProps) {
   const t = TRANSLATIONS[lang];
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const visibleBanners = banners.slice(0, MAX_HOME_BANNERS);
 
-  const scrollToSlide = useCallback(
-    (index: number) => {
-      const el = trackRef.current;
-      if (!el || banners.length === 0) return;
-      const clamped = ((index % banners.length) + banners.length) % banners.length;
-      setActiveIndex(clamped);
-      const slideWidth = el.clientWidth;
-      if (slideWidth > 0) {
-        el.scrollTo({ left: clamped * slideWidth, behavior: 'smooth' });
-      }
-    },
-    [banners.length]
-  );
-
-  useEffect(() => {
-    if (banners.length <= 1 || isPaused) return;
-    const timer = window.setInterval(() => {
-      scrollToSlide((activeIndex + 1) % banners.length);
-    }, 5500);
-    return () => window.clearInterval(timer);
-  }, [banners.length, isPaused, activeIndex, scrollToSlide]);
-
-  useEffect(() => {
-    if (activeIndex >= banners.length && banners.length > 0) {
-      setActiveIndex(0);
-      if (trackRef.current) {
-        trackRef.current.scrollTo({ left: 0, behavior: 'auto' });
-      }
-    }
-  }, [activeIndex, banners.length]);
-
-  const handleTrackScroll = useCallback(() => {
-    const el = trackRef.current;
-    if (!el || el.clientWidth <= 0) return;
-    const nextIdx = Math.round(Math.abs(el.scrollLeft) / el.clientWidth);
-    if (nextIdx >= 0 && nextIdx < banners.length && nextIdx !== activeIndex) {
-      setActiveIndex(nextIdx);
-    }
-  }, [banners.length, activeIndex]);
-
-  if (banners.length === 0) return null;
+  if (visibleBanners.length === 0) return null;
 
   const getTypeLabel = (banner: PromotionalBanner) => {
     if (banner.type === 'sponsored') return t.home.sponsored;
@@ -78,142 +86,105 @@ export function PromoCarousel({ banners, lang, onBannerClick }: PromoCarouselPro
   };
 
   return (
-    <section
-      aria-label="Community Highlights and Promotions"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onTouchStart={() => setIsPaused(true)}
-      onTouchEnd={() => setIsPaused(false)}
-      className="relative overflow-hidden rounded-2xl bg-[#043D2E] border border-[#BD984B]/45 shadow-sm"
-    >
-      <div
-        ref={trackRef}
-        onScroll={handleTrackScroll}
-        className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar overscroll-x-contain"
-      >
-        {banners.map((banner, idx) => {
-          const destinationUrl = sanitizeExternalBannerUrl(banner.linkUrl);
-          const isNearActive = idx === 0 || Math.abs(idx - activeIndex) <= 1;
+    <PeekCarousel
+      items={visibleBanners}
+      variant="banner"
+      cardWidth="88%"
+      desktopCardWidth="100%"
+      gap={12}
+      desktopGap={0}
+      scalable={false}
+      showDots
+      autoPlay
+      autoPlayIntervalMs={5000}
+      showViewAll={false}
+      ariaLabel="Community Highlights and Promotions"
+      previousLabel="Previous banner"
+      nextLabel="Next banner"
+      renderItem={(banner, idx, { shouldSuppressClick }) => {
+        const destinationUrl = sanitizeExternalBannerUrl(banner.linkUrl);
+        const mobileSrc = banner.mobileImageUrl || banner.imageUrl;
+        const desktopSrc = banner.desktopImageUrl;
+        const trimmedBiz = banner.businessName?.trim() || '';
+        const trimmedTitle = banner.title?.trim() || '';
+        const trimmedSubtitle = banner.subtitle?.trim() || '';
 
-          const slideFallback = (
-            <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
-              <Landmark className="w-7 h-7 text-[#BD984B] mb-1.5" />
-              <span className="text-xs font-medium text-[#FAF7F0]/95 line-clamp-2 max-w-[200px]">
-                {banner.title}
+        const brandLine = trimmedBiz || trimmedTitle;
+        const offerLine =
+          trimmedSubtitle || (trimmedBiz && trimmedTitle !== trimmedBiz ? trimmedTitle : '');
+
+        const slideInner = (
+          <>
+            <PromoSlideMedia
+              mobileSrc={mobileSrc}
+              desktopSrc={desktopSrc}
+              alt={banner.title}
+              title={banner.title}
+              isFirst={idx === 0}
+              hasLink={Boolean(destinationUrl)}
+            />
+
+            {/* Subtle dark overlay across image for clear contrast */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/25 pointer-events-none" />
+
+            {/* Top-left Sponsored / Type Label */}
+            <div className="absolute top-[10px] left-[10px] sm:top-[14px] sm:left-[16px] pointer-events-none z-10">
+              <span className="inline-flex items-center px-[8px] py-[3px] rounded-md bg-black/60 backdrop-blur-[2px] border border-white/15 text-[0.6875rem] sm:text-xs font-semibold text-[#FAF7F0] tracking-wide leading-tight">
+                {getTypeLabel(banner)}
               </span>
             </div>
-          );
 
-          const slideInner = (
-            <>
-              <LazyCarouselImage
-                src={banner.imageUrl}
-                alt={banner.title}
-                eager={isNearActive}
-                scrollRootRef={trackRef}
-                rootMargin="0px 420px 0px 420px"
-                placeholderClassName="bg-[#043D2E]"
-                fallback={slideFallback}
-                className={`w-full h-full object-cover transition-transform duration-500 ${
-                  destinationUrl ? 'group-hover:scale-[1.02]' : ''
-                }`}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15 pointer-events-none" />
-
-              <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 md:p-8 flex flex-col justify-end pointer-events-none">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#BD984B] mb-1.5">
-                  <span>{getTypeLabel(banner)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{banner.city}</span>
-                  {banner.businessName && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">{banner.businessName}</span>
-                    </>
-                  )}
-                  {destinationUrl && (
-                    <ExternalLink className="w-3.5 h-3.5 text-[#BD984B] shrink-0" aria-hidden="true" />
-                  )}
-                </div>
-                <h2 className="text-lg sm:text-2xl md:text-3xl font-semibold text-[#FAF7F0] leading-tight max-w-3xl text-balance">
-                  {banner.title}
+            {/* Bottom 30% Overlay: Brand Name + 1-Line Offer */}
+            <div className="absolute inset-x-0 bottom-0 min-h-[30%] flex flex-col justify-end px-[14px] pb-[12px] pt-[16px] sm:px-[20px] sm:pb-[16px] lg:px-[24px] pointer-events-none z-10 bg-gradient-to-t from-black/75 via-black/45 to-transparent">
+              <div className="flex items-center gap-[6px] min-w-0 max-w-2xl">
+                <h2 className="text-[0.9375rem] sm:text-lg lg:text-xl font-bold text-[#FAF7F0] leading-snug line-clamp-1">
+                  {brandLine}
                 </h2>
-                {banner.subtitle && (
-                  <p className="mt-1.5 text-xs sm:text-sm text-[#FAF7F0]/85 line-clamp-2 max-w-2xl">
-                    {banner.subtitle}
-                  </p>
+                {destinationUrl && (
+                  <ExternalLink
+                    className="w-[0.875rem] h-[0.875rem] sm:w-4 sm:h-4 text-[#BD984B] shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
               </div>
-            </>
-          );
-
-          return (
-            <div key={banner.id} className="w-full shrink-0 snap-start snap-always">
-              {destinationUrl ? (
-                <a
-                  href={destinationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onBannerClick(banner)}
-                  aria-label={`${banner.title} — opens external link in new tab`}
-                  className="relative aspect-[16/9] md:aspect-[21/9] max-h-[340px] w-full cursor-pointer group focus:outline-none block"
-                >
-                  {slideInner}
-                </a>
-              ) : (
-                <div className="relative aspect-[16/9] md:aspect-[21/9] max-h-[340px] w-full block">
-                  {slideInner}
-                </div>
+              {offerLine && (
+                <p className="mt-[2px] text-[0.75rem] sm:text-sm text-[#FAF7F0]/90 leading-snug line-clamp-1 max-w-2xl">
+                  {offerLine}
+                </p>
               )}
             </div>
-          );
-        })}
-      </div>
+          </>
+        );
 
-      {banners.length > 1 && (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              scrollToSlide(activeIndex - 1);
-            }}
-            aria-label="Previous slide"
-            className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#043D2E]/65 hover:bg-[#075B45] border border-[#BD984B]/50 text-[#FAF7F0] items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              scrollToSlide(activeIndex + 1);
-            }}
-            aria-label="Next slide"
-            className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#043D2E]/65 hover:bg-[#075B45] border border-[#BD984B]/50 text-[#FAF7F0] items-center justify-center backdrop-blur-sm transition-colors cursor-pointer z-10"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
+        const boxSizeClasses =
+          'relative aspect-square max-h-[340px] w-full md:aspect-auto md:max-h-none md:h-[195px] lg:h-[225px] block';
 
-          <div className="absolute bottom-3 right-4 sm:bottom-5 sm:right-6 flex items-center gap-1.5 z-10">
-            {banners.map((b, idx) => (
-              <button
-                key={b.id}
-                type="button"
+        return (
+          <div className="w-full rounded-2xl md:rounded-none overflow-hidden border border-[#BD984B]/45 md:border-0 bg-[#043D2E] shadow-sm md:shadow-none">
+            {destinationUrl ? (
+              <a
+                href={destinationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={(e) => {
-                  e.stopPropagation();
-                  scrollToSlide(idx);
+                  if (shouldSuppressClick()) {
+                    e.preventDefault();
+                    return;
+                  }
+                  onBannerClick(banner);
                 }}
-                aria-label={`Slide ${idx + 1}`}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  idx === activeIndex ? 'w-6 bg-[#BD984B]' : 'w-2 bg-white/45 hover:bg-white/75'
-                }`}
-              />
-            ))}
+                aria-label={`${brandLine} — opens external link in new tab`}
+                className={`${boxSizeClasses} cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#BD984B]`}
+              >
+                {slideInner}
+              </a>
+            ) : (
+              <div className={boxSizeClasses}>{slideInner}</div>
+            )}
           </div>
-        </>
-      )}
-    </section>
+        );
+      }}
+    />
   );
 }
 
@@ -281,7 +252,7 @@ export function BannerDetailView({
       <article className="bg-[#FFFDF8] rounded-[20px] overflow-hidden border border-[#BD984B]/45 shadow-sm">
         <div className="relative aspect-[16/9] max-h-[380px] w-full bg-[#043D2E]">
           <ResilientImage
-            src={banner.imageUrl}
+            src={banner.desktopImageUrl || banner.mobileImageUrl || banner.imageUrl}
             alt={banner.title}
             fallbackTitle={banner.title}
           />

@@ -222,10 +222,10 @@ export function AdminMasterFinancialDashboard({
         listingFeeAmount: amt,
         currency: 'INR',
         listingFeeInr: amt,
-        gatewayFeeInr: Math.round(amt * 0.02),
+        gatewayFeeInr: 0,
         paymentDate: pDate,
         transactionId: ev.paymentReference || `EV-${ev.id.slice(-6).toUpperCase()}`,
-        paymentGateway: 'razorpay',
+        paymentGateway: ev.paymentStatus === 'exempt' || amt === 0 ? 'manual_exempt' : 'manual_offline',
         paymentStatus: ev.paymentStatus === 'failed' ? 'failed' : ev.paymentStatus === 'pending' ? 'pending' : 'successful',
         listingExpiryDate: ev.listingExpiresAt || ev.endDate || ev.eventDate,
         country: ev.country || 'India',
@@ -245,10 +245,10 @@ export function AdminMasterFinancialDashboard({
         listingFeeAmount: intq.paymentAmountInr,
         currency: 'INR',
         listingFeeInr: intq.paymentAmountInr,
-        gatewayFeeInr: Math.round(intq.paymentAmountInr * 0.02),
+        gatewayFeeInr: 0,
         paymentDate: pDate,
         transactionId: intq.paymentReference,
-        paymentGateway: intq.paymentAmountInr === 0 ? 'manual_exempt' : 'razorpay',
+        paymentGateway: intq.paymentAmountInr === 0 ? 'manual_exempt' : 'manual_offline',
         paymentStatus: 'successful',
         listingExpiryDate: intq.burialDate,
         country: 'India',
@@ -1145,7 +1145,7 @@ export function AdminPaymentsSection({
   const [paymentTypeFilter, setPaymentTypeFilter] = useState<'all' | PaymentSourceCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | TransactionStatus>('all');
   const [gatewayFilter, setGatewayFilter] = useState<
-    'all' | 'razorpay' | 'stripe' | 'manual_exempt' | 'manual_offline'
+    'all' | 'manual_exempt' | 'manual_offline'
   >('all');
   const [currencyFilter, setCurrencyFilter] = useState<'all' | 'INR' | 'USD' | 'GBP' | 'CAD' | 'IQD'>('all');
   const [countryFilter, setCountryFilter] = useState('all');
@@ -1577,17 +1577,15 @@ export function AdminPaymentsSection({
           value={gatewayFilter}
           onChange={(e) => {
             setGatewayFilter(
-              e.target.value as 'all' | 'razorpay' | 'stripe' | 'manual_exempt' | 'manual_offline'
+              e.target.value as 'all' | 'manual_exempt' | 'manual_offline'
             );
             setPage(1);
           }}
           className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
         >
-          <option value="all">All Gateways</option>
-          <option value="razorpay">Razorpay</option>
-          <option value="stripe">Stripe</option>
-          <option value="manual_offline">Offline / Manual</option>
-          <option value="manual_exempt">Exempt</option>
+          <option value="all">All Channels</option>
+          <option value="manual_offline">Offline / Direct</option>
+          <option value="manual_exempt">Free / Exempt</option>
         </select>
         <select
           value={currencyFilter}

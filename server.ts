@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -75,6 +75,7 @@ function extractAreaFromComponents(components: GeocodeAddressComponent[] = []): 
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   const port = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: '256kb' }));
@@ -177,42 +178,6 @@ async function startServer() {
     }
   });
 
-  function resolvePaymentGatewayStatus() {
-    const razorpayKeyId = (process.env.RAZORPAY_KEY_ID || '').trim();
-    const razorpayKeySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-    const stripeSecretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
-
-    if (razorpayKeyId && razorpayKeySecret) {
-      return {
-        configured: true,
-        provider: 'razorpay' as const,
-        publicKey: razorpayKeyId,
-        reason: 'Razorpay payment gateway configured.',
-      };
-    }
-    if (stripeSecretKey) {
-      return {
-        configured: true,
-        provider: 'stripe' as const,
-        publicKey: null,
-        reason: 'Stripe payment gateway configured.',
-      };
-    }
-    return {
-      configured: false,
-      provider: null,
-      publicKey: null,
-      reason:
-        'No live payment gateway credentials are configured on the server. Connect Razorpay (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) or Stripe (STRIPE_SECRET_KEY) to enable live event publishing payments.',
-      requiredEnv: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'],
-    };
-  }
-
-  // Payment Gateway Status (never exposes secret keys)
-  app.get('/api/payments/config', (_req: Request, res: Response) => {
-    res.json(resolvePaymentGatewayStatus());
-  });
-
   // Admin audit metadata (captures request IP for security/activity logs)
   app.get('/api/admin/audit-meta', (req: Request, res: Response) => {
     const forwarded = req.headers['x-forwarded-for'];
@@ -224,144 +189,6 @@ async function startServer() {
     res.json({
       ip: String(rawIp || '127.0.0.1').trim().slice(0, 64),
       userAgent: String(req.headers['user-agent'] || '').slice(0, 120),
-    });
-  });
-
-  // Create server-verified payment order (returns 503 if no gateway is configured)
-  app.post('/api/payments/create-order', async (req: Request, res: Response) => {
-    const status = resolvePaymentGatewayStatus();
-    if (!status.configured) {
-      res.status(503).json({
-        code: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
-        error: status.reason,
-        requiredEnv: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'],
-      });
-      return;
-    }
-
-    const body = (req.body || {}) as {
-      amountInr?: unknown;
-      eventTitle?: unknown;
-      categoryName?: unknown;
-      paymentMethod?: unknown;
-    };
-    const amountInr = Number(body.amountInr);
-    if (!Number.isFinite(amountInr) || amountInr < 1 || amountInr > 100000) {
-      res.status(400).json({ error: 'Invalid payable amount.' });
-      return;
-    }
-
-    if (status.provider === 'razorpay') {
-      const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
-      const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-      const authHeader = `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
-      const amountPaise = Math.round(amountInr * 100);
-
-      try {
-        const orderRes = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            Authorization: authHeader,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: amountPaise,
-            currency: 'INR',
-            receipt: `shiaupd_${Date.now()}`,
-            notes: {
-              eventTitle: String(body.eventTitle || '').slice(0, 100),
-              categoryName: String(body.categoryName || '').slice(0, 60),
-              preferredMethod: String(body.paymentMethod || 'upi').slice(0, 20),
-            },
-          }),
-        });
-        const orderData = (await orderRes.json().catch(() => ({}))) as {
-          id?: string;
-          amount?: number;
-          currency?: string;
-          error?: { description?: string };
-        };
-        if (!orderRes.ok || !orderData.id) {
-          res.status(502).json({
-            code: 'GATEWAY_ORDER_FAILED',
-            error: orderData?.error?.description || 'Unable to create Razorpay order.',
-          });
-          return;
-        }
-        res.json({
-          provider: 'razorpay',
-          keyId,
-          orderId: orderData.id,
-          amountPaise: orderData.amount ?? amountPaise,
-          currency: orderData.currency || 'INR',
-        });
-        return;
-      } catch (err) {
-        res.status(502).json({
-          code: 'GATEWAY_UNREACHABLE',
-          error: err instanceof Error ? err.message : 'Unable to reach payment gateway.',
-        });
-        return;
-      }
-    }
-
-    res.status(501).json({
-      code: 'STRIPE_CHECKOUT_NOT_WIRED',
-      error:
-        'Stripe server secret detected, but interactive Stripe Checkout Session client flow is not yet wired. Use Razorpay credentials or wire Stripe Checkout.',
-    });
-  });
-
-  // Verify gateway payment signature server-side
-  app.post('/api/payments/verify', (req: Request, res: Response) => {
-    const status = resolvePaymentGatewayStatus();
-    if (!status.configured || status.provider !== 'razorpay') {
-      res.status(503).json({
-        code: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
-        error: status.reason,
-      });
-      return;
-    }
-
-    const body = (req.body || {}) as {
-      razorpay_order_id?: unknown;
-      razorpay_payment_id?: unknown;
-      razorpay_signature?: unknown;
-    };
-    const orderId = typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
-    const paymentId = typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
-    const signature = typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
-
-    if (!orderId || !paymentId || !signature) {
-      res.status(400).json({ error: 'Missing payment verification parameters.' });
-      return;
-    }
-
-    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-    const expected = crypto
-      .createHmac('sha256', keySecret)
-      .update(`${orderId}|${paymentId}`)
-      .digest('hex');
-
-    const expectedBuf = Buffer.from(expected, 'utf8');
-    const actualBuf = Buffer.from(signature, 'utf8');
-    const valid =
-      expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
-
-    if (!valid) {
-      res.status(400).json({
-        verified: false,
-        code: 'SIGNATURE_MISMATCH',
-        error: 'Payment signature verification failed.',
-      });
-      return;
-    }
-
-    res.json({
-      verified: true,
-      provider: 'razorpay',
-      paymentReference: paymentId,
-      orderId,
     });
   });
 
@@ -396,9 +223,81 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
+
+    if (hmrDisabled) {
+      app.get('/@vite/client', (_req: Request, res: Response) => {
+        res.type('application/javascript').send(`
+const sheetsMap = new Map();
+const linkSheetsMap = new Map();
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('style[data-vite-dev-id]').forEach((el) => {
+    sheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+  document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id]').forEach((el) => {
+    linkSheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+}
+export function updateStyle(id, content) {
+  if (typeof document === 'undefined' || linkSheetsMap.has(id)) return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  if (typeof document === 'undefined') return;
+  if (linkSheetsMap.has(id)) {
+    document
+      .querySelectorAll('link[rel="stylesheet"][data-vite-dev-id="' + CSS.escape(id) + '"]')
+      .forEach((el) => el.remove());
+    linkSheetsMap.delete(id);
+  }
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + (hash || '');
+}
+export class ErrorOverlay extends (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}) {
+  close() {}
+}
+`);
+      });
+    }
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: hmrDisabled
+        ? { middlewareMode: true, ws: false, allowedHosts: true }
+        : { middlewareMode: true, allowedHosts: true, ws: { server: httpServer } },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -415,7 +314,7 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Shia Updates server listening on http://0.0.0.0:${port}`);
   });
 }

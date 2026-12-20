@@ -14,11 +14,11 @@ export const FATEHA_MAX_DAYS = 90;
 
 export const FATEHA_DURATION_PACKAGES: FatehaDurationPackage[] = [
   { days: 1, amountInr: 99, label: '1 Day' },
-  { days: 3, amountInr: 199, label: '3 Days', tag: 'Teejah · Popular' },
+  { days: 3, amountInr: 199, label: '3 Days', tag: 'Teeja · Popular' },
   { days: 7, amountInr: 349, label: '7 Days', tag: '1 Week' },
   { days: 15, amountInr: 599, label: '15 Days', tag: 'Save ₹886' },
   { days: 30, amountInr: 999, label: '30 Days', tag: '1 Month' },
-  { days: 40, amountInr: 1199, label: '40 Days', tag: 'Chaliswan' },
+  { days: 40, amountInr: 1199, label: '40 Days', tag: 'Chaliswa' },
 ];
 
 export function clampFatehaDays(days: number): number {

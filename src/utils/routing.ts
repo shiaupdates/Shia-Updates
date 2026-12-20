@@ -112,3 +112,30 @@ export function parseDetailRouteFromLocation(
 
   return null;
 }
+
+export function parsePrivateInviteTokenFromLocation(
+  pathname: string,
+  search: string
+): string | null {
+  const cleanPath = (pathname || '/').replace(/\/+$/, '') || '/';
+  const inviteMatch = /^\/invite\/([^/]+)$/.exec(cleanPath);
+  if (inviteMatch?.[1]) {
+    try {
+      const decoded = decodeURIComponent(inviteMatch[1]).trim();
+      return decoded || null;
+    } catch {
+      return inviteMatch[1].trim() || null;
+    }
+  }
+
+  try {
+    const params = new URLSearchParams(search || '');
+    const qInvite = params.get('invite');
+    if (qInvite?.trim()) return qInvite.trim();
+  } catch {
+    // Ignore malformed query strings
+  }
+
+  return null;
+}
+

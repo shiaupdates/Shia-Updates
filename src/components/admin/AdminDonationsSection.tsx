@@ -117,7 +117,7 @@ export function AdminDonationsSection({
   const [donEventId, setDonEventId] = useState('');
   const [donCountry, setDonCountry] = useState('India');
   const [donCity, setDonCity] = useState('Mumbai');
-  const [donGateway, setDonGateway] = useState<'razorpay' | 'stripe' | 'manual_offline'>('manual_offline');
+  const [donGateway, setDonGateway] = useState<'manual_offline'>('manual_offline');
   const [donMethod, setDonMethod] = useState<ExtendedPaymentMethod>('upi');
   const [donRef, setDonRef] = useState('');
 
@@ -259,7 +259,7 @@ export function AdminDonationsSection({
         },
       ],
       totalLabel: displayAmt,
-      paymentMeta: `${(d.paymentGateway || 'razorpay').toUpperCase()} · ${d.paymentMethod.toUpperCase()} · Ref ${d.referenceNumber}`,
+      paymentMeta: `${(d.paymentGateway || 'manual_offline').toUpperCase()} · ${d.paymentMethod.toUpperCase()} · Ref ${d.referenceNumber}`,
       statusLabel: d.status.toUpperCase(),
       footerNote:
         'Thank you for supporting the Shia Updates community. Community donations are accounted separately from commercial listing revenue.',
@@ -500,7 +500,7 @@ export function AdminDonationsSection({
                         </td>
                         <td className="py-3 px-4">
                           <div className="text-xs uppercase text-[#252525]">
-                            {d.paymentGateway || 'razorpay'} · {d.paymentMethod}
+                            {d.paymentGateway || 'manual_offline'} · {d.paymentMethod}
                           </div>
                           <div className="text-[11px] text-[#5B666B] font-mono">{d.referenceNumber}</div>
                         </td>
@@ -1059,12 +1059,10 @@ export function AdminDonationsSection({
                 <span className="font-semibold">Channel</span>
                 <select
                   value={donGateway}
-                  onChange={(e) => setDonGateway(e.target.value as 'razorpay' | 'stripe' | 'manual_offline')}
+                  onChange={(e) => setDonGateway(e.target.value as 'manual_offline')}
                   className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
                 >
-                  <option value="manual_offline">Offline / Direct</option>
-                  <option value="razorpay">Razorpay</option>
-                  <option value="stripe">Stripe</option>
+                  <option value="manual_offline">Offline / Direct (UPI)</option>
                 </select>
               </label>
               <label className="space-y-1">

@@ -17,6 +17,8 @@ import {
   hasSavedDeceasedDetails,
 } from './deceasedPerson';
 import { isInteqalPubliclyActive } from './inteqalExpiry';
+import { getEventSubcategoryLabel, isEsalESawabCategoryLike } from './categoryMigration';
+import { isEventEnded, isEventPubliclyActive } from './eventExpiry';
 
 export type SearchTimeScope = 'today' | 'upcoming' | 'all';
 export type SearchFilterDateMode = 'today' | 'upcoming' | 'all' | 'custom';
@@ -41,10 +43,12 @@ export function canonicalizeSearchText(value?: string | null): string {
   text = text
     .replace(/\b(isale|isaleh|eesal|esale|isal)\b/g, 'esal')
     .replace(/\b(sawab|sawaab)\b/g, 'sawab')
-    .replace(/\b(chaliswan|chaaliswan|chehlum|chahallum)\b/g, 'chaliswan')
+    .replace(/\b(chaliswa|chaliswan|chaaliswan|chehlum|chahallum)\b/g, 'chaliswa')
     .replace(/\b(shab\s*e\s*dari|shabbedari|shabedari)\b/g, 'shabbedari')
     .replace(/\b(inteqal|intaqal|intikal|funeral|janaza)\b/g, 'inteqal')
     .replace(/\b(fateha|fatiha|fatihah)\b/g, 'fateha')
+    .replace(/\b(iftaar|iftar)\b/g, 'iftaar')
+    .replace(/\b(ramazan|ramzan|ramadan)\b/g, 'ramzan')
     .replace(/\b(jashan|jashn|mehfil|mahfil)\b/g, 'mehfil')
     .replace(/\b(barsi|barsee)\b/g, 'barsi')
     .replace(/\b(teejah|teeja)\b/g, 'teejah');
@@ -156,6 +160,7 @@ export function matchesEventSearchQuery(
     getCategoryLabel(category, 'hi'),
     getCategoryLabel(category, 'ur'),
     ev.subcategory,
+    ev.subcategoryCustomName,
     includeDeceased ? deceasedInfo.name : undefined,
     includeDeceased ? deceasedInfo.fatherName : undefined,
     ev.organizerName,
@@ -343,7 +348,7 @@ export function buildSearchSuggestions(
 
   for (const ev of events) {
     registerCandidate(ev.title, 'event');
-    registerCandidate(ev.subcategory, 'category');
+    registerCandidate(getEventSubcategoryLabel(ev), 'category');
     registerCandidate(ev.city, 'location');
     registerCandidate(ev.venueName, 'location');
     const area = extractAreaLabel(ev.venueName, ev.address, ev.city);
@@ -391,25 +396,26 @@ export function sortSearchEvents(
 }
 
 export function isFatehaEvent(ev: Pick<CommunityEvent, 'categoryId' | 'categoryName'>): boolean {
-  if (ev.categoryId === 'cat_fateha') return true;
-  return /\b(fateha|fatiha|fatihah)\b/i.test((ev.categoryName || '').trim());
+  return isEsalESawabCategoryLike(ev.categoryId, ev.categoryName);
 }
 
-export function filterPublicApprovedEvents(events: CommunityEvent[]): CommunityEvent[] {
-  return events.filter(
-    (ev) => ev.status === 'published' && ev.moderationStatus === 'approved'
-  );
+export function filterPublicApprovedEvents(
+  events: CommunityEvent[],
+  nowMs = Date.now()
+): CommunityEvent[] {
+  return events.filter((ev) => isEventPubliclyActive(ev, nowMs));
 }
 
 export function matchesDateRange(
   ev: CommunityEvent,
   dateFrom?: string,
-  dateTo?: string
+  dateTo?: string,
+  nowMs = Date.now()
 ): boolean {
+  if (isEventEnded(ev, nowMs)) return false;
   const start = (dateFrom || '').trim();
   const end = (dateTo || '').trim();
   if (!start && !end) return true;
-  if (ev.status === 'completed' || ev.status === 'cancelled') return false;
   const effectiveEnd = getEffectiveEventEndDate(ev);
   if (start && effectiveEnd < start) return false;
   if (end && ev.eventDate > end) return false;
@@ -455,17 +461,14 @@ export function filterInteqalForSearch(
 export function matchesTimeScope(
   ev: CommunityEvent,
   timeScope: SearchTimeScope,
-  todayStr: string
+  todayStr: string,
+  nowMs = Date.now()
 ): boolean {
-  if (timeScope === 'today') {
-    return isEventOnDate(ev, todayStr);
-  }
-  if (timeScope === 'upcoming') {
-    return !isPastEvent(ev, todayStr);
-  }
-  // All Events: preserve valid published events while hiding expired Fateha beyond its active window
-  if (isFatehaEvent(ev) && isPastEvent(ev, todayStr)) {
+  if (isEventEnded(ev, nowMs)) {
     return false;
+  }
+  if (timeScope === 'today') {
+    return isEventOnDate(ev, todayStr, nowMs);
   }
   return true;
 }

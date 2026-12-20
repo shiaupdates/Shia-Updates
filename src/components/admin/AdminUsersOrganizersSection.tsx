@@ -21,6 +21,7 @@ import type {
 } from '../../types';
 import { WORLDWIDE_COUNTRIES } from '../../data/adminSeedData';
 import { UniversalImageUploader } from '../UniversalImageUploader';
+import { VerifiedOrganizerBadge } from '../VerifiedOrganizerBadge';
 import {
   AdminPaginationBar,
   formatAdminTimestamp,
@@ -38,6 +39,8 @@ export function AdminUsersDirectorySection({
   isPlatformOwner,
   canViewFinancials,
   onUpdateUserRole,
+  onUpdateUserLimit,
+  onToggleVerifiedOrganizer,
   onOpenEventDetails,
 }: {
   users: UserProfile[];
@@ -46,15 +49,51 @@ export function AdminUsersDirectorySection({
   isPlatformOwner: boolean;
   canViewFinancials: boolean;
   onUpdateUserRole: (uid: string, role: UserProfile['role'], isActive: boolean) => Promise<void>;
+  onUpdateUserLimit?: (uid: string, dailySubmissionLimit: number) => Promise<void>;
+  onToggleVerifiedOrganizer?: (uid: string, verified: boolean) => Promise<void>;
   onOpenEventDetails: (ev: CommunityEvent) => void;
 }) {
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState('all');
   const [cityFilter, setCityFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended' | 'verified'>('all');
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
+  const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({});
+  const [savingLimitUid, setSavingLimitUid] = useState<string | null>(null);
+  const [togglingVerifyUid, setTogglingVerifyUid] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 8;
+
+  const activeSelectedUser = useMemo(
+    () =>
+      selectedUser
+        ? users.find((u) => u.uid === selectedUser.uid) || selectedUser
+        : null,
+    [selectedUser, users]
+  );
+
+  const handleSaveUserLimit = async (u: UserProfile) => {
+    if (!onUpdateUserLimit) return;
+    const rawVal = limitDrafts[u.uid] ?? String(u.dailySubmissionLimit ?? 3);
+    const parsed = Math.min(100, Math.max(1, Math.round(Number(rawVal) || 3)));
+    setSavingLimitUid(u.uid);
+    try {
+      await onUpdateUserLimit(u.uid, parsed);
+      setLimitDrafts((prev) => ({ ...prev, [u.uid]: String(parsed) }));
+    } finally {
+      setSavingLimitUid(null);
+    }
+  };
+
+  const handleToggleVerifyUser = async (u: UserProfile) => {
+    if (!onToggleVerifiedOrganizer) return;
+    setTogglingVerifyUid(u.uid);
+    try {
+      await onToggleVerifiedOrganizer(u.uid, !u.isVerifiedOrganizer);
+    } finally {
+      setTogglingVerifyUid(null);
+    }
+  };
 
   const uniqueCities = useMemo(
     () => Array.from(new Set(users.map((u) => u.city).filter(Boolean))).sort(),
@@ -68,6 +107,7 @@ export function AdminUsersDirectorySection({
       if (cityFilter !== 'all' && u.city !== cityFilter) return false;
       if (statusFilter === 'active' && !u.isActive) return false;
       if (statusFilter === 'suspended' && u.isActive) return false;
+      if (statusFilter === 'verified' && !u.isVerifiedOrganizer) return false;
       if (q) {
         const hay = `${u.displayName} ${u.email || ''} ${u.mobileNumber || ''} ${u.city} ${u.role}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -81,11 +121,18 @@ export function AdminUsersDirectorySection({
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   // Screen 11: User Profile Details
-  if (selectedUser) {
+  if (activeSelectedUser) {
     const userEvents = events.filter(
-      (e) => e.organizerId === selectedUser.uid || e.createdBy === selectedUser.uid
+      (e) => e.organizerId === activeSelectedUser.uid || e.createdBy === activeSelectedUser.uid
     );
-    const userTxns = transactions.filter((t) => t.userId === selectedUser.uid);
+    const userTxns = transactions.filter((t) => t.userId === activeSelectedUser.uid);
+    const isAdminOrOwnerUser =
+      activeSelectedUser.role === 'admin' || activeSelectedUser.role === 'owner';
+    const canToggleVerifySelected =
+      Boolean(onToggleVerifiedOrganizer) &&
+      (isPlatformOwner || !isAdminOrOwnerUser);
+    const currentLimitVal =
+      limitDrafts[activeSelectedUser.uid] ?? String(activeSelectedUser.dailySubmissionLimit ?? 3);
 
     return (
       <div className="space-y-5">
@@ -100,26 +147,56 @@ export function AdminUsersDirectorySection({
               <span>All Users</span>
             </button>
             <div>
-              <h2 className="text-base font-bold text-[#252525]">{selectedUser.displayName}</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-[#252525]">{activeSelectedUser.displayName}</h2>
+                {activeSelectedUser.isVerifiedOrganizer && (
+                  <VerifiedOrganizerBadge size="sm" showLabel />
+                )}
+              </div>
               <p className="text-xs text-[#5B666B]">
-                {selectedUser.city}, {selectedUser.country || 'India'} · Role: {selectedUser.role}
+                {activeSelectedUser.city}, {activeSelectedUser.country || 'India'} · Role: {activeSelectedUser.role}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {selectedUser.role !== 'owner' && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {canToggleVerifySelected && (
+              <button
+                type="button"
+                disabled={togglingVerifyUid === activeSelectedUser.uid}
+                onClick={() => void handleToggleVerifyUser(activeSelectedUser)}
+                className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55 ${
+                  activeSelectedUser.isVerifiedOrganizer
+                    ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'bg-[#15803D] text-white hover:bg-[#166534]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>
+                  {togglingVerifyUid === activeSelectedUser.uid
+                    ? 'Updating...'
+                    : activeSelectedUser.isVerifiedOrganizer
+                    ? 'Remove Verified'
+                    : 'Mark Verified'}
+                </span>
+              </button>
+            )}
+            {activeSelectedUser.role !== 'owner' && (
               <button
                 type="button"
                 onClick={() =>
-                  void onUpdateUserRole(selectedUser.uid, selectedUser.role, !selectedUser.isActive)
+                  void onUpdateUserRole(
+                    activeSelectedUser.uid,
+                    activeSelectedUser.role,
+                    !activeSelectedUser.isActive
+                  )
                 }
                 className={`h-9 px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                  selectedUser.isActive
-                    ? 'border border-red-200 bg-red-50 text-red-700'
-                    : 'bg-[#075C43] text-white'
+                  activeSelectedUser.isActive
+                    ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                    : 'bg-[#075C43] text-white hover:bg-[#054635]'
                 }`}
               >
-                {selectedUser.isActive ? 'Suspend Account' : 'Activate Account'}
+                {activeSelectedUser.isActive ? 'Block User' : 'Unblock User'}
               </button>
             )}
           </div>
@@ -128,47 +205,79 @@ export function AdminUsersDirectorySection({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 text-xs">
             <div className="flex items-center gap-3">
-              {selectedUser.photoUrl ? (
+              {activeSelectedUser.photoUrl ? (
                 <img
-                  src={selectedUser.photoUrl}
-                  alt={selectedUser.displayName}
+                  src={activeSelectedUser.photoUrl}
+                  alt={activeSelectedUser.displayName}
                   className="w-14 h-14 rounded-full object-cover border border-[#E5DFCF]"
                 />
               ) : (
                 <div className="w-14 h-14 rounded-full bg-[#075C43] text-white font-bold flex items-center justify-center text-lg">
-                  {selectedUser.displayName.slice(0, 2).toUpperCase()}
+                  {activeSelectedUser.displayName.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div>
-                <div className="text-sm font-bold text-[#252525]">{selectedUser.displayName}</div>
+                <div className="text-sm font-bold text-[#252525]">{activeSelectedUser.displayName}</div>
                 <StatusIndicator
-                  label={selectedUser.isActive ? 'Active Account' : 'Suspended'}
-                  tone={selectedUser.isActive ? 'emerald' : 'red'}
+                  label={activeSelectedUser.isActive ? 'Active Account' : 'Blocked'}
+                  tone={activeSelectedUser.isActive ? 'emerald' : 'red'}
                 />
               </div>
             </div>
             <div className="pt-3 border-t border-[#F1ECE0] space-y-2">
               <div className="flex justify-between">
                 <span className="text-[#5B666B]">Email</span>
-                <span className="font-medium text-[#252525]">{selectedUser.email || 'Private (Verified)'}</span>
+                <span className="font-medium text-[#252525]">{activeSelectedUser.email || 'Private (Verified)'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5B666B]">Mobile</span>
-                <span className="font-medium text-[#252525]">{selectedUser.mobileNumber || '—'}</span>
+                <span className="font-medium text-[#252525]">{activeSelectedUser.mobileNumber || '—'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5B666B]">Location</span>
                 <span className="font-medium text-[#252525]">
-                  {selectedUser.city}, {selectedUser.country || 'India'}
+                  {activeSelectedUser.city}, {activeSelectedUser.country || 'India'}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5B666B]">Preferred Language</span>
-                <span className="font-medium uppercase">{selectedUser.preferredLanguage}</span>
+                <span className="font-medium uppercase">{activeSelectedUser.preferredLanguage}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5B666B]">Registered</span>
-                <span className="tabular-nums">{formatAdminTimestamp(selectedUser.createdAt)}</span>
+                <span className="tabular-nums">{formatAdminTimestamp(activeSelectedUser.createdAt)}</span>
+              </div>
+              <div className="pt-2 border-t border-[#F1ECE0] space-y-1.5">
+                <span className="text-[#5B666B] block font-semibold">Daily Listing Limit</span>
+                {isAdminOrOwnerUser ? (
+                  <div className="text-xs font-semibold text-[#075C43]">
+                    Unlimited (Admin Exempt)
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={currentLimitVal}
+                      onChange={(e) =>
+                        setLimitDrafts((prev) => ({
+                          ...prev,
+                          [activeSelectedUser.uid]: e.target.value,
+                        }))
+                      }
+                      className="w-20 h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingLimitUid === activeSelectedUser.uid || !onUpdateUserLimit}
+                      onClick={() => void handleSaveUserLimit(activeSelectedUser)}
+                      className="h-8 px-3 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                    >
+                      {savingLimitUid === activeSelectedUser.uid ? 'Saving...' : 'Save Limit'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -287,12 +396,16 @@ export function AdminUsersDirectorySection({
         </select>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'suspended')}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'all' | 'active' | 'suspended' | 'verified');
+            setPage(1);
+          }}
           className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
         >
           <option value="all">All Statuses</option>
+          <option value="verified">Verified Organizers</option>
           <option value="active">Active</option>
-          <option value="suspended">Suspended / Inactive</option>
+          <option value="suspended">Blocked</option>
         </select>
       </div>
 
@@ -304,6 +417,7 @@ export function AdminUsersDirectorySection({
                 <th className="py-3 px-4">User</th>
                 <th className="py-3 px-3">Country / City</th>
                 <th className="py-3 px-3">Role</th>
+                <th className="py-3 px-3">Daily Limit</th>
                 <th className="py-3 px-3">Events Published</th>
                 <th className="py-3 px-3">Registered</th>
                 <th className="py-3 px-3">Status</th>
@@ -315,6 +429,9 @@ export function AdminUsersDirectorySection({
                 const evCount = events.filter(
                   (e) => e.organizerId === u.uid || e.createdBy === u.uid
                 ).length;
+                const isAdminOrOwner = u.role === 'admin' || u.role === 'owner';
+                const limitInputValue =
+                  limitDrafts[u.uid] ?? String(u.dailySubmissionLimit ?? 3);
                 return (
                   <tr key={u.uid} className="hover:bg-[#FAF8F1]/60">
                     <td className="py-3 px-4">
@@ -331,7 +448,10 @@ export function AdminUsersDirectorySection({
                           </div>
                         )}
                         <div>
-                          <div className="font-semibold text-[#252525]">{u.displayName}</div>
+                          <div className="font-semibold text-[#252525] flex items-center gap-1.5 flex-wrap">
+                            <span>{u.displayName}</span>
+                            {u.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" />}
+                          </div>
                           <div className="text-[11px] text-[#5B666B]">{u.email || u.uid.slice(0, 12)}</div>
                         </div>
                       </div>
@@ -358,17 +478,49 @@ export function AdminUsersDirectorySection({
                         {u.role === 'owner' && <option value="owner">Owner</option>}
                       </select>
                     </td>
+                    <td className="py-3 px-3">
+                      {isAdminOrOwner ? (
+                        <span className="inline-flex px-2 py-0.5 rounded-md bg-[#075C43]/10 text-[#075C43] text-[11px] font-semibold">
+                          Unlimited
+                        </span>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            aria-label={`Daily submission limit for ${u.displayName}`}
+                            value={limitInputValue}
+                            onChange={(e) =>
+                              setLimitDrafts((prev) => ({
+                                ...prev,
+                                [u.uid]: e.target.value,
+                              }))
+                            }
+                            className="w-14 h-7 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingLimitUid === u.uid || !onUpdateUserLimit}
+                            onClick={() => void handleSaveUserLimit(u)}
+                            className="h-7 px-2 rounded-lg border border-[#E5DFCF] hover:bg-[#075C43] hover:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
+                          >
+                            {savingLimitUid === u.uid ? '...' : 'Set'}
+                          </button>
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3 px-3 font-semibold tabular-nums">{evCount}</td>
                     <td className="py-3 px-3 text-[#5B666B] tabular-nums">
                       {formatAdminTimestamp(u.createdAt)}
                     </td>
                     <td className="py-3 px-3">
                       <StatusIndicator
-                        label={u.isActive ? 'Active' : 'Suspended'}
+                        label={u.isActive ? 'Active' : 'Blocked'}
                         tone={u.isActive ? 'emerald' : 'red'}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
+                    <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setSelectedUser(u)}
@@ -377,18 +529,43 @@ export function AdminUsersDirectorySection({
                         <Eye className="w-3 h-3 text-[#075C43]" />
                         <span>Profile</span>
                       </button>
+                      {(isPlatformOwner || !isAdminOrOwner) && onToggleVerifiedOrganizer && (
+                        <button
+                          type="button"
+                          disabled={togglingVerifyUid === u.uid}
+                          onClick={() => void handleToggleVerifyUser(u)}
+                          className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-55 ${
+                            u.isVerifiedOrganizer
+                              ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                              : 'border-[#15803D]/30 bg-[#DCFCE7] text-[#15803D] hover:bg-[#BBF7D0]'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>
+                            {togglingVerifyUid === u.uid
+                              ? '...'
+                              : u.isVerifiedOrganizer
+                              ? 'Remove Verified'
+                              : 'Mark Verified'}
+                          </span>
+                        </button>
+                      )}
                       {u.role !== 'owner' && (
                         <button
                           type="button"
                           onClick={() => void onUpdateUserRole(u.uid, u.role, !u.isActive)}
-                          className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                            u.isActive
+                              ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                              : 'border-[#075C43]/30 bg-[#075C43]/10 text-[#075C43] hover:bg-[#075C43]/20'
+                          }`}
                         >
                           {u.isActive ? (
                             <UserX className="w-3 h-3 text-red-600" />
                           ) : (
                             <UserCheck className="w-3 h-3 text-[#075C43]" />
                           )}
-                          <span>{u.isActive ? 'Suspend' : 'Activate'}</span>
+                          <span>{u.isActive ? 'Block' : 'Unblock'}</span>
                         </button>
                       )}
                     </td>
@@ -397,7 +574,7 @@ export function AdminUsersDirectorySection({
               })}
               {paged.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#5B666B]">
+                  <td colSpan={8} className="py-10 text-center text-[#5B666B]">
                     No registered users match the selected filters.
                   </td>
                 </tr>
@@ -423,14 +600,18 @@ export function AdminUsersDirectorySection({
 export function AdminOrganizersSection({
   organizers,
   events,
+  users = [],
   onSaveOrganizer,
   onDeleteOrganizer,
+  onToggleOrganizerVerified,
   onOpenEventDetails,
 }: {
   organizers: OrganizerProfile[];
   events: CommunityEvent[];
+  users?: UserProfile[];
   onSaveOrganizer: (input: Omit<OrganizerProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<void>;
   onDeleteOrganizer: (id: string) => Promise<void>;
+  onToggleOrganizerVerified?: (org: OrganizerProfile, verified: boolean) => Promise<void>;
   onOpenEventDetails: (ev: CommunityEvent) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -438,6 +619,20 @@ export function AdminOrganizersSection({
   const [selectedOrg, setSelectedOrg] = useState<OrganizerProfile | null>(null);
   const [editingOrg, setEditingOrg] = useState<Partial<OrganizerProfile> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingOrgId, setTogglingOrgId] = useState<string | null>(null);
+
+  const activeSelectedOrg = useMemo(
+    () =>
+      selectedOrg
+        ? organizers.find((o) => o.id === selectedOrg.id) || selectedOrg
+        : null,
+    [selectedOrg, organizers]
+  );
+
+  const sortedUsers = useMemo(
+    () => [...users].sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    [users]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -454,7 +649,7 @@ export function AdminOrganizersSection({
   const openEditor = (org?: OrganizerProfile) => {
     setEditingOrg(
       org
-        ? { ...org }
+        ? { ...org, verified: Boolean(org.verified), linkedUid: org.linkedUid || '' }
         : {
             name: '',
             organizationName: '',
@@ -469,16 +664,36 @@ export function AdminOrganizersSection({
             totalEvents: 0,
             activeListings: 0,
             status: 'active',
-            verified: true,
+            verified: false,
+            linkedUid: '',
           }
     );
   };
 
-  if (selectedOrg) {
+  const handleToggleOrgVerify = async (org: OrganizerProfile) => {
+    const nextVerified = !org.verified;
+    setTogglingOrgId(org.id);
+    try {
+      if (onToggleOrganizerVerified) {
+        await onToggleOrganizerVerified(org, nextVerified);
+      } else {
+        await onSaveOrganizer({
+          ...org,
+          verified: nextVerified,
+        });
+      }
+    } finally {
+      setTogglingOrgId(null);
+    }
+  };
+
+  if (activeSelectedOrg) {
     const orgEvents = events.filter(
       (e) =>
-        e.organizerId === selectedOrg.id ||
-        (e.organizerName || '').toLowerCase().includes(selectedOrg.organizationName.toLowerCase())
+        e.organizerId === activeSelectedOrg.id ||
+        (activeSelectedOrg.linkedUid &&
+          (e.organizerId === activeSelectedOrg.linkedUid || e.createdBy === activeSelectedOrg.linkedUid)) ||
+        (e.organizerName || '').toLowerCase().includes(activeSelectedOrg.organizationName.toLowerCase())
     );
     return (
       <div className="space-y-5">
@@ -493,44 +708,68 @@ export function AdminOrganizersSection({
               <span>All Organizers</span>
             </button>
             <div>
-              <h2 className="text-base font-bold text-[#252525]">{selectedOrg.organizationName}</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-[#252525]">{activeSelectedOrg.organizationName}</h2>
+                {activeSelectedOrg.verified && <VerifiedOrganizerBadge size="sm" showLabel />}
+              </div>
               <p className="text-xs text-[#5B666B]">
-                {selectedOrg.city}, {selectedOrg.country} · Contact: {selectedOrg.contactPerson}
+                {activeSelectedOrg.city}, {activeSelectedOrg.country} · Contact: {activeSelectedOrg.contactPerson}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => openEditor(selectedOrg)}
-            className="h-9 px-3.5 rounded-xl bg-[#075C43] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>Edit Organizer</span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={togglingOrgId === activeSelectedOrg.id}
+              onClick={() => void handleToggleOrgVerify(activeSelectedOrg)}
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55 ${
+                activeSelectedOrg.verified
+                  ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                  : 'bg-[#15803D] text-white hover:bg-[#166534]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {togglingOrgId === activeSelectedOrg.id
+                  ? 'Updating...'
+                  : activeSelectedOrg.verified
+                  ? 'Remove Verified'
+                  : 'Mark Verified'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openEditor(activeSelectedOrg)}
+              className="h-9 px-3.5 rounded-xl bg-[#075C43] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit Organizer</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-2.5 text-xs">
             <div className="flex items-center gap-3 pb-2 border-b border-[#F1ECE0]">
-              {selectedOrg.logoUrl ? (
-                <img src={selectedOrg.logoUrl} alt={selectedOrg.organizationName} className="w-12 h-12 rounded-xl object-cover" />
+              {activeSelectedOrg.logoUrl ? (
+                <img src={activeSelectedOrg.logoUrl} alt={activeSelectedOrg.organizationName} className="w-12 h-12 rounded-xl object-cover" />
               ) : (
                 <div className="w-12 h-12 rounded-xl bg-[#075C43]/10 text-[#075C43] flex items-center justify-center">
                   <Building2 className="w-6 h-6" />
                 </div>
               )}
               <div>
-                <div className="font-bold text-[#252525] text-sm">{selectedOrg.name}</div>
+                <div className="font-bold text-[#252525] text-sm">{activeSelectedOrg.name}</div>
                 <StatusIndicator
-                  label={selectedOrg.status === 'active' ? 'Active Committee' : 'Suspended'}
-                  tone={selectedOrg.status === 'active' ? 'emerald' : 'red'}
+                  label={activeSelectedOrg.status === 'active' ? 'Active Committee' : 'Suspended'}
+                  tone={activeSelectedOrg.status === 'active' ? 'emerald' : 'red'}
                 />
               </div>
             </div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Mobile</span><span className="font-medium">{selectedOrg.mobile}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Email</span><span className="font-medium">{selectedOrg.email}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Address</span><span className="font-medium text-right max-w-[180px]">{selectedOrg.address}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Total / Active</span><span className="font-bold tabular-nums">{selectedOrg.totalEvents} / {selectedOrg.activeListings}</span></div>
+            <div className="flex justify-between"><span className="text-[#5B666B]">Mobile</span><span className="font-medium">{activeSelectedOrg.mobile}</span></div>
+            <div className="flex justify-between"><span className="text-[#5B666B]">Email</span><span className="font-medium">{activeSelectedOrg.email}</span></div>
+            <div className="flex justify-between"><span className="text-[#5B666B]">Address</span><span className="font-medium text-right max-w-[180px]">{activeSelectedOrg.address}</span></div>
+            <div className="flex justify-between"><span className="text-[#5B666B]">Total / Active</span><span className="font-bold tabular-nums">{activeSelectedOrg.totalEvents} / {activeSelectedOrg.activeListings}</span></div>
           </div>
 
           <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
@@ -658,6 +897,31 @@ export function AdminOrganizersSection({
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
             </select>
+            {sortedUsers.length > 0 && (
+              <select
+                value={editingOrg.linkedUid || ''}
+                onChange={(e) => setEditingOrg({ ...editingOrg, linkedUid: e.target.value })}
+                className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] sm:col-span-2"
+              >
+                <option value="">Linked User Account (Optional — syncs auto-approve)</option>
+                {sortedUsers.map((u) => (
+                  <option key={u.uid} value={u.uid}>
+                    {u.displayName} ({u.city}{u.email ? ` · ${u.email}` : ''})
+                  </option>
+                ))}
+              </select>
+            )}
+            <label className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(editingOrg.verified)}
+                onChange={(e) => setEditingOrg({ ...editingOrg, verified: e.target.checked })}
+                className="w-4 h-4 accent-[#15803D]"
+              />
+              <span className="font-semibold text-[#15803D]">
+                Verified Masjid / Anjuman
+              </span>
+            </label>
           </div>
           <UniversalImageUploader
             preset="businessLogo"
@@ -693,7 +957,8 @@ export function AdminOrganizersSection({
                     totalEvents: editingOrg.totalEvents ?? 0,
                     activeListings: editingOrg.activeListings ?? 0,
                     status: editingOrg.status || 'active',
-                    verified: true,
+                    verified: Boolean(editingOrg.verified),
+                    linkedUid: editingOrg.linkedUid?.trim() || undefined,
                   });
                   setEditingOrg(null);
                 } finally {
@@ -757,9 +1022,9 @@ export function AdminOrganizersSection({
                         </div>
                       )}
                       <div>
-                        <div className="font-semibold text-[#252525] flex items-center gap-1">
+                        <div className="font-semibold text-[#252525] flex items-center gap-1.5 flex-wrap">
                           <span>{o.organizationName}</span>
-                          {o.verified && <ShieldCheck className="w-3.5 h-3.5 text-[#075C43]" />}
+                          {o.verified && <VerifiedOrganizerBadge size="xs" />}
                         </div>
                         <div className="text-[11px] text-[#5B666B]">{o.name}</div>
                       </div>
@@ -782,7 +1047,26 @@ export function AdminOrganizersSection({
                       tone={o.status === 'active' ? 'emerald' : 'red'}
                     />
                   </td>
-                  <td className="py-3 px-4 text-right space-x-1">
+                  <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      disabled={togglingOrgId === o.id}
+                      onClick={() => void handleToggleOrgVerify(o)}
+                      className={`h-8 px-2.5 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-55 ${
+                        o.verified
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border-[#15803D]/30 bg-[#DCFCE7] text-[#15803D] hover:bg-[#BBF7D0]'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>
+                        {togglingOrgId === o.id
+                          ? '...'
+                          : o.verified
+                          ? 'Remove Verified'
+                          : 'Mark Verified'}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSelectedOrg(o)}

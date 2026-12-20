@@ -20,13 +20,18 @@ export type AuthScreenMode =
   | 'reset-success'
   | 'verify-email';
 
+export type ProfileSubPage = 'main' | 'edit' | 'activity' | 'language' | 'help';
+
 export const HEADER_PAGE_TITLES = {
   home: 'Shia Updates',
   explore: 'Search',
-  calendar: 'Shia Calendar',
-  myEvents: 'My Events',
-  myPublishedEvents: 'My Published Events',
-  profile: 'My Profile',
+  calendar: 'Calendar',
+  myEvents: 'Events',
+  myPublishedEvents: 'Events',
+  profile: 'Profile',
+  profileActivity: 'My Activity',
+  profileLanguage: 'Language & Display',
+  profileHelp: 'Help & About',
   settings: 'Settings',
   login: 'Welcome',
   register: 'Create Account',
@@ -34,8 +39,10 @@ export const HEADER_PAGE_TITLES = {
   resetSuccess: 'Password Updated',
   createEvent: 'Create New Event',
   editEvent: 'Edit Event',
+  createInteqal: 'Inteqal Post Karein',
+  editInteqal: 'Inteqal Edit Karein',
   promoteBusiness: 'Promote Your Business',
-  supportCommunity: 'Support the Community',
+  supportCommunity: 'Donate',
   eventDetailsFallback: 'Event Details',
   inteqal: 'Inteqal',
   bannerFallback: 'Announcement',
@@ -44,8 +51,9 @@ export const HEADER_PAGE_TITLES = {
 export interface HeaderConfigInput {
   activeTab: MainTab;
   exploreCategoryFilter: string;
-  myEventsSubTab: MyEventsSubTab;
+  myEventsSubTab?: MyEventsSubTab;
   profileSubView?: 'profile' | 'settings';
+  profileSubPage?: ProfileSubPage;
   detailRoute: DetailRoute | null;
   activeSelectedEvent: CommunityEvent | null;
   activeSelectedInteqal: InteqalAnnouncement | null;
@@ -65,7 +73,6 @@ export interface HeaderConfigInput {
 export interface ResolvedHeaderConfig {
   title: string;
   showBackButton: boolean;
-  showHamburgerMenu: boolean;
   isHome: boolean;
   documentTitle: string;
 }
@@ -110,8 +117,8 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
   const {
     activeTab,
     exploreCategoryFilter,
-    myEventsSubTab,
     profileSubView = 'profile',
+    profileSubPage = 'main',
     detailRoute,
     activeSelectedEvent,
     activeSelectedBanner,
@@ -135,7 +142,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
     return {
       title,
       showBackButton: false,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: title,
     };
@@ -151,7 +157,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
     return {
       title,
       showBackButton: true,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
     };
@@ -160,14 +165,11 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
   // 3. Full-Page Inteqal Form (Create or Edit Event)
   if (showInteqalForm) {
     const title = editingInteqal
-      ? HEADER_PAGE_TITLES.editEvent
-      : lang === 'en'
-      ? HEADER_PAGE_TITLES.createEvent
-      : t.actions.createEvent;
+      ? HEADER_PAGE_TITLES.editInteqal
+      : HEADER_PAGE_TITLES.createInteqal;
     return {
       title,
       showBackButton: true,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
     };
@@ -179,19 +181,17 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
     return {
       title,
       showBackButton: true,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
     };
   }
 
-  // 3c. Dedicated Full-Page Support the Community Screen
+  // 3c. Dedicated Full-Page Donate Screen
   if (showSupportCommunityPage) {
-    const title = lang === 'en' ? HEADER_PAGE_TITLES.supportCommunity : t.donation.title;
+    const title = HEADER_PAGE_TITLES.supportCommunity;
     return {
       title,
       showBackButton: true,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
     };
@@ -205,7 +205,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
@@ -222,7 +221,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
@@ -240,7 +238,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
     return {
       title: categoryTitle,
       showBackButton: true,
-      showHamburgerMenu: false,
       isHome: false,
       documentTitle: `${categoryTitle} — ${HEADER_PAGE_TITLES.home}`,
     };
@@ -254,7 +251,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
         return {
           title: categoryTitle,
           showBackButton: true,
-          showHamburgerMenu: false,
           isHome: false,
           documentTitle: `${categoryTitle} — ${HEADER_PAGE_TITLES.home}`,
         };
@@ -263,7 +259,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
@@ -274,23 +269,16 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
     }
 
     case 'my-events': {
-      const title =
-        myEventsSubTab === 'created'
-          ? HEADER_PAGE_TITLES.myPublishedEvents
-          : lang === 'en'
-          ? HEADER_PAGE_TITLES.myEvents
-          : t.nav.myEvents;
+      const title = lang === 'en' ? HEADER_PAGE_TITLES.myEvents : t.nav.myEvents;
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
@@ -298,11 +286,20 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
 
     case 'profile': {
       const title =
-        profileSubView === 'settings' ? HEADER_PAGE_TITLES.settings : HEADER_PAGE_TITLES.profile;
+        profileSubPage === 'activity'
+          ? HEADER_PAGE_TITLES.profileActivity
+          : profileSubPage === 'language'
+          ? HEADER_PAGE_TITLES.profileLanguage
+          : profileSubPage === 'help'
+          ? HEADER_PAGE_TITLES.profileHelp
+          : profileSubPage === 'edit'
+          ? HEADER_PAGE_TITLES.profile
+          : profileSubView === 'settings'
+          ? HEADER_PAGE_TITLES.settings
+          : HEADER_PAGE_TITLES.profile;
       return {
         title,
         showBackButton: true,
-        showHamburgerMenu: false,
         isHome: false,
         documentTitle: `${title} — ${HEADER_PAGE_TITLES.home}`,
       };
@@ -313,7 +310,6 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
       return {
         title: HEADER_PAGE_TITLES.home,
         showBackButton: false,
-        showHamburgerMenu: true,
         isHome: true,
         documentTitle: `${HEADER_PAGE_TITLES.home} — ${t.tagline}`,
       };

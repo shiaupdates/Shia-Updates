@@ -50,6 +50,18 @@ export const DEFAULT_JULOOS_SUBCATEGORIES: EventSubcategory[] = [
   { id: 'sub_juloos_wiladat', name: 'Wiladat', isActive: true, sortOrder: 2 },
 ];
 
+export const DEFAULT_RAMZAN_SUBCATEGORIES: EventSubcategory[] = [
+  { id: 'sub_ramzan_sehri', name: 'Sehri', isActive: true, sortOrder: 1 },
+  { id: 'sub_ramzan_iftaar', name: 'Iftaar', isActive: true, sortOrder: 2 },
+];
+
+export const DEFAULT_ESAL_E_SAWAB_SUBCATEGORIES: EventSubcategory[] = [
+  { id: 'sub_esal_teeja', name: 'Teeja', isActive: true, sortOrder: 1 },
+  { id: 'sub_esal_chaliswa', name: 'Chaliswa', isActive: true, sortOrder: 2 },
+  { id: 'sub_esal_barsi', name: 'Barsi', isActive: true, sortOrder: 3 },
+  { id: 'sub_esal_other', name: 'Other', isActive: true, sortOrder: 4 },
+];
+
 export function getDefaultSubcategoriesForCategory(
   categoryId: string,
   categoryName?: string
@@ -60,6 +72,16 @@ export function getDefaultSubcategoriesForCategory(
   }
   if (categoryId === 'cat_juloos' || normalizedName === 'juloos') {
     return DEFAULT_JULOOS_SUBCATEGORIES.map((s) => ({ ...s }));
+  }
+  if (categoryId === 'cat_ramzan' || /^ram[az]an$/.test(normalizedName)) {
+    return DEFAULT_RAMZAN_SUBCATEGORIES.map((s) => ({ ...s }));
+  }
+  if (
+    categoryId === 'cat_esal_e_sawab' ||
+    categoryId === 'cat_fateha' ||
+    /\b(esal[\s-]*e[\s-]*sawab|esale[\s-]*sawab|fateha|fatiha)\b/i.test(normalizedName)
+  ) {
+    return DEFAULT_ESAL_E_SAWAB_SUBCATEGORIES.map((s) => ({ ...s }));
   }
   return [];
 }
@@ -116,14 +138,15 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     sortOrder: 5,
   },
   {
-    id: 'cat_iftar',
-    name: 'Iftar',
-    nameHi: 'इफ़्तार',
-    nameUr: 'افطار',
-    iconName: 'utensils',
-    colorHex: '#065F46',
+    id: 'cat_ramzan',
+    name: 'Ramzan',
+    nameHi: 'रमज़ान',
+    nameUr: 'رمضان',
+    iconName: 'moon',
+    colorHex: '#0F172A',
     isActive: true,
     sortOrder: 6,
+    subcategories: DEFAULT_RAMZAN_SUBCATEGORIES.map((s) => ({ ...s })),
   },
   {
     id: 'cat_intaqal',
@@ -131,19 +154,20 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     nameHi: 'इंतिक़ाल',
     nameUr: 'انتقال',
     iconName: 'grave',
-    colorHex: '#475569',
+    colorHex: '#1F2937',
     isActive: true,
     sortOrder: 7,
   },
   {
-    id: 'cat_fateha',
-    name: 'Fateha',
-    nameHi: 'फ़ातिहा',
-    nameUr: 'فاتحہ',
+    id: 'cat_esal_e_sawab',
+    name: 'Esal E Sawab',
+    nameHi: 'ईसाल-ए-सवाब',
+    nameUr: 'ایصالِ ثواب',
     iconName: 'prayer_hands',
-    colorHex: '#475569',
+    colorHex: '#1F2937',
     isActive: true,
     sortOrder: 8,
+    subcategories: DEFAULT_ESAL_E_SAWAB_SUBCATEGORIES.map((s) => ({ ...s })),
   },
   {
     id: 'cat_dastarkhwan',
@@ -164,16 +188,6 @@ export const INITIAL_CATEGORIES: EventCategory[] = [
     colorHex: '#B4832E',
     isActive: true,
     sortOrder: 10,
-  },
-  {
-    id: 'cat_sehri',
-    name: 'Sehri',
-    nameHi: 'सहरी',
-    nameUr: 'سحری',
-    iconName: 'moon',
-    colorHex: '#0F172A',
-    isActive: true,
-    sortOrder: 11,
   },
 ];
 
@@ -236,7 +250,6 @@ export function buildStarterBanners(adminUid = 'seed_admin'): PromotionalBanner[
 export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
   const today = getTodayDateStr();
   const tomorrow = addDaysToDateStr(today, 1);
-  const inThreeDays = addDaysToDateStr(today, 3);
   const inFiveDays = addDaysToDateStr(today, 5);
   const inSevenDays = addDaysToDateStr(today, 7);
   const twoDaysAgo = addDaysToDateStr(today, -2);
@@ -258,6 +271,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Anjuman-e-Imamia Dongri',
       contactNumber: '+91 98204 11209',
+      contactVisibility: 'hidden',
       city: 'Mumbai',
       venueName: 'Mughal Masjid & Imambargah',
       address: 'Imamwada Road, Dongri, Mumbai 400009',
@@ -290,6 +304,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Zainabiya Women Welfare Wing',
       contactNumber: '+91 98211 67320',
+      contactVisibility: 'hidden',
       city: 'Mumbai',
       venueName: 'Khoja Shia Ithna-Asheri Hall',
       address: 'Samuel Street, Dongri, Mumbai 400009',
@@ -323,6 +338,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Bandra Imamia Youth Council',
       contactNumber: '+91 98190 55412',
+      contactVisibility: 'hidden',
       city: 'Mumbai',
       venueName: 'Imambargah-e-Hussaini',
       address: 'Hill Road Lane 4, Bandra West, Mumbai 400050',
@@ -341,11 +357,13 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
     },
     {
       id: 'ev_mumbai_iftar_fellowship',
-      title: 'Community Iftar & Youth Fellowship',
-      categoryId: 'cat_iftar',
-      categoryName: 'Iftar',
+      title: 'Community Iftaar & Youth Fellowship',
+      categoryId: 'cat_ramzan',
+      categoryName: 'Ramzan',
+      category: 'Ramzan',
+      subcategory: 'Iftaar',
       description:
-        'Open community Iftar gathering after Maghribain prayers in the courtyard. Please confirm YES at least 24 hours prior to assist the kitchen committee with exact plate counts.',
+        'Open community Iftaar gathering after Maghribain prayers in the courtyard. Please confirm YES at least 24 hours prior to assist the kitchen committee with exact plate counts.',
       posterUrl: GENERATED_IMAGES.iftarBanner,
       audienceType: 'both',
       eventDate: inFiveDays,
@@ -355,6 +373,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Mira Road Imamia Trust',
       contactNumber: '+91 98672 90814',
+      contactVisibility: 'hidden',
       city: 'Mumbai',
       venueName: 'Al-Mahdi Community Courtyard',
       address: 'Shanti Park, Mira Road East, Mumbai 401107',
@@ -387,6 +406,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Pune Imamia Welfare Committee',
       contactNumber: '+91 98230 77105',
+      contactVisibility: 'hidden',
       city: 'Pune',
       venueName: 'Camp Imambargah',
       address: 'MG Road, Camp, Pune 411001',
@@ -419,6 +439,7 @@ export function buildStarterEvents(adminUid = 'seed_admin'): CommunityEvent[] {
       organizerId: adminUid,
       organizerName: 'Merchant Family & Dongri Trust',
       contactNumber: '+91 98200 19843',
+      contactVisibility: 'hidden',
       city: 'Mumbai',
       venueName: 'Khoja Masjid Hall',
       address: 'Pala Gully, Dongri, Mumbai 400009',

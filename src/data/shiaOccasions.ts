@@ -19,6 +19,19 @@ export const SHIA_RELIGIOUS_OCCASIONS: ShiaOccasionItem[] = [
       'Marks the first month of the Islamic Hijri calendar and the commencement of Majalis-e-Aza across India remembering the sacrifice of Imam Husain (A.S.) and his companions at Karbala (61 AH).',
   },
   {
+    id: 'occ_1_1_ashra_majalis',
+    hijriMonth: 1,
+    hijriDay: 1,
+    endDay: 10,
+    category: 'occasion',
+    title: '1st–10th Muharram — Ashra-e-Majalis (Ashra-e-Muharram)',
+    titleHi: '1 से 10 मुहर्रम — अशरा-ए-मजालिस',
+    titleUr: 'یکم تا 10 محرم — عشرہ مجالسِ عزا',
+    shortDescription: 'Ten days of Majalis-e-Aza, Marsiya, and Noha khwani remembering Karbala (1–10 Muharram).',
+    historicalNote:
+      'From the crescent of Muharram through Youm-e-Ashura, Shia Imambargahs and Azakhanas hold daily Majalis commemorating the stand of Imam Husain (A.S.) and his Ahlul Bayt.',
+  },
+  {
     id: 'occ_1_2_karbala_arrival',
     hijriMonth: 1,
     hijriDay: 2,
@@ -79,6 +92,18 @@ export const SHIA_RELIGIOUS_OCCASIONS: ShiaOccasionItem[] = [
       'Following Sham-e-Ghariban, the surviving women and children of the Prophet’s household alongside Imam Ali Zainul Abideen (A.S.) were taken toward Kufa and Damascus, carrying the message of Karbala.',
   },
   {
+    id: 'occ_1_12_soyem',
+    hijriMonth: 1,
+    hijriDay: 12,
+    category: 'occasion',
+    title: '12th Muharram — Soyem of Shuhada-e-Karbala',
+    titleHi: '12 मुहर्रम — सोयम शुहदा-ए-कर्बला',
+    titleUr: '12 محرم — سوئم شہدائے کربلاؑ',
+    shortDescription: 'Third-day Soyem majalis and Fatiha for Imam Husain (A.S.) and the martyrs of Karbala.',
+    historicalNote:
+      'On 12 Muharram 61 AH (two days after Ashura), Imam Ali Zainul Abideen (A.S.) and members of Banu Asad buried the sacred bodies of the martyrs of Karbala. Observed in India with Majalis-e-Soyem.',
+  },
+  {
     id: 'occ_1_25_imam_sajjad',
     hijriMonth: 1,
     hijriDay: 25,
@@ -131,14 +156,14 @@ export const SHIA_RELIGIOUS_OCCASIONS: ShiaOccasionItem[] = [
   {
     id: 'occ_2_29_imam_ridha',
     hijriMonth: 2,
-    hijriDay: 29,
+    hijriDay: 30,
     category: 'shahadat',
-    title: 'Shahadat of Imam Ali al-Ridha (A.S.) (End of Safar)',
-    titleHi: 'शहादत इमाम अली रज़ा (अ.स.) (आख़िर सफ़र)',
-    titleUr: 'شہادت امام علی رضاؑ (آخر صفر)',
+    title: '30th Safar — Shahadat of Imam Ali al-Ridha (A.S.)',
+    titleHi: '30 सफ़र — शहादत इमाम अली रज़ा (अ.स.)',
+    titleUr: '30 صفر — شہادت امام علی رضاؑ',
     shortDescription: 'Martyrdom of the Eighth Imam in Tus / Mashhad (203 AH); observed on last day of Safar.',
     historicalNote:
-      'Imam Ali ibn Musa al-Ridha (A.S.) was martyred in 203 AH in Tus (Mashhad, Iran). Indian Shia communities commemorate his Shahadat at the close of Safar (29 Safar in 29-day Safar months, or 30 Safar in 30-day months).',
+      'Imam Ali ibn Musa al-Ridha (A.S.) was martyred in 203 AH in Tus (Mashhad, Iran). Indian Shia communities commemorate his Shahadat on 30 Safar (or 29 Safar when the lunar month is 29 days).',
   },
 
   // 3. Rabi al-Awwal
@@ -495,12 +520,24 @@ export const SHIA_RELIGIOUS_OCCASIONS: ShiaOccasionItem[] = [
     hijriMonth: 9,
     hijriDay: 21,
     category: 'shahadat',
-    title: '21st Ramadan — Shahadat of Imam Ali (A.S.) & 2nd Laylatul Qadr',
-    titleHi: '21 रमज़ान — शहादत इमाम अली (अ.स.) व दूसरी शब-ए-क़द्र',
-    titleUr: '21 رمضان — شہادت امام علیؑ و دوسری شبِ قدر',
+    title: '21st Ramadan — Shahadat of Imam Ali (A.S.)',
+    titleHi: '21 रमज़ान — शहादत इमाम अली (अ.स.)',
+    titleUr: '21 رمضان — شہادت امام علیؑ',
     shortDescription: 'Martyrdom of Amir al-Momineen Imam Ali ibn Abi Talib (A.S.) in Kufa (40 AH).',
     historicalNote:
-      'Imam Ali (A.S.) attained martyrdom on the night/morning of 21 Ramadan 40 AH in Kufa and was buried in Najaf al-Ashraf. Majalis, Taboot processions, and Laylatul Qadr Amaal are observed nationwide.',
+      'Imam Ali (A.S.) attained martyrdom on the night/morning of 21 Ramadan 40 AH in Kufa and was buried in Najaf al-Ashraf. Majalis and Taboot processions are observed nationwide.',
+  },
+  {
+    id: 'occ_9_21_qadr_2',
+    hijriMonth: 9,
+    hijriDay: 21,
+    category: 'occasion',
+    title: '21st Ramadan — 2nd Night of Laylatul Qadr',
+    titleHi: '21 रमज़ान — दूसरी शब-ए-क़द्र',
+    titleUr: '21 رمضان — دوسری شبِ قدر',
+    shortDescription: 'Second emphasized Laylatul Qadr (Night of Power) observed with worship and Amaal.',
+    historicalNote:
+      'Believers gather across Masajid and Imambargahs for Quran recitation, Dua Jawshan Kabir, and Amaal of Shab-e-Qadr.',
   },
   {
     id: 'occ_9_23_qadr_3',

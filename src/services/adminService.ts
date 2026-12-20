@@ -4,12 +4,14 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -68,8 +70,13 @@ import {
   INITIAL_ROLE_PERMISSIONS,
   INITIAL_WORLDWIDE_LOCATIONS,
 } from '../data/adminSeedData';
+import { normalizeContactVisibility } from '../utils/contactPrivacy';
 import { isFatehaCategoryLike } from '../utils/eventDateValidation';
+import { computeEventEndDateTimeMs } from '../utils/eventExpiry';
 import {
+  adminSetUserVerifiedOrganizer,
+  getPrivateContactDocRef,
+  primePrivateContactCache,
   publishCityNotification,
   sanitizeDocId,
   validateEventDatesBeforeSave,
@@ -333,23 +340,106 @@ export async function saveOrganizerAdmin(
   input: Omit<OrganizerProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 ): Promise<OrganizerProfile> {
   const id = input.id && input.id.trim() ? input.id.trim() : sanitizeDocId('org');
+  const cleanLinkedUid = input.linkedUid && input.linkedUid.trim() ? input.linkedUid.trim() : undefined;
   const record: OrganizerProfile = {
     ...input,
     id,
+    verified: Boolean(input.verified),
+    ...(cleanLinkedUid ? { linkedUid: cleanLinkedUid } : {}),
   };
+  if (!cleanLinkedUid) {
+    delete record.linkedUid;
+  }
   upsertLocalItem(ADMIN_CACHE_KEYS.organizers, INITIAL_ORGANIZERS, record);
   try {
     await setDoc(doc(db, 'organizers', id), {
       ...record,
+      ...(!cleanLinkedUid && input.id ? { linkedUid: deleteField() } : {}),
       updatedAt: serverTimestamp(),
       ...(input.id ? {} : { createdAt: serverTimestamp() }),
     }, { merge: true });
+    if (cleanLinkedUid) {
+      await adminSetUserVerifiedOrganizer(cleanLinkedUid, Boolean(record.verified));
+    }
   } catch (err) {
     if (!isFirestoreQuotaError(err) && !isFirestoreOfflineOrUnavailableError(err)) {
       throw err;
     }
   }
   return record;
+}
+
+export async function adminSetOrganizerVerified(
+  org: OrganizerProfile,
+  verified: boolean
+): Promise<OrganizerProfile> {
+  const updated: OrganizerProfile = {
+    ...org,
+    verified,
+  };
+  upsertLocalItem(ADMIN_CACHE_KEYS.organizers, INITIAL_ORGANIZERS, updated);
+  try {
+    await setDoc(
+      doc(db, 'organizers', org.id),
+      {
+        id: updated.id,
+        name: updated.name,
+        organizationName: updated.organizationName,
+        country: updated.country,
+        city: updated.city,
+        status: updated.status,
+        verified,
+        ...(updated.linkedUid ? { linkedUid: updated.linkedUid } : {}),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    if (!isFirestoreQuotaError(err) && !isFirestoreOfflineOrUnavailableError(err)) {
+      throw err;
+    }
+  }
+
+  if (org.linkedUid) {
+    try {
+      await adminSetUserVerifiedOrganizer(org.linkedUid, verified);
+    } catch {
+      // Non-blocking user sync
+    }
+  }
+
+  // Cascade verified badge onto events matching this organizer/masjid/anjuman name
+  try {
+    const targetNames = new Set(
+      [org.organizationName, org.name]
+        .map((n) => (n || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    if (targetNames.size > 0) {
+      const evSnap = await getDocs(query(collection(db, 'events')));
+      const matchingRefs = evSnap.docs
+        .filter((d) => {
+          const ev = d.data() as CommunityEvent;
+          const evOrg = (ev.organizerName || '').trim().toLowerCase();
+          return Boolean(evOrg && targetNames.has(evOrg));
+        })
+        .map((d) => d.ref);
+      for (let i = 0; i < matchingRefs.length; i += 350) {
+        const batch = writeBatch(db);
+        matchingRefs.slice(i, i + 350).forEach((r) => {
+          batch.update(r, {
+            isVerifiedOrganizer: verified,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+    }
+  } catch {
+    // Non-blocking cascade for offline/seed environments
+  }
+
+  return updated;
 }
 
 export async function deleteOrganizerAdmin(id: string): Promise<void> {
@@ -534,10 +624,26 @@ export async function adminExtendEventListing(
   const ref = doc(db, 'events', event.id);
   const snap = await getDoc(ref);
   if (!snap.exists()) return;
+  const endMs = computeEventEndDateTimeMs({
+    categoryId: event.categoryId,
+    categoryName: event.categoryName,
+    eventDate: event.eventDate,
+    endDate: nextEndDate,
+    fatehaDays: nextDuration,
+    startTime: event.startTime,
+    endTime: event.endTime,
+    status: 'published',
+  });
   await updateDoc(ref, {
     endDate: nextEndDate,
     durationDays: nextDuration,
     listingExpiresAt: nextEndDate,
+    ...(endMs !== null
+      ? {
+          endDateTime: Timestamp.fromMillis(endMs),
+          expireAt: Timestamp.fromMillis(endMs + 24 * 60 * 60 * 1000),
+        }
+      : {}),
     status: 'published',
     moderationStatus: 'approved',
     updatedAt: serverTimestamp(),
@@ -619,33 +725,73 @@ export async function adminSaveFullEventDetails(
     throw new Error('Please provide a valid city for the event location.');
   }
 
+  const resolvedAdminCategory = (payload.categoryName || 'Majlis').trim().slice(0, 60);
+  const resolvedOwnerUid = payload.organizerId || currentUser.uid;
   const baseData: Record<string, unknown> = {
     id,
     title: cleanTitle,
     categoryId: payload.categoryId,
-    categoryName: (payload.categoryName || 'Majlis').trim().slice(0, 60),
+    categoryName: resolvedAdminCategory,
+    category: resolvedAdminCategory,
     description: cleanDescription,
     audienceType: isFatehaCategoryId ? 'both' : payload.audienceType,
     eventDate: payload.eventDate,
-    organizerId: payload.organizerId || currentUser.uid,
-    contactNumber: cleanContact,
+    organizerId: resolvedOwnerUid,
+    contactVisibility: normalizeContactVisibility(payload),
     foodAvailable: isFatehaCategoryId ? false : Boolean(payload.foodAvailable),
     status: payload.status,
     moderationStatus: payload.moderationStatus || 'approved',
     updatedAt: serverTimestamp(),
   };
 
+  if (cleanOptional(payload.hijriDate, 80)) {
+    baseData.hijriDate = cleanOptional(payload.hijriDate, 80);
+  }
   if (cleanOrganizerName) baseData.organizerName = cleanOrganizerName;
   if (cleanCity) baseData.city = cleanCity;
   if (cleanVenueName) baseData.venueName = cleanVenueName;
-  if (cleanOptional(payload.subcategory, BLUEPRINT_LIMITS.subcategoryMax)) {
-    baseData.subcategory = cleanOptional(payload.subcategory, BLUEPRINT_LIMITS.subcategoryMax);
+  const cleanSubcategory = cleanOptional(payload.subcategory, BLUEPRINT_LIMITS.subcategoryMax);
+  if (cleanSubcategory) {
+    baseData.subcategory = cleanSubcategory;
   }
-  if (cleanOptional(payload.posterUrl, BLUEPRINT_LIMITS.eventPosterMax)) {
-    baseData.posterUrl = cleanOptional(payload.posterUrl, BLUEPRINT_LIMITS.eventPosterMax);
+  const cleanSubcategoryCustomName =
+    cleanSubcategory === 'Other'
+      ? cleanOptional(payload.subcategoryCustomName, BLUEPRINT_LIMITS.subcategoryCustomNameMax)
+      : undefined;
+  if (cleanSubcategoryCustomName) {
+    baseData.subcategoryCustomName = cleanSubcategoryCustomName;
   }
-  if (cleanOptional(payload.deceasedPhoto, BLUEPRINT_LIMITS.deceasedPhotoMax)) {
-    baseData.deceasedPhoto = cleanOptional(payload.deceasedPhoto, BLUEPRINT_LIMITS.deceasedPhotoMax);
+  const rawAdminImage =
+    payload.imageUrl ||
+    (isFatehaCategoryId ? payload.deceasedPhoto || payload.posterUrl : payload.posterUrl || payload.deceasedPhoto);
+  const cleanImageUrl = cleanOptional(rawAdminImage, BLUEPRINT_LIMITS.eventPosterMax);
+  const cleanThumbnailUrl = cleanOptional(payload.thumbnailUrl, BLUEPRINT_LIMITS.thumbnailMax);
+  const cleanImageType: 'landscape' | 'portrait' =
+    payload.imageType === 'portrait' || payload.imageType === 'landscape'
+      ? payload.imageType
+      : isFatehaCategoryId
+      ? 'portrait'
+      : 'landscape';
+
+  if (cleanImageUrl) {
+    baseData.imageUrl = cleanImageUrl;
+    baseData.imageType = cleanImageType;
+    if (!cleanImageUrl.startsWith('data:')) {
+      if (isFatehaCategoryId) baseData.deceasedPhoto = cleanImageUrl;
+      else baseData.posterUrl = cleanImageUrl;
+    }
+  }
+  if (cleanThumbnailUrl) {
+    baseData.thumbnailUrl = cleanThumbnailUrl;
+  }
+  if (payload.linkedInteqalId && BLUEPRINT_LIMITS.idPattern.test(payload.linkedInteqalId.trim())) {
+    baseData.linkedInteqalId = payload.linkedInteqalId.trim().slice(0, BLUEPRINT_LIMITS.idMax);
+  }
+  if (cleanOptional(payload.linkedInteqalTitle, BLUEPRINT_LIMITS.linkedTitleMax)) {
+    baseData.linkedInteqalTitle = cleanOptional(payload.linkedInteqalTitle, BLUEPRINT_LIMITS.linkedTitleMax);
+  }
+  if (typeof payload.isUrgent === 'boolean') {
+    baseData.isUrgent = payload.isUrgent;
   }
   if (payload.deceasedGender === 'male' || payload.deceasedGender === 'female') {
     baseData.deceasedGender = payload.deceasedGender;
@@ -672,6 +818,24 @@ export async function adminSaveFullEventDetails(
   if (cleanStart) baseData.startTime = cleanStart;
   if (cleanEnd) baseData.endTime = cleanEnd;
 
+  const computedEndMs = computeEventEndDateTimeMs({
+    categoryId: payload.categoryId,
+    categoryName: resolvedAdminCategory,
+    eventDate: payload.eventDate,
+    endDate: cleanOptional(payload.endDate, 10),
+    fatehaDays: payload.fatehaDays,
+    startTime: cleanStart,
+    endTime: cleanEnd,
+    status: payload.status,
+  });
+  if (computedEndMs !== null) {
+    baseData.endDateTime = Timestamp.fromMillis(computedEndMs);
+    baseData.expireAt = Timestamp.fromMillis(computedEndMs + 24 * 60 * 60 * 1000);
+  }
+  if (payload.repeatWeekly) {
+    baseData.repeatWeekly = true;
+  }
+
   if (!isFatehaCategoryId && cleanOptional(payload.preacherName, BLUEPRINT_LIMITS.preacherMax)) {
     baseData.preacherName = cleanOptional(payload.preacherName, BLUEPRINT_LIMITS.preacherMax);
   }
@@ -690,8 +854,14 @@ export async function adminSaveFullEventDetails(
   if (!isFatehaCategoryId && payload.foodAvailable && cleanOptional(payload.foodDetails, BLUEPRINT_LIMITS.foodDetailsMax)) {
     baseData.foodDetails = cleanOptional(payload.foodDetails, BLUEPRINT_LIMITS.foodDetailsMax);
   }
-  if (!isFatehaCategoryId && payload.parkingAvailability) {
-    baseData.parkingAvailability = payload.parkingAvailability;
+  const validAdminParking =
+    payload.parkingAvailability === 'two_wheeler' ||
+    payload.parkingAvailability === 'two_and_four_wheeler' ||
+    payload.parkingAvailability === 'not_available'
+      ? payload.parkingAvailability
+      : undefined;
+  if (!isFatehaCategoryId && validAdminParking) {
+    baseData.parkingAvailability = validAdminParking;
   }
   if (cleanOptional(payload.additionalInfo, BLUEPRINT_LIMITS.additionalInfoMax)) {
     baseData.additionalInfo = cleanOptional(payload.additionalInfo, BLUEPRINT_LIMITS.additionalInfoMax);
@@ -727,10 +897,52 @@ export async function adminSaveFullEventDetails(
     baseData.anjumanGroups = payload.anjumanGroups.slice(0, BLUEPRINT_LIMITS.anjumanGroupMax);
   }
 
+  const contactRef = getPrivateContactDocRef('event', id);
+  const privateContactPayload = {
+    contactNumber: cleanContact,
+    ownerUid: resolvedOwnerUid,
+    updatedAt: serverTimestamp(),
+  };
+
+  let debugStepHandled = false;
+  const runDebugAdminEventWrite = async (
+    target: 'events' | 'private/contact',
+    path: string,
+    operation: 'create' | 'update',
+    payloadToLog: Record<string, unknown>,
+    writeFn: () => Promise<void>
+  ): Promise<void> => {
+    try {
+      await writeFn();
+    } catch (stepErr) {
+      debugStepHandled = true;
+      const keys = Object.keys(payloadToLog);
+      const types: Record<string, string> = {};
+      for (const key of keys) {
+        const val = payloadToLog[key];
+        types[key] = Array.isArray(val) ? 'array' : val === null ? 'null' : typeof val;
+      }
+      console.error('[TEMP EVENT WRITE DEBUG]', {
+        target,
+        path,
+        operation,
+        keys,
+        types,
+      });
+      handleFirestoreError(
+        stepErr,
+        operation === 'create' ? OperationType.CREATE : OperationType.UPDATE,
+        path
+      );
+    }
+  };
+
   try {
+    // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch after debugging.
     if (isNew) {
-      await setDoc(ref, {
+      const eventCreatePayload = {
         ...baseData,
+        userId: payload.userId || payload.organizerId || currentUser.uid,
         createdBy: currentUser.uid,
         yesCount: 0,
         noCount: 0,
@@ -739,7 +951,21 @@ export async function adminSaveFullEventDetails(
         viewsCount: 0,
         sharesCount: 0,
         createdAt: serverTimestamp(),
-      });
+      };
+      await runDebugAdminEventWrite(
+        'events',
+        `events/${id}`,
+        'create',
+        eventCreatePayload,
+        () => setDoc(ref, eventCreatePayload)
+      );
+      await runDebugAdminEventWrite(
+        'private/contact',
+        `events/${id}/private/contact`,
+        'create',
+        privateContactPayload,
+        () => setDoc(contactRef, privateContactPayload)
+      );
     } else {
       const snap = await getDoc(ref);
       if (!snap.exists()) {
@@ -774,11 +1000,19 @@ export async function adminSaveFullEventDetails(
       }
 
       const optionalFieldsToClear = [
+        'contactNumber',
+        'showContactPublicly',
         'organizerName',
         'venueName',
         'city',
         'subcategory',
+        'subcategoryCustomName',
         'posterUrl',
+        'imageUrl',
+        'thumbnailUrl',
+        'imageType',
+        'linkedInteqalId',
+        'linkedInteqalTitle',
         'deceasedPhoto',
         'deceasedGender',
         'deceasedName',
@@ -806,6 +1040,7 @@ export async function adminSaveFullEventDetails(
         'madhkhwanNames',
         'nauhakhwanNames',
         'anjumanGroups',
+        'repeatWeekly',
       ] as const;
 
       const cleanupPatch = optionalFieldsToClear.reduce<Record<string, unknown>>(
@@ -816,15 +1051,38 @@ export async function adminSaveFullEventDetails(
         {}
       );
 
-      await updateDoc(ref, {
+      const eventUpdatePayload = {
         ...legacyRepair,
         ...baseData,
         ...cleanupPatch,
-      });
+      };
+      const contactUpdatePayload = {
+        contactNumber: cleanContact,
+        ownerUid: (typeof existingData.organizerId === 'string' && existingData.organizerId) || resolvedOwnerUid,
+        updatedAt: serverTimestamp(),
+      };
+      await runDebugAdminEventWrite(
+        'events',
+        `events/${id}`,
+        'update',
+        eventUpdatePayload,
+        () => updateDoc(ref, eventUpdatePayload)
+      );
+      await runDebugAdminEventWrite(
+        'private/contact',
+        `events/${id}/private/contact`,
+        'update',
+        contactUpdatePayload,
+        () => setDoc(contactRef, contactUpdatePayload)
+      );
     }
 
+    primePrivateContactCache('event', id, cleanContact);
     return id;
   } catch (err) {
+    if (debugStepHandled) {
+      throw err;
+    }
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `events/${id}`);
   }
 }
@@ -1256,12 +1514,12 @@ export async function saveDonationRecordAdmin(
     city: record.city || 'Mumbai',
     amount: rawAmount,
     taxAmount: 0,
-    gatewayFeeAmount: record.gatewayFeeAmount || 0,
+    gatewayFeeAmount: 0,
     currency,
-    paymentGateway: record.paymentGateway || 'razorpay',
+    paymentGateway: record.paymentGateway || 'manual_offline',
     paymentMethod: record.paymentMethod,
     status: record.status === 'completed' ? 'successful' : record.status === 'refunded' ? 'refunded' : 'pending',
-    isManualOffline: record.paymentGateway === 'manual_offline',
+    isManualOffline: true,
     createdAt: nowIso,
   };
   upsertLocalItem(ADMIN_CACHE_KEYS.transactions, buildInitialTransactions(), centralTxn);

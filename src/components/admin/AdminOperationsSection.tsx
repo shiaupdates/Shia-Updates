@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Check,
@@ -26,6 +26,7 @@ import type {
   CityItem,
   CommunityEvent,
   EventCategory,
+  ListingMode,
   RolePermissionMatrixRecord,
   UserProfile,
 } from '../../types';
@@ -730,23 +731,71 @@ export function AdminSettingsSection({
   const [defaultCity, setDefaultCity] = useState(appSettings?.defaultCity || cities[0]?.name || 'Mumbai');
   const [feeInr, setFeeInr] = useState(appSettings?.eventPublishingFeeInr ?? 199);
   const [taxPercent, setTaxPercent] = useState(appSettings?.taxRatePercent ?? 0);
+  const [listingMode, setListingMode] = useState<ListingMode>(
+    appSettings?.listingMode === 'paid' ? 'paid' : 'free'
+  );
+  const [placeholderPriceInr, setPlaceholderPriceInr] = useState(
+    appSettings?.paidListingPlaceholderPriceInr ?? appSettings?.eventPublishingFeeInr ?? 199
+  );
+  const [monthlyPlanPriceInr, setMonthlyPlanPriceInr] = useState(
+    appSettings?.paidMonthlyPlanPriceInr ?? 999
+  );
 
   const [extended, setExtended] = useState<AdminManagedPlatformSettings>(platformSettings);
   const [saving, setSaving] = useState(false);
+  const [savingListingMode, setSavingListingMode] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
+
+  useEffect(() => {
+    if (!appSettings) return;
+    setRetentionDays(appSettings.pastEventRetentionDays ?? 30);
+    setAutoArchive(appSettings.autoArchivePastEvents ?? true);
+    setDefaultCity(appSettings.defaultCity || cities[0]?.name || 'Mumbai');
+    setFeeInr(appSettings.eventPublishingFeeInr ?? 199);
+    setTaxPercent(appSettings.taxRatePercent ?? 0);
+    setListingMode(appSettings.listingMode === 'paid' ? 'paid' : 'free');
+    setPlaceholderPriceInr(
+      appSettings.paidListingPlaceholderPriceInr ?? appSettings.eventPublishingFeeInr ?? 199
+    );
+    setMonthlyPlanPriceInr(appSettings.paidMonthlyPlanPriceInr ?? 999);
+  }, [appSettings, cities]);
+
+  const buildAppSettingsPayload = (
+    nextMode: ListingMode = listingMode,
+    nextPlaceholderPrice: number = placeholderPriceInr,
+    nextMonthlyPlanPrice: number = monthlyPlanPriceInr
+  ): Omit<AppSettings, 'updatedAt'> => ({
+    id: appSettings?.id || 'global',
+    pastEventRetentionDays: Math.max(7, Math.round(retentionDays)),
+    autoArchivePastEvents: autoArchive,
+    defaultCity,
+    eventPublishingFeeInr: Math.max(1, Math.round(feeInr)),
+    taxRatePercent: Math.max(0, Math.min(30, taxPercent)),
+    listingMode: nextMode,
+    paidListingPlaceholderPriceInr: Math.min(100000, Math.max(0, Math.round(nextPlaceholderPrice || 0))),
+    paidMonthlyPlanPriceInr: Math.min(500000, Math.max(0, Math.round(nextMonthlyPlanPrice || 0))),
+  });
+
+  const handleToggleListingMode = async (nextMode: ListingMode) => {
+    if (nextMode === listingMode || savingListingMode) return;
+    setListingMode(nextMode);
+    setSavingListingMode(true);
+    try {
+      await onSaveAppSettings(
+        buildAppSettingsPayload(nextMode, placeholderPriceInr, monthlyPlanPriceInr)
+      );
+      setSavedOk(true);
+      setTimeout(() => setSavedOk(false), 3000);
+    } finally {
+      setSavingListingMode(false);
+    }
+  };
 
   const handleSaveAll = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await onSaveAppSettings({
-        id: appSettings?.id || 'global',
-        pastEventRetentionDays: Math.max(7, Math.round(retentionDays)),
-        autoArchivePastEvents: autoArchive,
-        defaultCity,
-        eventPublishingFeeInr: Math.max(1, Math.round(feeInr)),
-        taxRatePercent: Math.max(0, Math.min(30, taxPercent)),
-      });
+      await onSaveAppSettings(buildAppSettingsPayload());
       onSavePlatformSettings(extended);
       setSavedOk(true);
       setTimeout(() => setSavedOk(false), 3000);
@@ -761,7 +810,7 @@ export function AdminSettingsSection({
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">Platform System Settings</h1>
           <p className="text-xs text-[#5B666B] mt-0.5">
-            Configure global countries, languages, currencies, payment gateways, notifications, and security policy.
+            Configure listing mode, global countries, languages, currencies, notifications, and security policy.
           </p>
         </div>
         <button
@@ -795,6 +844,88 @@ export function AdminSettingsSection({
           </div>
         </div>
         <StatusIndicator label="Email Verified" tone="emerald" />
+      </div>
+
+      {/* Listing Mode Setting */}
+      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-xs text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#075C43]">Listing Mode</h3>
+            <p className="text-xs text-[#5B666B] mt-0.5">
+              Choose whether community event submissions are Free or Paid. Default is Free Listings.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Listing Mode"
+            className="inline-flex rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] p-1 gap-1"
+          >
+            <button
+              type="button"
+              disabled={savingListingMode}
+              onClick={() => void handleToggleListingMode('free')}
+              className={`h-9 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                listingMode === 'free'
+                  ? 'bg-[#075C43] text-white shadow-xs'
+                  : 'text-[#4E5B61] hover:text-[#252525]'
+              }`}
+            >
+              Free Listings
+            </button>
+            <button
+              type="button"
+              disabled={savingListingMode}
+              onClick={() => void handleToggleListingMode('paid')}
+              className={`h-9 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                listingMode === 'paid'
+                  ? 'bg-[#075C43] text-white shadow-xs'
+                  : 'text-[#4E5B61] hover:text-[#252525]'
+              }`}
+            >
+              Paid Listings
+            </button>
+          </div>
+        </div>
+
+        {listingMode === 'free' ? (
+          <div className="p-3.5 rounded-xl bg-[#075C43]/6 border border-[#075C43]/20 text-xs text-[#075C43] font-medium">
+            Free Listings mode is active — users can submit events without any payment (max 3 submissions/day, Pending admin approval).
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="space-y-1">
+                <span className="font-semibold text-[#252525] block">Price Per Listing (INR)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={placeholderPriceInr}
+                  onChange={(e) =>
+                    setPlaceholderPriceInr(Math.max(0, Math.min(100000, Number(e.target.value) || 0)))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-white tabular-nums"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-[#252525] block">Monthly Plan Price (INR)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={500000}
+                  value={monthlyPlanPriceInr}
+                  onChange={(e) =>
+                    setMonthlyPlanPriceInr(Math.max(0, Math.min(500000, Number(e.target.value) || 0)))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-white tabular-nums"
+                />
+              </label>
+            </div>
+            <div className="text-xs text-[#5B666B] leading-relaxed">
+              Paid Listings mode is saved as a setting only (₹{placeholderPriceInr} per listing · ₹{monthlyPlanPriceInr}/month plan). No live payment gateway is connected, so all listings currently submit and publish completely free; click <strong>Save All Settings</strong> to apply price settings.
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -930,28 +1061,6 @@ export function AdminSettingsSection({
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1">
-            <label className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer">
-              <span>Razorpay Active</span>
-              <input
-                type="checkbox"
-                checked={extended.razorpayConfigured}
-                onChange={(e) =>
-                  setExtended({ ...extended, razorpayConfigured: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#075C43]"
-              />
-            </label>
-            <label className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer">
-              <span>Stripe Global Active</span>
-              <input
-                type="checkbox"
-                checked={extended.stripeConfigured}
-                onChange={(e) =>
-                  setExtended({ ...extended, stripeConfigured: e.target.checked })
-                }
-                className="w-4 h-4 accent-[#075C43]"
-              />
-            </label>
             <label className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer">
               <span>Verified Email Admin Lock</span>
               <input

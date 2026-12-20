@@ -3,6 +3,7 @@ import { Check, Info, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { BLUEPRINT_LIMITS } from '../types';
 
 export type SupportedOutputImageFormat = 'image/jpeg' | 'image/png' | 'image/webp';
+export type CroppedImageOrientationType = 'landscape' | 'portrait';
 
 export interface CropAspectOption {
   id: string;
@@ -13,6 +14,11 @@ export interface CropAspectOption {
 
 export interface CroppedImageResult {
   dataUrl: string;
+  thumbnailDataUrl: string;
+  thumbnailWidth: number;
+  thumbnailHeight: number;
+  thumbnailByteSize: number;
+  imageType: CroppedImageOrientationType;
   blob: Blob;
   file: File;
   width: number;
@@ -35,7 +41,14 @@ export interface ImageCropperModalProps {
   maxZoom?: number;
   allowCropResize?: boolean;
   maxDataUrlLength?: number;
+  maxByteSize?: number;
+  thumbnailWidth?: number;
+  maxThumbnailByteSize?: number;
+  showFaceGuide?: boolean;
+  faceGuideText?: string;
+  soberTheme?: boolean;
   title?: string;
+  noticeBanner?: string | null;
   onCancel: () => void;
   onApply: (result: CroppedImageResult) => void;
 }
@@ -202,18 +215,25 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export function ImageCropperModal({
   imageSrc,
   fileName,
-  targetWidth = 1200,
-  targetHeight = 675,
+  targetWidth = 1280,
+  targetHeight = 720,
   aspectRatio,
   aspectPresets,
   cropShape = 'rect',
-  outputFormat = 'image/jpeg',
-  compressionQuality = 0.92,
+  outputFormat = 'image/webp',
+  compressionQuality = 0.88,
   minZoom = DEFAULT_MIN_ZOOM,
   maxZoom = DEFAULT_MAX_ZOOM,
   allowCropResize = true,
   maxDataUrlLength = BLUEPRINT_LIMITS.eventPosterMax,
+  maxByteSize,
+  thumbnailWidth = 300,
+  maxThumbnailByteSize = 55 * 1024,
+  showFaceGuide = false,
+  faceGuideText = 'Chehra frame ke beech mein rakhein',
+  soberTheme = false,
   title,
+  noticeBanner = null,
   onCancel,
   onApply,
 }: ImageCropperModalProps) {
@@ -249,7 +269,6 @@ export function ImageCropperModal({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const imgElementRef = useRef<HTMLImageElement | null>(null);
-  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [imageReady, setImageReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -304,6 +323,9 @@ export function ImageCropperModal({
     setApplyError(null);
 
     const img = new Image();
+    if (/^https?:\/\//i.test(imageSrc)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (!active) return;
       if (img.naturalWidth < 1 || img.naturalHeight < 1) {
@@ -464,27 +486,6 @@ export function ImageCropperModal({
       imgRect.scale
     );
   }, [naturalSize, computeImageRect, zoom, pan, cropBox, aspect]);
-
-  const previewWidth = 420;
-  const previewHeight = Math.max(120, Math.round(previewWidth / aspect));
-
-  // Update live preview canvas whenever crop changes
-  useEffect(() => {
-    const canvas = previewCanvasRef.current;
-    const img = imgElementRef.current;
-    if (!canvas || !img || !imageReady || !naturalSize) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const { sx, sy, sw, sh } = getSourceCropRect();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#0F172A';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  }, [imageReady, naturalSize, getSourceCropRect, previewHeight]);
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!imageReady) return;
@@ -690,41 +691,50 @@ export function ImageCropperModal({
       setApplyProgress(75);
       setApplyStageLabel('Generating processed file via canvas.toBlob()...');
 
-      const startQ = clampValue(compressionQuality, 0.3, 0.98);
+      const startQ = clampValue(compressionQuality, 0.25, 0.98);
+      const effectiveMaxBytes =
+        typeof maxByteSize === 'number' && maxByteSize > 0 ? maxByteSize : Infinity;
       const candidateQualities =
         outputFormat === 'image/png'
           ? [1]
           : Array.from(
               new Set([
                 startQ,
-                Math.min(startQ, 0.88),
-                Math.min(startQ, 0.82),
-                0.75,
-                0.68,
-                0.6,
-                0.5,
-                0.4,
-                0.32,
+                Math.min(startQ, 0.86),
+                Math.min(startQ, 0.8),
+                0.72,
+                0.64,
+                0.54,
+                0.44,
+                0.34,
+                0.26,
+                0.2,
+                0.16,
               ])
             );
 
       let finalBlob: Blob | null = null;
       let finalDataUrl = '';
       let finalMime: SupportedOutputImageFormat = outputFormat;
+      let actualOutW = outW;
+      let actualOutH = outH;
+
+      const fitsLimits = (blob: Blob, encoded: string) =>
+        blob.size <= effectiveMaxBytes && encoded.length <= maxDataUrlLength;
 
       for (const q of candidateQualities) {
         const blob = await canvasToBlob(finalCanvas, outputFormat, q);
         const encoded = await blobToDataUrl(blob);
         finalBlob = blob;
         finalDataUrl = encoded;
-        if (encoded.length <= maxDataUrlLength) {
+        if (fitsLimits(blob, encoded)) {
           break;
         }
       }
 
-      // If caller requested lossless PNG but output still exceeds Firestore data URI limit,
+      // If caller requested lossless PNG but output still exceeds storage/byte limit,
       // step cleanly to compressed WebP/JPEG via canvas.toBlob() so upload succeeds without distortion.
-      if (finalDataUrl.length > maxDataUrlLength && outputFormat === 'image/png') {
+      if ((!finalBlob || !fitsLimits(finalBlob, finalDataUrl)) && outputFormat === 'image/png') {
         for (const fallbackMime of ['image/webp', 'image/jpeg'] as const) {
           for (const q of [0.9, 0.8, 0.7, 0.58, 0.45]) {
             const blob = await canvasToBlob(finalCanvas, fallbackMime, q);
@@ -732,27 +742,92 @@ export function ImageCropperModal({
             finalBlob = blob;
             finalDataUrl = encoded;
             finalMime = fallbackMime;
-            if (encoded.length <= maxDataUrlLength) {
+            if (fitsLimits(blob, encoded)) {
               break;
             }
           }
-          if (finalDataUrl.length <= maxDataUrlLength) break;
+          if (finalBlob && fitsLimits(finalBlob, finalDataUrl)) break;
         }
       }
 
-      if (!finalBlob || !finalDataUrl || finalDataUrl.length > maxDataUrlLength) {
+      // Proportional dimension step-down if image complexity still exceeds maxByteSize
+      if (!finalBlob || !fitsLimits(finalBlob, finalDataUrl)) {
+        for (const scaleFactor of [0.85, 0.72, 0.6]) {
+          const scaledW = Math.max(320, Math.round((outW * scaleFactor) / 8) * 8);
+          const scaledH = Math.max(180, Math.round(scaledW / aspect));
+          const scaledCanvas = document.createElement('canvas');
+          scaledCanvas.width = scaledW;
+          scaledCanvas.height = scaledH;
+          const scaledCtx = scaledCanvas.getContext('2d');
+          if (!scaledCtx) continue;
+          if (finalMime !== 'image/png') {
+            scaledCtx.fillStyle = '#ffffff';
+            scaledCtx.fillRect(0, 0, scaledW, scaledH);
+          }
+          scaledCtx.imageSmoothingEnabled = true;
+          scaledCtx.imageSmoothingQuality = 'high';
+          scaledCtx.drawImage(finalCanvas, 0, 0, outW, outH, 0, 0, scaledW, scaledH);
+
+          for (const q of [0.82, 0.7, 0.56, 0.42, 0.3]) {
+            const blob = await canvasToBlob(scaledCanvas, finalMime, q);
+            const encoded = await blobToDataUrl(blob);
+            finalBlob = blob;
+            finalDataUrl = encoded;
+            actualOutW = scaledW;
+            actualOutH = scaledH;
+            if (fitsLimits(blob, encoded)) {
+              break;
+            }
+          }
+          if (finalBlob && fitsLimits(finalBlob, finalDataUrl)) break;
+        }
+      }
+
+      if (!finalBlob || !finalDataUrl || !fitsLimits(finalBlob, finalDataUrl)) {
         throw new Error(
-          'Processed image exceeds storage size limit. Please zoom in slightly or pick a lighter image.'
+          typeof maxByteSize === 'number' && maxByteSize > 0
+            ? `Processed image exceeds ${Math.round(maxByteSize / 1024)} KB limit. Please zoom in slightly or pick a lighter image.`
+            : 'Processed image exceeds storage size limit. Please zoom in slightly or pick a lighter image.'
         );
+      }
+
+      setApplyProgress(88);
+      setApplyStageLabel('Creating 300px WebP thumbnail...');
+
+      const thumbW = Math.max(120, Math.round(thumbnailWidth));
+      const thumbH = Math.max(90, Math.round(thumbW / aspect));
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = thumbW;
+      thumbCanvas.height = thumbH;
+      const thumbCtx = thumbCanvas.getContext('2d');
+      let thumbDataUrl = finalDataUrl;
+      let thumbByteSize = finalBlob.size;
+
+      if (thumbCtx) {
+        thumbCtx.fillStyle = '#ffffff';
+        thumbCtx.fillRect(0, 0, thumbW, thumbH);
+        thumbCtx.imageSmoothingEnabled = true;
+        thumbCtx.imageSmoothingQuality = 'high';
+        thumbCtx.drawImage(finalCanvas, 0, 0, outW, outH, 0, 0, thumbW, thumbH);
+
+        for (const tq of [0.8, 0.7, 0.58, 0.45]) {
+          const tBlob = await canvasToBlob(thumbCanvas, 'image/webp', tq);
+          const tDataUrl = await blobToDataUrl(tBlob);
+          thumbDataUrl = tDataUrl;
+          thumbByteSize = tBlob.size;
+          if (tBlob.size <= maxThumbnailByteSize && tDataUrl.length <= 85000) {
+            break;
+          }
+        }
       }
 
       const processedFile = new File(
         [finalBlob],
-        buildProcessedFilename(fileName, finalMime, outW, outH),
+        buildProcessedFilename(fileName, finalMime, actualOutW, actualOutH),
         { type: finalMime, lastModified: Date.now() }
       );
 
-      setApplyProgress(92);
+      setApplyProgress(95);
       setApplyStageLabel('Validating processed dimensions...');
 
       const verified = await new Promise<{ width: number; height: number }>((resolve, reject) => {
@@ -766,16 +841,24 @@ export function ImageCropperModal({
         checkImg.src = finalDataUrl;
       });
 
-      if (verified.width !== outW || verified.height !== outH) {
+      if (verified.width !== actualOutW || verified.height !== actualOutH) {
         throw new Error(
-          `Expected ${outW} × ${outH} px output, got ${verified.width} × ${verified.height} px.`
+          `Expected ${actualOutW} × ${actualOutH} px output, got ${verified.width} × ${verified.height} px.`
         );
       }
+
+      const imageType: CroppedImageOrientationType =
+        verified.width >= verified.height ? 'landscape' : 'portrait';
 
       setApplyProgress(100);
       setApplyStageLabel('Complete');
       onApply({
         dataUrl: finalDataUrl,
+        thumbnailDataUrl: thumbDataUrl,
+        thumbnailWidth: thumbW,
+        thumbnailHeight: thumbH,
+        thumbnailByteSize: thumbByteSize,
+        imageType,
         blob: finalBlob,
         file: processedFile,
         width: verified.width,
@@ -798,11 +881,17 @@ export function ImageCropperModal({
       onClick={onCancel}
     >
       <div
-        className="bg-[#FFFDF8] w-full sm:max-w-3xl max-h-[94vh] sm:rounded-3xl rounded-t-3xl overflow-y-auto shadow-2xl border border-[#BD984B]/45 flex flex-col"
+        className={`bg-[#FFFDF8] w-full sm:max-w-3xl max-h-[94vh] sm:rounded-3xl rounded-t-3xl overflow-y-auto shadow-2xl border flex flex-col ${
+          soberTheme ? 'border-slate-300' : 'border-[#BD984B]/45'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-[#FFFDF8] border-b border-[#BD984B]/30 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+        <div
+          className={`sticky top-0 z-10 bg-[#FFFDF8] border-b px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 ${
+            soberTheme ? 'border-slate-200' : 'border-[#BD984B]/30'
+          }`}
+        >
           <div className="min-w-0">
             <h3 className="text-base sm:text-lg font-semibold text-[#075B45] truncate">
               {title || `Crop & Resize Image (${aspectLabel})`}
@@ -810,7 +899,7 @@ export function ImageCropperModal({
             <p className="text-xs text-[#4E5B61] truncate tabular-nums">
               {fileName}
               {naturalSize ? ` · Original: ${naturalSize.width} × ${naturalSize.height} px` : ''}
-              {` · Output: ${activeTargetW} × ${activeTargetH} px`}
+              {` · Output: ${activeTargetW} × ${activeTargetH} px (WebP)`}
             </p>
           </div>
           <button
@@ -818,7 +907,7 @@ export function ImageCropperModal({
             onClick={onCancel}
             disabled={applying}
             aria-label="Cancel crop"
-            className="w-11 h-11 rounded-full hover:bg-[#F2ECE0] flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+            className="w-11 h-11 rounded-full hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5 text-[#263238]" />
           </button>
@@ -826,6 +915,16 @@ export function ImageCropperModal({
 
         {/* Body */}
         <div className="p-4 sm:p-6 space-y-4">
+          {noticeBanner && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 text-xs sm:text-sm font-medium text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5"
+            >
+              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>{noticeBanner}</span>
+            </div>
+          )}
+
           {normalizedPresets.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-[#4E5B61]">Aspect Ratio:</span>
@@ -839,7 +938,7 @@ export function ImageCropperModal({
                     className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                        : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
+                        : 'bg-[#FAF7F0] text-[#263238] border-slate-300 hover:bg-slate-100'
                     }`}
                   >
                     {preset.label} ({preset.width}×{preset.height})
@@ -856,7 +955,7 @@ export function ImageCropperModal({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               {/* Interactive Cropping Stage */}
-              <div className="lg:col-span-8 space-y-3">
+              <div className="lg:col-span-12 space-y-3">
                 <div
                   ref={stageRef}
                   onPointerDown={handleStagePointerDown}
@@ -864,7 +963,9 @@ export function ImageCropperModal({
                   onPointerUp={handleStagePointerEnd}
                   onPointerCancel={handleStagePointerEnd}
                   onWheel={handleWheelZoom}
-                  className="relative w-full h-[270px] sm:h-[340px] rounded-2xl bg-[#101815] overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing border border-[#BD984B]/45"
+                  className={`relative w-full h-[290px] sm:h-[360px] rounded-2xl bg-[#101815] overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing border ${
+                    soberTheme ? 'border-slate-300' : 'border-[#BD984B]/45'
+                  }`}
                 >
                   {imageReady && (
                     <>
@@ -892,18 +993,28 @@ export function ImageCropperModal({
                         className="absolute border-2 border-[#FAF7F0] pointer-events-none"
                       >
                         {cropShape === 'round' && (
-                          <div className="absolute inset-0 rounded-full border-2 border-dashed border-[#BD984B]/90 pointer-events-none" />
+                          <div className="absolute inset-0 rounded-full border-2 border-dashed border-white/85 pointer-events-none" />
+                        )}
+
+                        {/* Portrait Passport Face Oval Guide */}
+                        {showFaceGuide && cropShape !== 'round' && (
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                          >
+                            <div className="w-[64%] h-[62%] -translate-y-[4%] rounded-[50%] border-2 border-dashed border-white/95 shadow-[0_0_0_1px_rgba(7,91,69,0.75)]" />
+                          </div>
                         )}
 
                         <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none">
-                          <div className="border-r border-b border-white/30" />
-                          <div className="border-r border-b border-white/30" />
-                          <div className="border-b border-white/30" />
-                          <div className="border-r border-b border-white/30" />
-                          <div className="border-r border-b border-white/30" />
-                          <div className="border-b border-white/30" />
-                          <div className="border-r border-white/30" />
-                          <div className="border-r border-white/30" />
+                          <div className="border-r border-b border-white/25" />
+                          <div className="border-r border-b border-white/25" />
+                          <div className="border-b border-white/25" />
+                          <div className="border-r border-b border-white/25" />
+                          <div className="border-r border-b border-white/25" />
+                          <div className="border-b border-white/25" />
+                          <div className="border-r border-white/25" />
+                          <div className="border-r border-white/25" />
                           <div />
                         </div>
 
@@ -940,11 +1051,21 @@ export function ImageCropperModal({
                               className={`absolute w-9 h-9 pointer-events-auto touch-none flex items-center justify-center ${h.posClass}`}
                             >
                               <span
-                                className={`absolute w-4 h-4 border-[#BD984B] drop-shadow ${h.bracketClass}`}
+                                className={`absolute w-4 h-4 drop-shadow ${
+                                  soberTheme ? 'border-white' : 'border-[#BD984B]'
+                                } ${h.bracketClass}`}
                               />
                             </button>
                           ))}
                       </div>
+
+                      {showFaceGuide && (
+                        <div className="absolute bottom-2.5 inset-x-3 flex justify-center pointer-events-none">
+                          <span className="px-3 py-1 rounded-lg bg-[#043D2E]/90 text-[#FAF7F0] text-[11px] font-semibold tracking-wide shadow">
+                            {faceGuideText}
+                          </span>
+                        </div>
+                      )}
                     </>
                   )}
 
@@ -956,14 +1077,18 @@ export function ImageCropperModal({
                 </div>
 
                 {/* Zoom & Reset Controls */}
-                <div className="flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/35">
+                <div
+                  className={`flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-[#FAF7F0] border ${
+                    soberTheme ? 'border-slate-200' : 'border-[#BD984B]/35'
+                  }`}
+                >
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => applyZoomAtCropCenter(zoom - 0.2)}
                       disabled={!imageReady || zoom <= minZoom}
                       aria-label="Zoom out"
-                      className="w-11 h-11 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#263238] hover:bg-[#F2ECE0] disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-xl border border-slate-300 bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
                     >
                       <ZoomOut className="w-4 h-4" />
                     </button>
@@ -972,7 +1097,7 @@ export function ImageCropperModal({
                       onClick={() => applyZoomAtCropCenter(zoom + 0.2)}
                       disabled={!imageReady || zoom >= maxZoom}
                       aria-label="Zoom in"
-                      className="w-11 h-11 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#263238] hover:bg-[#F2ECE0] disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-xl border border-slate-300 bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
                     >
                       <ZoomIn className="w-4 h-4" />
                     </button>
@@ -999,7 +1124,7 @@ export function ImageCropperModal({
                     type="button"
                     onClick={handleResetCrop}
                     disabled={!imageReady || applying}
-                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs font-medium text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-[#FFFDF8] text-xs font-medium text-[#263238] hover:bg-slate-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-[#075B45]" />
                     <span>Reset Crop</span>
@@ -1009,60 +1134,11 @@ export function ImageCropperModal({
                 <p className="text-xs text-[#4E5B61] flex items-center gap-1.5">
                   <Move className="w-3.5 h-3.5 text-[#075B45] shrink-0" />
                   <span>
-                    Drag image to reposition · Use slider, wheel or pinch to zoom
-                    {allowCropResize ? ` · Drag corner brackets to adjust ${aspectLabel} crop area` : ''}
+                    {showFaceGuide
+                      ? `${faceGuideText} · Drag to move, zoom to adjust (3:4 portrait locked)`
+                      : `Drag image to reposition · Use slider, wheel or pinch to zoom (${aspectLabel} locked)`}
                   </span>
                 </p>
-              </div>
-
-              {/* Live Output Preview */}
-              <div className="lg:col-span-4 space-y-2.5">
-                <div className="text-xs font-semibold text-[#075B45]">
-                  Final Cropped Preview
-                </div>
-                <div className="rounded-2xl border border-[#BD984B]/35 bg-[#FAF7F0] p-3 space-y-2.5">
-                  <div
-                    className={`mx-auto overflow-hidden border border-[#BD984B]/45 bg-[#101815] ${
-                      cropShape === 'round'
-                        ? 'rounded-full w-40 h-40'
-                        : aspect < 1
-                        ? 'w-full max-w-[220px] lg:max-w-none rounded-xl'
-                        : 'w-full rounded-xl'
-                    }`}
-                    style={
-                      cropShape === 'round'
-                        ? undefined
-                        : { aspectRatio: `${activeTargetW} / ${activeTargetH}` }
-                    }
-                  >
-                    <canvas
-                      ref={previewCanvasRef}
-                      width={previewWidth}
-                      height={previewHeight}
-                      className="w-full h-full object-cover block"
-                    />
-                  </div>
-                  <div className="space-y-1 text-xs text-[#4E5B61] tabular-nums">
-                    <div className="flex items-center justify-between">
-                      <span>Output size</span>
-                      <span className="font-semibold text-[#075B45]">
-                        {activeTargetW} × {activeTargetH} px
-                      </span>
-                    </div>
-                    {naturalSize && (
-                      <div className="flex items-center justify-between">
-                        <span>Selected area</span>
-                        <span className="font-medium text-[#263238]">
-                          {effectiveCropW} × {effectiveCropH} px
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between">
-                      <span>Aspect ratio</span>
-                      <span className="font-medium text-[#263238]">{aspectLabel}</span>
-                    </div>
-                  </div>
-                </div>
 
                 {isSourceSmallerThanTarget && imageReady && (
                   <div className="flex items-start gap-2 text-[11px] text-[#755718] bg-[#FCF6E8] border border-[#BD984B]/50 rounded-xl px-3 py-2 leading-relaxed">
@@ -1099,12 +1175,16 @@ export function ImageCropperModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="sticky bottom-0 z-10 bg-[#FFFDF8] border-t border-[#BD984B]/30 px-4 sm:px-6 py-3.5 flex items-center justify-end gap-3">
+        <div
+          className={`sticky bottom-0 z-10 bg-[#FFFDF8] border-t px-4 sm:px-6 py-3.5 flex items-center justify-end gap-3 ${
+            soberTheme ? 'border-slate-200' : 'border-[#BD984B]/30'
+          }`}
+        >
           <button
             type="button"
             onClick={onCancel}
             disabled={applying}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-slate-100 cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>

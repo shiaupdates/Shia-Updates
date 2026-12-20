@@ -5,12 +5,13 @@ import {
   Bell,
   Building2,
   Calendar,
-  CalendarDays,
   ChevronRight,
+  Clock,
   CreditCard,
   ExternalLink,
   Eye,
   FileText,
+  Flag,
   Globe2,
   HeartHandshake,
   History,
@@ -18,6 +19,7 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   Link2,
+  Lock,
   LogOut,
   MapPin,
   Menu,
@@ -56,15 +58,18 @@ import type {
   BusinessPromotionPricingRule,
   BusinessStatus,
   CityItem,
+  CleanupExpiredResult,
   CommunityEvent,
   DonationCampaign,
   DonationRecord,
   EventCategory,
   EventSubcategory,
+  ExpiredListingStat,
   ExtendedPaymentMethod,
   HijriMonthStartRecord,
   InteqalAnnouncement,
   LanguageCode,
+  ListingReport,
   ModerationHistoryEntry,
   OrganizerProfile,
   PaymentTransactionRecord,
@@ -74,19 +79,20 @@ import type {
   PromotionPlacementOption,
   PromotionalBanner,
   RolePermissionMatrixRecord,
+  ShiaOccasionItem,
   TransactionStatus,
   UserProfile,
   WorldwideLocationNode,
 } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { POSTER_PRESETS } from '../data/seedData';
 import { resolveEffectiveAdminRole } from '../data/adminSeedData';
 import {
   addDaysToDateStr,
   getTodayDateStr,
-  isPastEvent,
   sanitizeExternalBannerUrl,
 } from '../utils/formatters';
+import { isEventEnded } from '../utils/eventExpiry';
+import { getIstTodayDateStr } from '../utils/eventDateValidation';
 import {
   formatIstDateTimeLabel,
   getInteqalExpiryMs,
@@ -95,11 +101,20 @@ import {
 import {
   extractInteqalDeceasedInfo,
   getDeceasedGenderLabel,
+  resolveInteqalCardImage,
 } from '../utils/deceasedPerson';
+import {
+  fetchPrivateContactsMap,
+  migrateLegacyListingsContactPrivacy,
+} from '../services/firestoreService';
+import {
+  getContactVisibilityLabel,
+  normalizeContactVisibility,
+} from '../utils/contactPrivacy';
 import { UniversalImageUploader } from './UniversalImageUploader';
 import { HijriAdminSection } from './HijriAdminSection';
 import { AdminOverviewSection } from './admin/AdminOverviewSection';
-import { AdminEventsSection } from './admin/AdminEventsSection';
+import { AdminEventsSection, type EventFilterTab } from './admin/AdminEventsSection';
 import {
   AdminActivitySection,
   AdminCategoriesSection,
@@ -131,13 +146,21 @@ import {
   AdminRolesSecuritySection,
   AdminSettingsSection,
 } from './admin/AdminOperationsSection';
-import { canRoleAccessModule, type FullAdminSection } from './admin/AdminShared';
+import { AdminReportsSection } from './admin/AdminReportsSection';
+import {
+  canRoleAccessModule,
+  StatusIndicator,
+  type FullAdminSection,
+} from './admin/AdminShared';
+import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 
 export type AdminSection =
   | FullAdminSection
   | 'banners'
   | 'cities'
-  | 'donations';
+  | 'donations'
+  | 'pending_approvals'
+  | 'listing_mode';
 
 const FINANCIAL_ONLY_SECTIONS = new Set<AdminSection>([
   'financial_overview',
@@ -175,8 +198,11 @@ interface AdminDashboardProps {
   users: UserProfile[];
   donations: DonationRecord[];
   inteqalAnnouncements: InteqalAnnouncement[];
+  expiredListingStats?: ExpiredListingStat[];
+  listingReports?: ListingReport[];
   moderationHistory?: ModerationHistoryEntry[];
   hijriMonthStarts?: HijriMonthStartRecord[];
+  shiaOccasionOverrides?: ShiaOccasionItem[];
   appSettings: AppSettings | null;
   initialSection?: AdminSection;
   // Extended Worldwide Admin Datasets
@@ -230,24 +256,56 @@ interface AdminDashboardProps {
   onSaveCity: (city: Omit<CityItem, 'createdAt'>, isNew: boolean) => Promise<void>;
   onUpdateEventModeration: (
     eventId: string,
-    updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus'>>
+    updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus' | 'rejectionReason'>>
   ) => Promise<void>;
   onDeleteEvent: (eventId: string) => Promise<void>;
+  onCleanupExpired?: () => Promise<CleanupExpiredResult>;
   onUpdateBanner: (
     bannerId: string,
-    updates: Partial<Pick<PromotionalBanner, 'status' | 'startDate' | 'endDate' | 'placement' | 'linkUrl'>>
+    updates: Partial<
+      Pick<
+        PromotionalBanner,
+        | 'status'
+        | 'startDate'
+        | 'endDate'
+        | 'placement'
+        | 'linkUrl'
+        | 'title'
+        | 'subtitle'
+        | 'businessName'
+        | 'imageUrl'
+        | 'mobileImageUrl'
+        | 'desktopImageUrl'
+      >
+    >
   ) => Promise<void>;
   onCreateCommunityBanner: (
     input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
   onDeleteBanner: (bannerId: string) => Promise<void>;
   onUpdateUserRole: (uid: string, role: UserProfile['role'], isActive: boolean) => Promise<void>;
+  onUpdateUserLimit?: (uid: string, dailySubmissionLimit: number) => Promise<void>;
+  onToggleVerifiedOrganizer?: (uid: string, verified: boolean) => Promise<void>;
   onUpdateInteqalStatus: (announcementId: string, status: InteqalAnnouncement['status']) => Promise<void>;
+  onModerateInteqal?: (
+    announcementId: string,
+    moderationStatus: 'approved' | 'rejected'
+  ) => Promise<void>;
   onDeleteInteqal: (announcementId: string) => Promise<void>;
+  onResolveListingReport?: (input: {
+    targetType: 'event' | 'inteqal';
+    targetId: string;
+    action: 'hide' | 'delete' | 'dismiss';
+    resolutionNote?: string;
+  }) => Promise<void>;
   onSaveHijriMonthStart?: (
     input: Omit<HijriMonthStartRecord, 'id' | 'updatedByUid' | 'createdAt' | 'updatedAt'>
   ) => Promise<void>;
   onDeleteHijriMonthStart?: (monthId: string) => Promise<void>;
+  onSaveShiaOccasion?: (
+    input: Omit<ShiaOccasionItem, 'updatedByUid' | 'createdAt' | 'updatedAt'>
+  ) => Promise<void>;
+  onDeleteShiaOccasion?: (occasion: ShiaOccasionItem, isBuiltInDefault: boolean) => Promise<void>;
   onBroadcastNotification: (input: {
     targetUid: string;
     city: string;
@@ -260,6 +318,7 @@ interface AdminDashboardProps {
     input: Omit<OrganizerProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
   ) => Promise<void>;
   onDeleteOrganizer?: (id: string) => Promise<void>;
+  onToggleOrganizerVerified?: (org: OrganizerProfile, verified: boolean) => Promise<void>;
   onSavePreacher?: (
     input: Omit<PreacherProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
   ) => Promise<void>;
@@ -328,6 +387,8 @@ interface AdminDashboardProps {
 const SECTION_LABELS: Record<AdminSection, string> = {
   overview: 'Dashboard',
   events: 'Event Management',
+  private_events: 'Private Events',
+  reported_listings: 'Reports',
   categories: 'Event Categories',
   activity: 'Registrations & Activity',
   inteqal: 'Inteqal Listings',
@@ -366,6 +427,8 @@ const SECTION_LABELS: Record<AdminSection, string> = {
   admins: 'Admin & Role Matrix',
   settings: 'System Settings',
   logs: 'Activity & Security Logs',
+  pending_approvals: 'Pending Approvals',
+  listing_mode: 'Listing Mode',
 };
 
 export function AdminDashboard({
@@ -383,8 +446,11 @@ export function AdminDashboard({
   users,
   donations,
   inteqalAnnouncements,
+  expiredListingStats = [],
+  listingReports = [],
   moderationHistory = [],
   hijriMonthStarts = [],
+  shiaOccasionOverrides = [],
   appSettings,
   initialSection = 'overview',
   organizers = [],
@@ -419,17 +485,25 @@ export function AdminDashboard({
   onSaveCity,
   onUpdateEventModeration,
   onDeleteEvent,
+  onCleanupExpired,
   onUpdateBanner,
   onCreateCommunityBanner,
   onDeleteBanner,
   onUpdateUserRole,
+  onUpdateUserLimit,
+  onToggleVerifiedOrganizer,
   onUpdateInteqalStatus,
+  onModerateInteqal,
   onDeleteInteqal,
+  onResolveListingReport,
   onSaveHijriMonthStart,
   onDeleteHijriMonthStart,
+  onSaveShiaOccasion,
+  onDeleteShiaOccasion,
   onSaveSettings,
   onSaveOrganizer,
   onDeleteOrganizer,
+  onToggleOrganizerVerified,
   onSavePreacher,
   onDeletePreacher,
   onSaveLocation,
@@ -459,10 +533,16 @@ export function AdminDashboard({
   const normalizeInitial = (s: AdminSection): AdminSection => {
     if (s === 'cities') return 'locations';
     if (s === 'donations') return 'donation_dashboard';
+    if (s === 'pending_approvals') return 'events';
+    if (s === 'listing_mode') return 'settings';
     return s;
   };
 
   const [section, setSection] = useState<AdminSection>(normalizeInitial(initialSection));
+  const [initialEventsTab, setInitialEventsTab] = useState<EventFilterTab>(() =>
+    initialSection === 'pending_approvals' ? 'pending' : 'all'
+  );
+  const [eventsTabSyncKey, setEventsTabSyncKey] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [dateRangeFilter, setDateRangeFilter] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const [globalQuery, setGlobalQuery] = useState('');
@@ -483,30 +563,60 @@ export function AdminDashboard({
   // Event Deep-Links into Events Screen
   const [selectedEventForDetails, setSelectedEventForDetails] = useState<CommunityEvent | null>(null);
   const [eventViewTrigger, setEventViewTrigger] = useState<'list' | 'create'>('list');
+  const [confirmDeletePrivateEv, setConfirmDeletePrivateEv] = useState<CommunityEvent | null>(null);
 
   // Legacy Inteqal inspector state
   const [inspectedInteqalId, setInspectedInteqalId] = useState<string | null>(null);
   const [confirmDeleteInteqalId, setConfirmDeleteInteqalId] = useState<string | null>(null);
+  const [inteqalContactsMap, setInteqalContactsMap] = useState<Record<string, string>>({});
 
-  // Legacy Banner composer state
+  useEffect(() => {
+    void migrateLegacyListingsContactPrivacy();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const rows = inteqalAnnouncements.map((item) => ({
+      id: item.id,
+      legacyContact: item.applicantContact,
+    }));
+    void fetchPrivateContactsMap('inteqal', rows).then((map) => {
+      if (active) setInteqalContactsMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [inteqalAnnouncements]);
+
+  // Banner composer state (1080x1080 1:1 Mobile + optional 2:1 Desktop)
   const [bannerTitle, setBannerTitle] = useState('');
   const [bannerSubtitle, setBannerSubtitle] = useState('');
-  const [bannerType, setBannerType] = useState<'community' | 'announcement' | 'sponsored'>('community');
+  const [bannerBusinessName, setBannerBusinessName] = useState('');
+  const [bannerType, setBannerType] = useState<'community' | 'announcement' | 'sponsored'>('sponsored');
   const [bannerCity, setBannerCity] = useState(cities[0]?.name || 'Mumbai');
   const [bannerLinkUrl, setBannerLinkUrl] = useState('');
   const [bannerLinkError, setBannerLinkError] = useState<string | null>(null);
-  const [bannerImage, setBannerImage] = useState(POSTER_PRESETS[0].url);
-  const [editingBannerLinkId, setEditingBannerLinkId] = useState<string | null>(null);
+  const [bannerMobileImage, setBannerMobileImage] = useState('');
+  const [bannerDesktopImage, setBannerDesktopImage] = useState('');
+  const [bannerImageError, setBannerImageError] = useState<string | null>(null);
+  const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
+  const [editingBannerTitle, setEditingBannerTitle] = useState('');
+  const [editingBannerSubtitle, setEditingBannerSubtitle] = useState('');
+  const [editingBannerBusinessName, setEditingBannerBusinessName] = useState('');
   const [editingBannerLinkValue, setEditingBannerLinkValue] = useState('');
-  const [editingBannerLinkError, setEditingBannerLinkError] = useState<string | null>(null);
-  const [savingBannerLink, setSavingBannerLink] = useState(false);
+  const [editingBannerMobileImage, setEditingBannerMobileImage] = useState('');
+  const [editingBannerDesktopImage, setEditingBannerDesktopImage] = useState('');
+  const [editingBannerError, setEditingBannerError] = useState<string | null>(null);
+  const [savingBannerEdit, setSavingBannerEdit] = useState(false);
 
-  // Date-range filtered events for dashboard/reports when not 'all'
+  // Date-range filtered public events for dashboard/reports when not 'all'
   const dateScopedEvents = useMemo(() => {
-    if (dateRangeFilter === 'all') return events;
+    const publicEvents = events.filter((e) => e.visibility !== 'private');
+    if (dateRangeFilter === 'all') return publicEvents;
     const days = dateRangeFilter === '7d' ? 7 : dateRangeFilter === '30d' ? 30 : 90;
     const cutoff = addDaysToDateStr(todayStr, -days);
-    return events.filter((e) => e.eventDate >= cutoff || !isPastEvent(e, todayStr));
+    const nowMs = Date.now();
+    return publicEvents.filter((e) => e.eventDate >= cutoff || !isEventEnded(e, nowMs));
   }, [events, dateRangeFilter, todayStr]);
 
   // Ensure organizer preview cannot remain parked on restricted financial screens
@@ -538,6 +648,7 @@ export function AdminDashboard({
     }> = [];
 
     for (const ev of events) {
+      if (ev.visibility === 'private') continue;
       if (
         `${ev.title} ${ev.city || ''} ${ev.organizerName || ''} ${ev.categoryName}`
           .toLowerCase()
@@ -628,6 +739,86 @@ export function AdminDashboard({
     [banners]
   );
 
+  const pendingEventsCount = useMemo(
+    () => events.filter((e) => e.status !== 'draft' && e.moderationStatus === 'pending').length,
+    [events]
+  );
+
+  const pendingInteqalCount = useMemo(
+    () =>
+      inteqalAnnouncements.filter(
+        (i) => i.moderationStatus === 'pending' && i.status !== 'archived'
+      ).length,
+    [inteqalAnnouncements]
+  );
+
+  const openReportsCount = useMemo(
+    () => listingReports.filter((r) => r.status === 'open').length,
+    [listingReports]
+  );
+
+  const privateEvents = useMemo(
+    () =>
+      events
+        .filter((e) => e.visibility === 'private')
+        .sort((a, b) => (b.eventDate || '').localeCompare(a.eventDate || '')),
+    [events]
+  );
+
+  const istTodayStr = getIstTodayDateStr();
+
+  const todaysEventsCount = useMemo(
+    () =>
+      events.filter(
+        (e) =>
+          e.visibility !== 'private' &&
+          e.status !== 'draft' &&
+          e.status !== 'cancelled' &&
+          e.eventDate <= istTodayStr &&
+          (e.endDate || e.eventDate) >= istTodayStr
+      ).length,
+    [events, istTodayStr]
+  );
+
+  const todaysReportsCount = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    return listingReports.filter((r) => {
+      const raw = r.createdAt as unknown;
+      let ms = 0;
+      if (raw && typeof raw === 'object' && 'toMillis' in raw && typeof (raw as { toMillis: () => number }).toMillis === 'function') {
+        ms = (raw as { toMillis: () => number }).toMillis();
+      } else if (raw && typeof raw === 'object' && 'seconds' in raw && typeof (raw as { seconds: number }).seconds === 'number') {
+        ms = (raw as { seconds: number }).seconds * 1000;
+      } else if (typeof raw === 'string' || typeof raw === 'number' || raw instanceof Date) {
+        const parsed = new Date(raw).getTime();
+        ms = Number.isNaN(parsed) ? 0 : parsed;
+      }
+      if (!ms) return false;
+      return formatter.format(new Date(ms)) === istTodayStr;
+    }).length;
+  }, [listingReports, istTodayStr]);
+
+  const totalPendingApprovals = pendingEventsCount + pendingInteqalCount;
+
+  const sortedInteqalAnnouncements = useMemo(
+    () =>
+      [...inteqalAnnouncements].sort((a, b) => {
+        const aPending = a.moderationStatus === 'pending' && a.status !== 'archived' ? 1 : 0;
+        const bPending = b.moderationStatus === 'pending' && b.status !== 'archived' ? 1 : 0;
+        if (bPending !== aPending) return bPending - aPending;
+        const aUrgent = a.isUrgent ? 1 : 0;
+        const bUrgent = b.isUrgent ? 1 : 0;
+        if (bUrgent !== aUrgent) return bUrgent - aUrgent;
+        return 0;
+      }),
+    [inteqalAnnouncements]
+  );
+
   const navGroups: Array<{
     heading: string;
     items: Array<{
@@ -648,10 +839,38 @@ export function AdminDashboard({
     {
       heading: 'Events & Discovery',
       items: [
-        { id: 'events', label: 'Event Management', icon: Calendar, badge: events.length, moduleKey: 'events' },
+        {
+          id: 'events',
+          label: 'Event Management',
+          icon: Calendar,
+          badge:
+            pendingEventsCount + pendingInteqalCount > 0
+              ? pendingEventsCount + pendingInteqalCount
+              : events.filter((e) => e.visibility !== 'private').length,
+          moduleKey: 'events',
+        },
+        {
+          id: 'private_events',
+          label: 'Private Events',
+          icon: Lock,
+          badge: privateEvents.length || undefined,
+          moduleKey: 'events',
+        },
         { id: 'categories', label: 'Event Categories', icon: Tags, moduleKey: 'categories' },
         { id: 'activity', label: 'Registrations & Activity', icon: Activity, moduleKey: 'activity' },
-        { id: 'inteqal', label: 'Inteqal Listings', icon: HeartHandshake, badge: inteqalAnnouncements.length },
+        {
+          id: 'inteqal',
+          label: 'Inteqal Listings',
+          icon: HeartHandshake,
+          badge: pendingInteqalCount > 0 ? pendingInteqalCount : inteqalAnnouncements.length,
+        },
+        {
+          id: 'reported_listings',
+          label: 'Reports',
+          icon: Flag,
+          badge: openReportsCount || undefined,
+          moduleKey: 'events',
+        },
         { id: 'hijriCalendar', label: 'Hijri Calendar', icon: MoonStar },
         { id: 'banners', label: 'Promotional Banners', icon: ImageIcon, badge: pendingBannersCount || undefined },
       ],
@@ -718,6 +937,11 @@ export function AdminDashboard({
     e.preventDefault();
     if (!bannerTitle.trim()) return;
     setBannerLinkError(null);
+    setBannerImageError(null);
+    if (!bannerMobileImage) {
+      setBannerImageError('Please upload a 1:1 square mobile banner (1080×1080 WebP < 150 KB).');
+      return;
+    }
     let normalizedLinkUrl: string | undefined;
     if (bannerLinkUrl.trim()) {
       const safe = sanitizeExternalBannerUrl(bannerLinkUrl);
@@ -730,8 +954,11 @@ export function AdminDashboard({
     await onCreateCommunityBanner({
       title: bannerTitle.trim(),
       subtitle: bannerSubtitle.trim(),
+      ...(bannerBusinessName.trim() ? { businessName: bannerBusinessName.trim() } : {}),
       type: bannerType,
-      imageUrl: bannerImage || POSTER_PRESETS[0].url,
+      imageUrl: bannerMobileImage,
+      mobileImageUrl: bannerMobileImage,
+      ...(bannerDesktopImage ? { desktopImageUrl: bannerDesktopImage } : {}),
       ...(normalizedLinkUrl ? { linkUrl: normalizedLinkUrl } : {}),
       city: bannerCity,
       startDate: todayStr,
@@ -748,28 +975,48 @@ export function AdminDashboard({
     });
     setBannerTitle('');
     setBannerSubtitle('');
+    setBannerBusinessName('');
     setBannerLinkUrl('');
-    setBannerImage(POSTER_PRESETS[0].url);
+    setBannerMobileImage('');
+    setBannerDesktopImage('');
   };
 
-  const handleSaveBannerLink = async (bannerId: string) => {
-    setEditingBannerLinkError(null);
-    const trimmed = editingBannerLinkValue.trim();
+  const handleSaveBannerEdit = async (bannerId: string) => {
+    setEditingBannerError(null);
+    if (!editingBannerTitle.trim()) {
+      setEditingBannerError('Banner headline is required.');
+      return;
+    }
+    if (!editingBannerMobileImage) {
+      setEditingBannerError('1:1 mobile banner image is required.');
+      return;
+    }
+    const trimmedLink = editingBannerLinkValue.trim();
     let nextLinkUrl = '';
-    if (trimmed) {
-      const safe = sanitizeExternalBannerUrl(trimmed);
+    if (trimmedLink) {
+      const safe = sanitizeExternalBannerUrl(trimmedLink);
       if (!safe) {
-        setEditingBannerLinkError('Please enter a valid external URL.');
+        setEditingBannerError('Please enter a valid external URL (https://...).');
         return;
       }
       nextLinkUrl = safe;
     }
-    setSavingBannerLink(true);
+    setSavingBannerEdit(true);
     try {
-      await onUpdateBanner(bannerId, { linkUrl: nextLinkUrl });
-      setEditingBannerLinkId(null);
+      await onUpdateBanner(bannerId, {
+        title: editingBannerTitle.trim(),
+        subtitle: editingBannerSubtitle.trim(),
+        businessName: editingBannerBusinessName.trim(),
+        linkUrl: nextLinkUrl,
+        imageUrl: editingBannerMobileImage,
+        mobileImageUrl: editingBannerMobileImage,
+        desktopImageUrl: editingBannerDesktopImage,
+      });
+      setEditingBannerId(null);
+    } catch (err) {
+      setEditingBannerError(err instanceof Error ? err.message : 'Unable to save banner updates.');
     } finally {
-      setSavingBannerLink(false);
+      setSavingBannerEdit(false);
     }
   };
 
@@ -1057,8 +1304,8 @@ export function AdminDashboard({
                   className="h-9 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] uppercase"
                 >
                   <option value="en">EN</option>
-                  <option value="hi">HI</option>
                   <option value="ur">UR</option>
+                  <option value="hinglish">HINGLISH</option>
                 </select>
               )}
 
@@ -1071,7 +1318,7 @@ export function AdminDashboard({
                   className="w-9 h-9 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#EFECE2] flex items-center justify-center relative cursor-pointer"
                 >
                   <Bell className="w-4 h-4 text-[#075C43]" />
-                  {(expiringSoonCount > 0 || pendingBannersCount > 0) && (
+                  {(expiringSoonCount > 0 || pendingBannersCount > 0 || pendingInteqalCount > 0 || openReportsCount > 0) && (
                     <span className="w-2 h-2 rounded-full bg-[#C5A04A] absolute top-1.5 right-1.5" />
                   )}
                 </button>
@@ -1080,6 +1327,36 @@ export function AdminDashboard({
                     <div className="font-bold text-[#252525] border-b border-[#EFECE2] pb-2">
                       Operational Alerts
                     </div>
+                    {openReportsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigateTo('reported_listings');
+                        }}
+                        className="w-full text-left p-2 rounded-lg bg-amber-50 hover:bg-amber-100/70 cursor-pointer"
+                      >
+                        <div className="font-semibold text-amber-900 tabular-nums">
+                          {openReportsCount} open community report{openReportsCount === 1 ? '' : 's'}
+                        </div>
+                        <div className="text-[11px] text-[#5B666B]">Review reported listings</div>
+                      </button>
+                    )}
+                    {pendingInteqalCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigateTo('inteqal');
+                        }}
+                        className="w-full text-left p-2 rounded-lg bg-red-50/70 hover:bg-red-50 cursor-pointer"
+                      >
+                        <div className="font-semibold text-red-700 tabular-nums">
+                          Urgent: {pendingInteqalCount} Inteqal pending approval
+                        </div>
+                        <div className="text-[11px] text-[#5B666B]">Review & publish immediately</div>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -1144,7 +1421,110 @@ export function AdminDashboard({
         </header>
 
         {/* Active Workspace Canvas */}
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-5">
+          {/* Top Summary Strip: Pending approvals, Aaj ke events, Total users, Aaj ki reports */}
+          <section aria-label="Admin Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button
+              type="button"
+              data-testid="admin-summary-pending"
+              onClick={() => {
+                setSelectedEventForDetails(null);
+                setEventViewTrigger('list');
+                setInitialEventsTab('pending');
+                setEventsTabSyncKey((k) => k + 1);
+                navigateTo('events');
+              }}
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+                section === 'events' && initialEventsTab === 'pending'
+                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
+                  : 'border-[#E5DFCF]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#5B666B]">Pending approvals</span>
+                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-[#252525] tabular-nums">
+                {totalPendingApprovals}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+                {pendingEventsCount} events · {pendingInteqalCount} inteqal
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-summary-today-events"
+              onClick={() => {
+                setSelectedEventForDetails(null);
+                setEventViewTrigger('list');
+                setInitialEventsTab('today');
+                setEventsTabSyncKey((k) => k + 1);
+                navigateTo('events');
+              }}
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+                section === 'events' && initialEventsTab === 'today'
+                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
+                  : 'border-[#E5DFCF]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#5B666B]">Aaj ke events</span>
+                <Calendar className="w-4 h-4 text-[#075C43] shrink-0" />
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-[#075C43] tabular-nums">
+                {todaysEventsCount}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+                Aaj ke live aur scheduled events
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-summary-users"
+              onClick={() => navigateTo('users')}
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+                section === 'users'
+                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
+                  : 'border-[#E5DFCF]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#5B666B]">Total users</span>
+                <Users className="w-4 h-4 text-[#075C43] shrink-0" />
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-[#252525] tabular-nums">
+                {users.length}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+                Registered community accounts
+              </div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-summary-today-reports"
+              onClick={() => navigateTo('reported_listings')}
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+                section === 'reported_listings'
+                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
+                  : 'border-[#E5DFCF]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#5B666B]">Aaj ki reports</span>
+                <Flag className="w-4 h-4 text-red-700 shrink-0" />
+              </div>
+              <div className="mt-1.5 text-2xl font-bold text-red-700 tabular-nums">
+                {todaysReportsCount}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+                {openReportsCount} open review queue
+              </div>
+            </button>
+          </section>
+
           {section === 'overview' && (
             <AdminOverviewSection
               activeRole={activeRole}
@@ -1161,11 +1541,13 @@ export function AdminDashboard({
               onQuickCreateEvent={() => {
                 setEventViewTrigger('create');
                 setSelectedEventForDetails(null);
+                setEventsTabSyncKey((k) => k + 1);
                 navigateTo('events');
               }}
               onOpenEventDetails={(ev) => {
                 setSelectedEventForDetails(ev);
                 setEventViewTrigger('list');
+                setEventsTabSyncKey((k) => k + 1);
                 navigateTo('events');
               }}
             />
@@ -1179,11 +1561,17 @@ export function AdminDashboard({
               organizers={organizers}
               preachers={preachers}
               pricingRules={pricingRules}
+              inteqalAnnouncements={inteqalAnnouncements}
+              expiredListingStats={expiredListingStats}
               adminUid={adminUid}
               canViewFinancials={canViewFinancials}
               initialViewMode={eventViewTrigger}
+              initialStatusTab={initialEventsTab}
+              statusSyncKey={eventsTabSyncKey}
               selectedEventForDetails={selectedEventForDetails}
               onClearSelectedDetails={() => setSelectedEventForDetails(null)}
+              onModerateInteqal={onModerateInteqal}
+              onCleanupExpired={onCleanupExpired}
               onSaveFullEvent={async (payload, isNew) => {
                 if (onSaveFullEvent) {
                   await onSaveFullEvent(payload, isNew);
@@ -1227,6 +1615,167 @@ export function AdminDashboard({
                 });
               }}
               onOpenLegacyForm={onCreateEvent ? () => onCreateEvent() : undefined}
+            />
+          )}
+
+          {section === 'private_events' && (
+            <section
+              aria-label="Private Events"
+              className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden"
+            >
+              <div className="p-4 sm:p-5 border-b border-[#F1ECE0] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] flex items-center justify-center text-[#075C43] shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-[#252525]">
+                      Private Events (Khaas Dawat)
+                    </h2>
+                    <p className="text-xs text-[#5B666B]">
+                      Invited-only listings. Shown minimally here so admin inspects only when needed.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-semibold text-[#4E5B61] tabular-nums">
+                  {privateEvents.length} total
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+                      <th className="py-3 px-4">Name</th>
+                      <th className="py-3 px-3">Organizer</th>
+                      <th className="py-3 px-3">Date</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1ECE0]">
+                    {privateEvents.map((ev) => {
+                      const isHidden = ev.status === 'cancelled';
+                      const isPendingReview = ev.moderationStatus === 'pending';
+                      const isRejected = ev.moderationStatus === 'rejected';
+                      const isLinkOff = ev.inviteLinkActive === false;
+                      const statusLabel = isHidden
+                        ? 'Hidden'
+                        : isPendingReview
+                        ? 'Pending Review'
+                        : isRejected
+                        ? 'Rejected'
+                        : isLinkOff
+                        ? 'Link Band'
+                        : 'Live';
+                      const statusTone: 'emerald' | 'gold' | 'red' | 'slate' = isHidden || isRejected
+                        ? 'red'
+                        : isPendingReview || isLinkOff
+                        ? 'gold'
+                        : 'emerald';
+
+                      return (
+                        <tr key={ev.id} className="hover:bg-[#FAF8F1]/60 transition-colors">
+                          <td className="py-3 px-4 font-semibold text-[#252525]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5 text-[#5B666B] shrink-0" />
+                              <span>{ev.title}</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-[#252525]">
+                            {ev.organizerName || ev.organizerId || '—'}
+                          </td>
+                          <td className="py-3 px-3 text-[#4E5B61] tabular-nums">
+                            {ev.eventDate || '—'}
+                          </td>
+                          <td className="py-3 px-3">
+                            <StatusIndicator label={statusLabel} tone={statusTone} />
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedEventForDetails(ev);
+                                  setEventViewTrigger('list');
+                                  navigateTo('events');
+                                }}
+                                className="h-7 px-2.5 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-[#075C43] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>View</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const nextUpdates = isHidden
+                                    ? { status: 'published' as const, moderationStatus: 'private_live' as const }
+                                    : { status: 'cancelled' as const };
+                                  await onUpdateEventModeration(ev.id, nextUpdates);
+                                  void onRecordActivityLog?.({
+                                    action: isHidden ? 'Restored Private Event' : 'Hid Private Event',
+                                    module: 'events',
+                                    targetLabel: ev.title,
+                                    details: isHidden
+                                      ? 'Restored private event to live status.'
+                                      : 'Hidden private event from invite access.',
+                                  });
+                                }}
+                                className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                                  isHidden
+                                    ? 'border-[#075C43]/30 bg-[#075C43]/10 text-[#075C43] hover:bg-[#075C43]/15'
+                                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                }`}
+                              >
+                                {isHidden ? 'Restore' : 'Hide'}
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete Private Event"
+                                onClick={() => setConfirmDeletePrivateEv(ev)}
+                                className="h-7 px-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {privateEvents.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-10 text-center text-[#5B666B]">
+                          Abhi koi private event (Khaas Dawat) nahi hai.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {section === 'reported_listings' && (
+            <AdminReportsSection
+              reports={listingReports}
+              events={events}
+              inteqalAnnouncements={inteqalAnnouncements}
+              onResolveReport={async (input) => {
+                if (onResolveListingReport) {
+                  await onResolveListingReport(input);
+                }
+                void onRecordActivityLog?.({
+                  action: `Resolved Listing Reports (${input.action})`,
+                  module: 'events',
+                  targetLabel: `${input.targetType}:${input.targetId}`,
+                  details: `Admin chose "${input.action}" on reported listing.${input.resolutionNote ? ` Note: ${input.resolutionNote}` : ''}`,
+                });
+              }}
+              onOpenEvent={(ev) => {
+                setSelectedEventForDetails(ev);
+                setEventViewTrigger('list');
+                navigateTo('events');
+              }}
             />
           )}
 
@@ -1286,6 +1835,32 @@ export function AdminDashboard({
                   details: `Set role=${role}, active=${isActive}.`,
                 });
               }}
+              onUpdateUserLimit={
+                onUpdateUserLimit
+                  ? async (uid, dailySubmissionLimit) => {
+                      await onUpdateUserLimit(uid, dailySubmissionLimit);
+                      void onRecordActivityLog?.({
+                        action: 'Updated User Daily Limit',
+                        module: 'users',
+                        targetLabel: uid,
+                        details: `Set dailySubmissionLimit=${dailySubmissionLimit}.`,
+                      });
+                    }
+                  : undefined
+              }
+              onToggleVerifiedOrganizer={
+                onToggleVerifiedOrganizer
+                  ? async (uid, verified) => {
+                      await onToggleVerifiedOrganizer(uid, verified);
+                      void onRecordActivityLog?.({
+                        action: verified ? 'Marked User Verified Organizer' : 'Removed Verified Organizer',
+                        module: 'users',
+                        targetLabel: uid,
+                        details: `isVerifiedOrganizer=${verified}.`,
+                      });
+                    }
+                  : undefined
+              }
               onOpenEventDetails={(ev) => {
                 setSelectedEventForDetails(ev);
                 navigateTo('events');
@@ -1297,13 +1872,14 @@ export function AdminDashboard({
             <AdminOrganizersSection
               organizers={organizers}
               events={events}
+              users={users}
               onSaveOrganizer={async (input) => {
                 if (onSaveOrganizer) await onSaveOrganizer(input);
                 void onRecordActivityLog?.({
                   action: input.id ? 'Updated Organizer Profile' : 'Added Organizer',
                   module: 'organizers',
                   targetLabel: input.organizationName,
-                  details: `${input.city}, ${input.country} (${input.status}).`,
+                  details: `${input.city}, ${input.country} (${input.status}, verified=${Boolean(input.verified)}).`,
                 });
               }}
               onDeleteOrganizer={async (id) => {
@@ -1315,6 +1891,19 @@ export function AdminDashboard({
                   details: 'Removed organizer profile.',
                 });
               }}
+              onToggleOrganizerVerified={
+                onToggleOrganizerVerified
+                  ? async (org, verified) => {
+                      await onToggleOrganizerVerified(org, verified);
+                      void onRecordActivityLog?.({
+                        action: verified ? 'Verified Masjid / Anjuman' : 'Removed Masjid / Anjuman Verification',
+                        module: 'organizers',
+                        targetLabel: org.organizationName,
+                        details: `verified=${verified}.`,
+                      });
+                    }
+                  : undefined
+              }
               onOpenEventDetails={(ev) => {
                 setSelectedEventForDetails(ev);
                 navigateTo('events');
@@ -1586,7 +2175,7 @@ export function AdminDashboard({
                   action: 'Updated System Settings',
                   module: 'settings',
                   targetLabel: 'Platform Config',
-                  details: `Retention=${next.pastEventRetentionDays}d, BaseFee=₹${next.eventPublishingFeeInr}.`,
+                  details: `Mode=${next.listingMode || 'free'}, ListingPrice=₹${next.paidListingPlaceholderPriceInr ?? next.eventPublishingFeeInr}, MonthlyPlan=₹${next.paidMonthlyPlanPriceInr ?? 999}, Retention=${next.pastEventRetentionDays}d.`,
                 });
               }}
               onSavePlatformSettings={(next) => {
@@ -1641,29 +2230,44 @@ export function AdminDashboard({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EFECE2]">
-                        {inteqalAnnouncements.map((item) => {
+                        {sortedInteqalAnnouncements.map((item) => {
                           const lifecycle = getInteqalLifecycleState(item);
                           const expiryMs = getInteqalExpiryMs(item);
                           const deceasedInfo = extractInteqalDeceasedInfo(item, lang);
+                          const img = resolveInteqalCardImage(item);
                           const deceasedSubline =
                             deceasedInfo.relationshipLabel ||
                             deceasedInfo.legacyNeutralFatherLabel;
+                          const isPendingMod =
+                            item.moderationStatus === 'pending' && item.status !== 'archived';
                           return (
                             <tr key={item.id} className="hover:bg-[#FAF8F1]/65 align-top">
                               <td className="py-3 px-4">
                                 <div className="flex items-start gap-2.5">
-                                  {deceasedInfo.photoUrl && (
-                                    <div className="w-10 h-12 rounded-lg border border-[#E5DFCF] overflow-hidden shrink-0">
+                                  <div className="w-12 aspect-[3/4] rounded-lg border border-slate-200 bg-slate-100 overflow-hidden shrink-0">
+                                    {img.cardSrc ? (
                                       <img
-                                        src={deceasedInfo.photoUrl}
+                                        src={img.cardSrc}
                                         alt={deceasedInfo.name || item.deceasedName}
+                                        loading="lazy"
                                         className="w-full h-full object-cover object-top"
                                       />
-                                    </div>
-                                  )}
+                                    ) : (
+                                      <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-slate-400">
+                                        3:4
+                                      </div>
+                                    )}
+                                  </div>
                                   <div className="min-w-0 space-y-0.5">
-                                    <div className="font-semibold text-[#252525]">
-                                      {deceasedInfo.name || item.deceasedName}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {item.isUrgent && isPendingMod && (
+                                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold uppercase">
+                                          Urgent
+                                        </span>
+                                      )}
+                                      <span className="font-semibold text-[#252525]">
+                                        {deceasedInfo.name || item.deceasedName}
+                                      </span>
                                     </div>
                                     {deceasedSubline && (
                                       <div className="text-xs font-medium text-[#075C43]">
@@ -1687,6 +2291,11 @@ export function AdminDashboard({
                                 <div className="font-medium text-[#252525]">
                                   {item.burialDate} · {item.burialTime}
                                 </div>
+                                {item.janazaPlace && (
+                                  <div className="text-[11px] text-[#4E5B61]">
+                                    Janaza: {item.janazaPlace}
+                                  </div>
+                                )}
                                 <div>
                                   {item.graveyardName}, {item.city}
                                 </div>
@@ -1700,33 +2309,64 @@ export function AdminDashboard({
                                 <div className="font-medium text-[#252525]">
                                   {item.applicantName} ({item.applicantRelation})
                                 </div>
-                                <div>{item.applicantContact}</div>
+                                <div className="tabular-nums">
+                                  {inteqalContactsMap[item.id] || item.applicantContact || '—'}
+                                </div>
                               </td>
                               {canViewFinancials && (
                                 <td className="py-3 px-4 text-xs">
                                   <div className="font-semibold text-[#075C43]">
-                                    ₹{item.paymentAmountInr} · {item.paymentMethod.toUpperCase()}
+                                    ₹{item.paymentAmountInr ?? 0} · {(item.paymentMethod || 'free').toUpperCase()}
                                   </div>
                                   <div className="font-mono text-[#5B666B]">
                                     {item.paymentReference}
                                   </div>
                                 </td>
                               )}
-                              <td className="py-3 px-4 text-xs font-semibold uppercase">
-                                <span
+                              <td className="py-3 px-4 text-xs font-semibold uppercase space-y-1">
+                                <div
                                   className={
-                                    lifecycle === 'active' || lifecycle === 'upcoming'
+                                    isPendingMod
+                                      ? 'text-amber-700'
+                                      : item.moderationStatus === 'rejected'
+                                      ? 'text-red-700'
+                                      : lifecycle === 'active' || lifecycle === 'upcoming'
                                       ? 'text-[#075C43]'
                                       : lifecycle === 'expired'
                                       ? 'text-red-700'
                                       : 'text-[#5B666B]'
                                   }
                                 >
-                                  {lifecycle}
-                                </span>
+                                  {isPendingMod
+                                    ? 'Pending'
+                                    : item.moderationStatus === 'rejected'
+                                    ? 'Rejected'
+                                    : lifecycle}
+                                </div>
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                  {onModerateInteqal &&
+                                    (isPendingMod || item.moderationStatus === 'rejected') && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => void onModerateInteqal(item.id, 'approved')}
+                                          className="h-8 px-2.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer"
+                                        >
+                                          Approve
+                                        </button>
+                                        {item.moderationStatus !== 'rejected' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => void onModerateInteqal(item.id, 'rejected')}
+                                            className="h-8 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold cursor-pointer"
+                                          >
+                                            Reject
+                                          </button>
+                                        )}
+                                      </>
+                                    )}
                                   <button
                                     type="button"
                                     onClick={() => setInspectedInteqalId(item.id)}
@@ -1799,12 +2439,15 @@ export function AdminDashboard({
           {section === 'hijriCalendar' && onSaveHijriMonthStart && onDeleteHijriMonthStart && (
             <HijriAdminSection
               records={hijriMonthStarts}
+              shiaOccasionOverrides={shiaOccasionOverrides}
               onSaveMonthStart={onSaveHijriMonthStart}
               onDeleteMonthStart={onDeleteHijriMonthStart}
+              onSaveShiaOccasion={onSaveShiaOccasion}
+              onDeleteShiaOccasion={onDeleteShiaOccasion}
             />
           )}
 
-          {/* Preserved Promotional Banners & Sponsorship Moderation */}
+          {/* Promotional Banners & Sponsorship Moderation */}
           {section === 'banners' && (
             <div className="space-y-6">
               <div>
@@ -1812,7 +2455,7 @@ export function AdminDashboard({
                   Promotional Banners & Ads
                 </h1>
                 <p className="text-xs text-[#5B666B] mt-0.5">
-                  Publish home-carousel announcements and moderate community business advertisements.
+                  Home carousel displays 3–5 active banners (1:1 1080×1080 mobile square, optional 2:1 desktop image).
                 </p>
               </div>
 
@@ -1821,23 +2464,33 @@ export function AdminDashboard({
                 className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 text-sm shadow-xs"
               >
                 <div className="text-base font-bold text-[#075C43]">
-                  Publish Community Banner / Announcement
+                  Publish Home Banner / Sponsored Ad
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    value={bannerBusinessName}
+                    onChange={(e) => setBannerBusinessName(e.target.value)}
+                    placeholder="Brand / Business Name (optional)"
+                    maxLength={120}
+                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                  />
                   <input
                     type="text"
                     required
                     value={bannerTitle}
                     onChange={(e) => setBannerTitle(e.target.value)}
-                    placeholder="Banner Headline"
+                    placeholder="Banner Headline / Offer *"
+                    maxLength={120}
                     className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
                   />
                   <input
                     type="text"
                     value={bannerSubtitle}
                     onChange={(e) => setBannerSubtitle(e.target.value)}
-                    placeholder="Subtitle"
-                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    placeholder="1-Line Offer / Subtitle"
+                    maxLength={220}
+                    className="sm:col-span-2 h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
                   />
                   <select
                     value={bannerType}
@@ -1846,9 +2499,9 @@ export function AdminDashboard({
                     }
                     className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
                   >
+                    <option value="sponsored">Sponsored Advertisement</option>
                     <option value="community">Community Graphic</option>
                     <option value="announcement">Announcement</option>
-                    <option value="sponsored">Sponsored Advertisement</option>
                   </select>
                   <select
                     value={bannerCity}
@@ -1872,24 +2525,51 @@ export function AdminDashboard({
                     />
                     {bannerLinkError && <p className="text-xs text-red-700">{bannerLinkError}</p>}
                   </div>
-                  <div className="sm:col-span-2">
+                  <div>
                     <UniversalImageUploader
-                      preset="adminBanner"
-                      targetWidth={1200}
-                      targetHeight={675}
-                      aspectRatio={16 / 9}
+                      preset="homeBannerMobile"
+                      targetWidth={1080}
+                      targetHeight={1080}
+                      aspectRatio={1}
+                      minSourceWidth={400}
                       maxFileSizeMb={25}
                       acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
-                      outputFormat="image/jpeg"
-                      compressionQuality={0.9}
-                      label="Banner Image"
+                      outputFormat="image/webp"
+                      compressionQuality={0.86}
+                      maxByteSize={148 * 1024}
+                      label="Mobile Square Banner (1:1 · 1080×1080 WebP < 150 KB)"
                       required
-                      ctaLabel="Upload Custom Banner Image"
-                      changeLabel="Change Banner"
-                      value={bannerImage}
-                      onChange={(url) => setBannerImage(url)}
-                      onRemove={() => setBannerImage('')}
-                      quickPresets={POSTER_PRESETS}
+                      ctaLabel="Upload 1:1 Mobile Banner"
+                      changeLabel="Change Mobile Banner"
+                      hint="Fixed 1:1 square crop (1080×1080 WebP under 150 KB)"
+                      value={bannerMobileImage}
+                      externalError={bannerImageError}
+                      onChange={(url) => {
+                        setBannerMobileImage(url);
+                        setBannerImageError(null);
+                      }}
+                      onRemove={() => setBannerMobileImage('')}
+                    />
+                  </div>
+                  <div>
+                    <UniversalImageUploader
+                      preset="homeBannerDesktop"
+                      targetWidth={1200}
+                      targetHeight={600}
+                      aspectRatio={2}
+                      minSourceWidth={600}
+                      maxFileSizeMb={25}
+                      acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
+                      outputFormat="image/webp"
+                      compressionQuality={0.86}
+                      maxByteSize={148 * 1024}
+                      label="Desktop / Tablet Banner (Optional · 2:1 WebP < 150 KB)"
+                      ctaLabel="Upload Optional 2:1 Desktop Banner"
+                      changeLabel="Change Desktop Banner"
+                      hint="Optional 2:1 landscape crop. Agar khali chhodein to 1:1 mobile image center-crop hokar use hogi."
+                      value={bannerDesktopImage}
+                      onChange={(url) => setBannerDesktopImage(url)}
+                      onRemove={() => setBannerDesktopImage('')}
                     />
                   </div>
                 </div>
@@ -1905,47 +2585,67 @@ export function AdminDashboard({
               <div className="bg-white rounded-2xl border border-[#E5DFCF] divide-y divide-[#EFECE2] shadow-xs">
                 {banners.map((b) => {
                   const safeDestUrl = sanitizeExternalBannerUrl(b.linkUrl);
-                  const isEditingLink = editingBannerLinkId === b.id;
+                  const isEditingBanner = editingBannerId === b.id;
+                  const mobilePreview = b.mobileImageUrl || b.imageUrl;
                   return (
                     <div key={b.id} className="p-4 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-xs font-semibold text-[#9A7729]">
-                            {b.type.toUpperCase()} · {b.city} · {b.clicks} clicks
-                          </div>
-                          <div className="font-bold text-sm text-[#252525]">{b.title}</div>
-                          <div className="text-xs text-[#5B666B]">
-                            {b.startDate} to {b.endDate} · Status: {b.status}
-                          </div>
-                          {safeDestUrl && (
-                            <div className="text-xs flex items-center gap-1.5 text-[#075C43]">
-                              <Link2 className="w-3.5 h-3.5 shrink-0" />
-                              <a
-                                href={safeDestUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="hover:underline truncate inline-flex items-center gap-1"
-                              >
-                                <span className="truncate">{safeDestUrl}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" />
-                              </a>
-                            </div>
+                        <div className="flex items-start gap-3 min-w-0">
+                          {mobilePreview && (
+                            <img
+                              src={mobilePreview}
+                              alt={b.title}
+                              loading="lazy"
+                              className="w-14 h-14 rounded-xl object-cover border border-[#E5DFCF] shrink-0 bg-[#043D2E]"
+                            />
                           )}
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-xs font-semibold text-[#9A7729]">
+                              {b.type.toUpperCase()} · {b.city} · {b.clicks} clicks
+                              {b.desktopImageUrl ? ' · 2:1 Desktop' : ' · 1:1 Auto Center'}
+                            </div>
+                            <div className="font-bold text-sm text-[#252525] truncate">
+                              {b.businessName ? `${b.businessName} — ${b.title}` : b.title}
+                            </div>
+                            <div className="text-xs text-[#5B666B]">
+                              {b.startDate} to {b.endDate} · Status: {b.status}
+                            </div>
+                            {safeDestUrl && (
+                              <div className="text-xs flex items-center gap-1.5 text-[#075C43]">
+                                <Link2 className="w-3.5 h-3.5 shrink-0" />
+                                <a
+                                  href={safeDestUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="hover:underline truncate inline-flex items-center gap-1"
+                                >
+                                  <span className="truncate">{safeDestUrl}</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                </a>
+                              </div>
+                            )}
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => {
-                              if (isEditingLink) {
-                                setEditingBannerLinkId(null);
+                              if (isEditingBanner) {
+                                setEditingBannerId(null);
                               } else {
-                                setEditingBannerLinkId(b.id);
+                                setEditingBannerId(b.id);
+                                setEditingBannerTitle(b.title || '');
+                                setEditingBannerSubtitle(b.subtitle || '');
+                                setEditingBannerBusinessName(b.businessName || '');
                                 setEditingBannerLinkValue(b.linkUrl || '');
+                                setEditingBannerMobileImage(b.mobileImageUrl || b.imageUrl || '');
+                                setEditingBannerDesktopImage(b.desktopImageUrl || '');
+                                setEditingBannerError(null);
                               }
                             }}
                             className="h-8 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#075C43] cursor-pointer"
                           >
-                            {isEditingLink ? 'Cancel' : 'Edit Link'}
+                            {isEditingBanner ? 'Cancel' : 'Edit Banner'}
                           </button>
                           {b.status !== 'active' ? (
                             <button
@@ -1973,26 +2673,81 @@ export function AdminDashboard({
                           </button>
                         </div>
                       </div>
-                      {isEditingLink && (
-                        <div className="flex gap-2 pt-1">
-                          <input
-                            type="text"
-                            value={editingBannerLinkValue}
-                            onChange={(e) => setEditingBannerLinkValue(e.target.value)}
-                            placeholder="https://..."
-                            className="flex-1 h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
-                          />
-                          <button
-                            type="button"
-                            disabled={savingBannerLink}
-                            onClick={() => void handleSaveBannerLink(b.id)}
-                            className="h-9 px-4 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            Save Link
-                          </button>
-                          {editingBannerLinkError && (
-                            <span className="text-xs text-red-700">{editingBannerLinkError}</span>
+                      {isEditingBanner && (
+                        <div className="p-3.5 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input
+                              type="text"
+                              value={editingBannerBusinessName}
+                              onChange={(e) => setEditingBannerBusinessName(e.target.value)}
+                              placeholder="Brand / Business Name"
+                              maxLength={120}
+                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={editingBannerTitle}
+                              onChange={(e) => setEditingBannerTitle(e.target.value)}
+                              placeholder="Banner Headline *"
+                              maxLength={120}
+                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={editingBannerSubtitle}
+                              onChange={(e) => setEditingBannerSubtitle(e.target.value)}
+                              placeholder="1-Line Offer / Subtitle"
+                              maxLength={220}
+                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={editingBannerLinkValue}
+                              onChange={(e) => setEditingBannerLinkValue(e.target.value)}
+                              placeholder="Destination URL (https://...)"
+                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <UniversalImageUploader
+                              preset="homeBannerMobile"
+                              targetWidth={1080}
+                              targetHeight={1080}
+                              aspectRatio={1}
+                              maxByteSize={148 * 1024}
+                              outputFormat="image/webp"
+                              label="Mobile Square Banner (1:1 · 1080×1080)"
+                              required
+                              value={editingBannerMobileImage}
+                              onChange={(url) => setEditingBannerMobileImage(url)}
+                              onRemove={() => setEditingBannerMobileImage('')}
+                            />
+                            <UniversalImageUploader
+                              preset="homeBannerDesktop"
+                              targetWidth={1200}
+                              targetHeight={600}
+                              aspectRatio={2}
+                              maxByteSize={148 * 1024}
+                              outputFormat="image/webp"
+                              label="Desktop Banner (Optional · 2:1)"
+                              value={editingBannerDesktopImage}
+                              onChange={(url) => setEditingBannerDesktopImage(url)}
+                              onRemove={() => setEditingBannerDesktopImage('')}
+                            />
+                          </div>
+                          {editingBannerError && (
+                            <p className="text-xs text-red-700 font-medium">{editingBannerError}</p>
                           )}
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              disabled={savingBannerEdit}
+                              onClick={() => void handleSaveBannerEdit(b.id)}
+                              className="h-9 px-4 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                            >
+                              {savingBannerEdit ? 'Saving...' : 'Save Banner Changes'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -2007,41 +2762,73 @@ export function AdminDashboard({
       {/* Inteqal Inspector Modal */}
       {inspectedInteqal && (() => {
         const deceasedInfo = extractInteqalDeceasedInfo(inspectedInteqal, lang);
+        const img = resolveInteqalCardImage(inspectedInteqal);
+        const photoSrc = img.detailSrc || img.cardSrc;
         const itemLogs = moderationHistory.filter(
           (entry) => entry.targetType === 'inteqal' && entry.targetId === inspectedInteqal.id
         );
         return (
           <div
-            className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setInspectedInteqalId(null)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+              className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
             >
-              <div className="flex items-start justify-between gap-2 border-b border-[#EFECE2] pb-3">
-                <div>
-                  <div className="text-xs font-semibold text-[#075C43]">Inteqal Announcement</div>
-                  <h2 className="text-lg font-bold text-[#252525]">
-                    {deceasedInfo.name || inspectedInteqal.deceasedName}
-                  </h2>
+              <div className="flex items-start gap-3.5 border-b border-slate-200 pb-3.5">
+                <div className="w-20 aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0">
+                  {photoSrc ? (
+                    <img
+                      src={photoSrc}
+                      alt={deceasedInfo.name || inspectedInteqal.deceasedName}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-slate-400 text-[11px] text-center p-1">
+                      No Photo
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setInspectedInteqalId(null)}
-                  className="p-1.5 rounded-lg hover:bg-[#FAF8F1]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#075C43]">
+                      <span>Inteqal Announcement</span>
+                      {inspectedInteqal.isUrgent && (
+                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px]">
+                          Urgent
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="text-lg font-bold text-[#252525] break-words">
+                      {deceasedInfo.name || inspectedInteqal.deceasedName}
+                    </h2>
+                    <div className="text-xs text-slate-500">
+                      {deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel || '—'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedInteqalId(null)}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="text-xs space-y-1.5 text-[#5B666B]">
+              <div className="text-xs space-y-1.5 text-slate-600">
+                {inspectedInteqal.inteqalDate && (
+                  <div>
+                    <strong className="text-[#252525]">Inteqal Date:</strong>{' '}
+                    {inspectedInteqal.inteqalDate}
+                  </div>
+                )}
                 <div>
-                  <strong className="text-[#252525]">Relation:</strong>{' '}
-                  {deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel || '—'}
-                </div>
-                <div>
-                  <strong className="text-[#252525]">Janaza:</strong>{' '}
+                  <strong className="text-[#252525]">Namaz-e-Janaza:</strong>{' '}
                   {inspectedInteqal.burialDate} · {inspectedInteqal.burialTime}
+                  {inspectedInteqal.janazaPlace ? ` · ${inspectedInteqal.janazaPlace}` : ''}
                 </div>
                 <div>
                   <strong className="text-[#252525]">Kabrastan:</strong>{' '}
@@ -2049,14 +2836,22 @@ export function AdminDashboard({
                 </div>
                 <div>
                   <strong className="text-[#252525]">Applicant:</strong>{' '}
-                  {inspectedInteqal.applicantName} ({inspectedInteqal.applicantContact})
+                  {inspectedInteqal.applicantName} (
+                  <span className="tabular-nums">
+                    {inteqalContactsMap[inspectedInteqal.id] || inspectedInteqal.applicantContact || '—'}
+                  </span>
+                  )
+                </div>
+                <div>
+                  <strong className="text-[#252525]">Contact Privacy:</strong>{' '}
+                  {getContactVisibilityLabel(normalizeContactVisibility(inspectedInteqal), lang)}
                 </div>
               </div>
               {itemLogs.length > 0 && (
-                <div className="text-xs space-y-1 bg-[#FAF8F1] p-3 rounded-xl border border-[#E5DFCF]">
+                <div className="text-xs space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
                   <div className="font-bold text-[#075C43]">Moderation Trail</div>
                   {itemLogs.map((l) => (
-                    <div key={l.id} className="text-[#5B666B]">
+                    <div key={l.id} className="text-slate-600">
                       {l.action}: {l.changesSummary}
                     </div>
                   ))}
@@ -2088,6 +2883,27 @@ export function AdminDashboard({
           </div>
         );
       })()}
+      {/* Private Event Delete Confirmation */}
+      {confirmDeletePrivateEv && (
+        <DeleteConfirmationDialog
+          isOpen={true}
+          title="Delete Private Event"
+          itemTitle={confirmDeletePrivateEv.title}
+          description={`Organizer: ${confirmDeletePrivateEv.organizerName || '—'} · Date: ${confirmDeletePrivateEv.eventDate}. This permanently deletes the private event.`}
+          onCancel={() => setConfirmDeletePrivateEv(null)}
+          onConfirm={async () => {
+            const target = confirmDeletePrivateEv;
+            await onDeleteEvent(target.id);
+            void onRecordActivityLog?.({
+              action: 'Deleted Private Event',
+              module: 'events',
+              targetLabel: target.title,
+              details: `Deleted private event ${target.id}.`,
+            });
+            setConfirmDeletePrivateEv(null);
+          }}
+        />
+      )}
     </div>
   );
 }

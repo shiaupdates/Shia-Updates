@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   History,
   Loader2,
-  Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -16,6 +15,7 @@ import type {
   CityItem,
   CommunityEvent,
   EventCategory,
+  HijriMonthStartRecord,
   InteqalAnnouncement,
   LanguageCode,
   UserGeoLocation,
@@ -40,7 +40,10 @@ import {
   type SearchTimeScope,
 } from '../utils/eventSearch';
 import { CategoryIcon } from './CategoryIcon';
+import type { ContactRequestTarget } from './ContactRequestModal';
+import { PeekCarousel } from './PeekCarousel';
 import { SearchResultCard } from './SearchResultCard';
+import { ESAL_E_SAWAB_CATEGORY_ID } from '../utils/categoryMigration';
 
 const RECENT_SEARCHES_KEY = 'shia_updates_recent_searches';
 const MAX_RECENT_SEARCHES = 6;
@@ -55,6 +58,7 @@ interface ExploreViewProps {
   categories: EventCategory[];
   cities?: CityItem[];
   inteqalAnnouncements?: InteqalAnnouncement[];
+  hijriMonthStarts?: HijriMonthStartRecord[];
   lang: LanguageCode;
   userLocation: UserGeoLocation;
   isLoadingEvents?: boolean;
@@ -62,11 +66,13 @@ interface ExploreViewProps {
   categoryFilter?: string;
   onCategoryFilterChange?: (catId: string) => void;
   userAttendanceMap: Record<string, AttendanceStatus>;
+  currentUid?: string | null;
+  onOpenContactRequest?: (target: ContactRequestTarget) => void;
   recentPublishedInteqalRef?: string | null;
   onDismissPublishedBanner?: () => void;
   onSelectEvent: (ev: CommunityEvent) => void;
   onSelectInteqal?: (item: InteqalAnnouncement) => void;
-  onOpenInteqalForm?: () => void;
+  onSelectInteqalById?: (inteqalId: string) => void;
 }
 
 function loadRecentSearches(): string[] {
@@ -99,6 +105,7 @@ export function ExploreView({
   categories,
   cities = INITIAL_CITIES,
   inteqalAnnouncements = [],
+  hijriMonthStarts = [],
   lang,
   userLocation: _userLocation,
   isLoadingEvents = false,
@@ -106,14 +113,24 @@ export function ExploreView({
   categoryFilter: controlledCategoryFilter,
   onCategoryFilterChange,
   userAttendanceMap: _userAttendanceMap,
+  currentUid,
+  onOpenContactRequest,
   recentPublishedInteqalRef,
   onDismissPublishedBanner,
   onSelectEvent,
   onSelectInteqal,
-  onOpenInteqalForm,
+  onSelectInteqalById,
 }: ExploreViewProps) {
   const t = TRANSLATIONS[lang];
   const todayStr = getTodayDateStr();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [uncontrolledCategoryFilter, setUncontrolledCategoryFilter] =
     useState<string>(initialCategoryId);
@@ -200,6 +217,27 @@ export function ExploreView({
     [categories]
   );
 
+  const quickFilterChips = useMemo(
+    () => [
+      {
+        id: 'all',
+        label: t.explore.allCategories,
+        iconName: undefined as string | undefined,
+        isMourningCat: false,
+      },
+      ...activeCategories.map((cat) => ({
+        id: cat.id,
+        label: getCategoryLabel(cat, lang),
+        iconName: cat.iconName,
+        isMourningCat:
+          cat.id === 'cat_intaqal' ||
+          cat.id === ESAL_E_SAWAB_CATEGORY_ID ||
+          cat.id === 'cat_fateha',
+      })),
+    ],
+    [activeCategories, lang, t.explore.allCategories]
+  );
+
   const categoryMap = useMemo(() => {
     const m: Record<string, EventCategory> = {};
     for (const c of categories) m[c.id] = c;
@@ -211,6 +249,12 @@ export function ExploreView({
     if (!draftCategoryObj) return [];
     return resolveCategorySubcategories(draftCategoryObj).filter((s) => s.isActive);
   }, [draftCategoryObj]);
+
+  const activeCategoryObj = categoryFilter !== 'all' ? categoryMap[categoryFilter] : undefined;
+  const activeCategorySubcategories = useMemo(() => {
+    if (!activeCategoryObj) return [];
+    return resolveCategorySubcategories(activeCategoryObj).filter((s) => s.isActive);
+  }, [activeCategoryObj]);
 
   const sortedCityOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -228,10 +272,10 @@ export function ExploreView({
     return list.sort((a, b) => a.localeCompare(b));
   }, [cities]);
 
-  // Approved and published events only
+  // Approved and published events only (not ended)
   const publicApprovedEvents = useMemo(
-    () => filterPublicApprovedEvents(events),
-    [events]
+    () => filterPublicApprovedEvents(events, nowMs),
+    [events, nowMs]
   );
 
   const hasCustomDateRange = customDateMode && Boolean(dateFrom.trim() || dateTo.trim());
@@ -239,11 +283,11 @@ export function ExploreView({
   const dateScopedEvents = useMemo(() => {
     const scoped = publicApprovedEvents.filter((ev) =>
       hasCustomDateRange
-        ? matchesDateRange(ev, dateFrom, dateTo)
-        : matchesTimeScope(ev, timeScope, todayStr)
+        ? matchesDateRange(ev, dateFrom, dateTo, nowMs)
+        : matchesTimeScope(ev, timeScope, todayStr, nowMs)
     );
     return sortSearchEvents(scoped, hasCustomDateRange ? 'upcoming' : timeScope, todayStr);
-  }, [publicApprovedEvents, hasCustomDateRange, dateFrom, dateTo, timeScope, todayStr]);
+  }, [publicApprovedEvents, hasCustomDateRange, dateFrom, dateTo, timeScope, todayStr, nowMs]);
 
   const dateScopedInteqal = useMemo(() => {
     const base = filterInteqalForSearch(
@@ -366,7 +410,7 @@ export function ExploreView({
 
     return dateScopedEvents.filter((ev) => {
       if (categoryFilter !== 'all') {
-        if (categoryFilter === 'cat_fateha') {
+        if (categoryFilter === ESAL_E_SAWAB_CATEGORY_ID || categoryFilter === 'cat_fateha') {
           if (!isFatehaEvent(ev)) return false;
         } else if (ev.categoryId !== categoryFilter) {
           return false;
@@ -378,7 +422,9 @@ export function ExploreView({
         const areaText = normalizeSearchText(`${ev.venueName || ''} ${ev.address || ''}`);
         if (!areaText.includes(areaNorm)) return false;
       }
-      if (audienceFilter !== 'all' && ev.audienceType !== audienceFilter) return false;
+      if (audienceFilter !== 'all' && !isFatehaEvent(ev) && ev.audienceType !== audienceFilter) {
+        return false;
+      }
       if (
         searchQuery.trim() &&
         !matchesEventSearchQuery(ev, categoryMap[ev.categoryId], searchQuery, lang)
@@ -402,7 +448,6 @@ export function ExploreView({
   const filteredInteqal = useMemo(() => {
     if (categoryFilter !== 'all' && categoryFilter !== 'cat_intaqal') return [];
     if (subcategoryFilter) return [];
-    if (audienceFilter !== 'all' && audienceFilter !== 'both') return [];
 
     const areaNorm = normalizeSearchText(areaFilter);
     const cityNorm = cityFilter !== 'all' ? cityFilter.trim().toLowerCase() : '';
@@ -427,7 +472,6 @@ export function ExploreView({
     dateScopedInteqal,
     categoryFilter,
     subcategoryFilter,
-    audienceFilter,
     cityFilter,
     areaFilter,
     searchQuery,
@@ -435,9 +479,16 @@ export function ExploreView({
   ]);
 
   const combinedResults: UnifiedSearchResult[] = useMemo(() => {
+    const sortedInteqal = [...filteredInteqal].sort((a, b) => {
+      const urgentDiff = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
+      if (urgentDiff !== 0) return urgentDiff;
+      return `${b.burialDate} ${b.burialTime || ''}`.localeCompare(
+        `${a.burialDate} ${a.burialTime || ''}`
+      );
+    });
     if (categoryFilter === 'cat_intaqal') {
       return [
-        ...filteredInteqal.map((item) => ({
+        ...sortedInteqal.map((item) => ({
           kind: 'inteqal' as const,
           sortKey: `${item.burialDate} ${item.burialTime || ''}`,
           item,
@@ -497,6 +548,10 @@ export function ExploreView({
     Boolean(searchQuery.trim()) || activeFilterCount > 0;
 
   const isInteqalCategory = categoryFilter === 'cat_intaqal';
+  const isSoberCategory =
+    isInteqalCategory ||
+    categoryFilter === ESAL_E_SAWAB_CATEGORY_ID ||
+    categoryFilter === 'cat_fateha';
   const showSearchPopover =
     searchFocused &&
     (searchQuery.trim().length > 0 ? liveSuggestions.length > 0 : recentSearches.length > 0);
@@ -644,6 +699,100 @@ export function ExploreView({
         )}
       </div>
 
+      {/* Quick Filters Carousel & Active Subcategory Pills */}
+      <div className="space-y-2.5">
+        <PeekCarousel
+          items={quickFilterChips}
+          itemKey={(chip) => chip.id}
+          ariaLabel="Search quick filters"
+          title="Quick Filters"
+          variant="chips"
+          cardWidth="auto"
+          gap={12}
+          showViewAll
+          viewAllLabel="Filters"
+          onViewAll={handleOpenFilters}
+          renderItem={(chip, _idx, ctx) => {
+            const selected =
+              chip.id === 'all' ? categoryFilter === 'all' : categoryFilter === chip.id;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (ctx.shouldSuppressClick()) return;
+                  if (chip.id === 'all') {
+                    updateCategoryFilter('all');
+                  } else {
+                    updateCategoryFilter(selected ? 'all' : chip.id);
+                  }
+                }}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border inline-flex items-center gap-2 text-xs sm:text-sm font-medium shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                  selected
+                    ? chip.isMourningCat
+                      ? 'bg-[#1F2937] text-white border-[#1F2937] shadow-xs'
+                      : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46] shadow-xs'
+                    : chip.isMourningCat
+                    ? 'bg-[#F8FAFC] text-[#263238] border-slate-300 hover:border-[#1F2937]'
+                    : 'bg-[#FFFDF9] text-[#252B29] border-[#B89B52]/40 hover:border-[#075B46]'
+                }`}
+              >
+                {chip.iconName && (
+                  <CategoryIcon
+                    iconName={chip.iconName}
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      selected
+                        ? 'text-white'
+                        : chip.isMourningCat
+                        ? 'text-[#1F2937]'
+                        : 'text-[#075B46]'
+                    }`}
+                  />
+                )}
+                <span>{chip.label}</span>
+              </button>
+            );
+          }}
+        />
+
+        {activeCategorySubcategories.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSubcategoryFilter('')}
+              className={`min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                !subcategoryFilter
+                  ? isSoberCategory
+                    ? 'bg-[#1F2937] text-white border-[#1F2937]'
+                    : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46]'
+                  : 'bg-white text-[#4E5B61] border-slate-200 hover:border-slate-400'
+              }`}
+            >
+              {t.explore.allEventTypes}
+            </button>
+            {activeCategorySubcategories.map((sub) => {
+              const selectedSub =
+                normalizeSearchText(subcategoryFilter) === normalizeSearchText(sub.name);
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setSubcategoryFilter(selectedSub ? '' : sub.name)}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                    selectedSub
+                      ? isSoberCategory
+                        ? 'bg-[#1F2937] text-white border-[#1F2937]'
+                        : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46]'
+                      : 'bg-white text-[#263238] border-slate-200 hover:border-slate-400'
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* Live Inteqal Confirmation Banner */}
       {isInteqalCategory && recentPublishedInteqalRef && (
         <div className="p-4 rounded-2xl bg-[#075B46]/10 border border-[#075B46]/30 flex items-center justify-between gap-3">
@@ -667,38 +816,40 @@ export function ExploreView({
         </div>
       )}
 
-      {/* Inteqal Category Action Header (Preserved when Inteqal category is selected) */}
+      {/* Inteqal Category Header (Sober aesthetic, zero gold/ads) */}
       {isInteqalCategory && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-[#FFFDF9] rounded-2xl border border-[#B89B52]/35 p-4 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <div className="space-y-0.5">
-            <div className="flex items-center gap-2 text-base font-bold text-[#075B46]">
-              <CategoryIcon iconName="grave" className="w-5 h-5 text-[#B89B52]" />
+            <div className="flex items-center gap-2 text-base font-bold text-[#263238]">
+              <CategoryIcon iconName="grave" className="w-5 h-5 text-slate-500" />
               <h2>{t.inteqal.sectionTitle}</h2>
             </div>
-            <p className="text-xs sm:text-sm text-[#777A73]">{t.inteqal.sectionSubtitle}</p>
+            <p className="text-xs sm:text-sm text-slate-500">{t.inteqal.sectionSubtitle}</p>
           </div>
-          {onOpenInteqalForm && (
-            <button
-              type="button"
-              onClick={onOpenInteqalForm}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#075B46] text-[#F8F5EB] text-xs sm:text-sm font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t.inteqal.postButton}</span>
-            </button>
-          )}
         </div>
       )}
 
       {/* Results Area */}
       {isLoadingEvents && combinedResults.length === 0 ? (
-        <div className="bg-[#FFFDF9] rounded-2xl border border-[#B89B52]/30 p-10 text-center space-y-2.5 shadow-xs">
+        <div
+          className={`rounded-2xl border p-10 text-center space-y-2.5 shadow-xs ${
+            isSoberCategory ? 'bg-white border-slate-200' : 'bg-[#FFFDF9] border-[#B89B52]/30'
+          }`}
+        >
           <Loader2 className="w-6 h-6 animate-spin text-[#075B46] mx-auto" />
           <p className="text-sm text-[#777A73]">{t.explore.loadingEvents}</p>
         </div>
       ) : combinedResults.length === 0 ? (
-        <div className="bg-[#FFFDF9] rounded-2xl border border-[#B89B52]/30 p-8 sm:p-10 text-center space-y-3 shadow-xs">
-          <Search className="w-7 h-7 text-[#B89B52] mx-auto opacity-85" />
+        <div
+          className={`rounded-2xl border p-8 sm:p-10 text-center space-y-3 shadow-xs ${
+            isSoberCategory ? 'bg-white border-slate-200' : 'bg-[#FFFDF9] border-[#B89B52]/30'
+          }`}
+        >
+          <Search
+            className={`w-7 h-7 mx-auto opacity-85 ${
+              isSoberCategory ? 'text-slate-400' : 'text-[#B89B52]'
+            }`}
+          />
           <p className="text-sm font-medium text-[#252B29]">
             {isInteqalCategory && !hasAnyActiveFilterOrQuery
               ? t.inteqal.noListings
@@ -728,7 +879,11 @@ export function ExploreView({
                   event={entry.event}
                   category={categoryMap[entry.event.categoryId]}
                   lang={lang}
+                  hijriMonthStarts={hijriMonthStarts}
+                  currentUid={currentUid}
+                  onOpenContactRequest={onOpenContactRequest}
                   onSelect={onSelectEvent}
+                  onSelectInteqalById={onSelectInteqalById}
                 />
               ) : (
                 <SearchResultCard
@@ -737,6 +892,9 @@ export function ExploreView({
                   item={entry.item}
                   category={categoryMap['cat_intaqal']}
                   lang={lang}
+                  hijriMonthStarts={hijriMonthStarts}
+                  currentUid={currentUid}
+                  onOpenContactRequest={onOpenContactRequest}
                   onSelect={(selected) => onSelectInteqal?.(selected)}
                 />
               )
@@ -857,9 +1015,9 @@ export function ExploreView({
                   {(
                     [
                       { id: 'all', label: t.explore.audienceAll },
-                      { id: 'both', label: t.explore.audienceEveryoneShort },
                       { id: 'men', label: t.audience.men },
                       { id: 'women', label: t.audience.women },
+                      { id: 'both', label: t.audience.both },
                     ] as const
                   ).map((opt) => {
                     const selected = draftAudience === opt.id;

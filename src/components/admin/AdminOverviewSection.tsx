@@ -23,7 +23,8 @@ import type {
   PreacherProfile,
   UserProfile,
 } from '../../types';
-import { addDaysToDateStr, getTodayDateStr, isPastEvent } from '../../utils/formatters';
+import { addDaysToDateStr, getTodayDateStr } from '../../utils/formatters';
+import { isEventEnded } from '../../utils/eventExpiry';
 import {
   formatAdminTimestamp,
   formatCurrencyAmount,
@@ -71,8 +72,9 @@ export function AdminOverviewSection({
     const totalEvents = events.length;
     const publishedEvents = events.filter((e) => e.status === 'published' && e.moderationStatus === 'approved').length;
     const upcomingEvents = events.filter((e) => e.status === 'published' && e.eventDate > today).length;
-    const activeEvents = events.filter((e) => e.status === 'published' && !isPastEvent(e, today)).length;
-    const expiredEvents = events.filter((e) => isPastEvent(e, today) && e.status !== 'draft' && e.status !== 'cancelled').length;
+    const nowMs = Date.now();
+    const activeEvents = events.filter((e) => e.status === 'published' && !isEventEnded(e, nowMs)).length;
+    const expiredEvents = events.filter((e) => isEventEnded(e, nowMs) && e.status !== 'draft' && e.status !== 'cancelled').length;
     const draftEvents = events.filter((e) => e.status === 'draft').length;
     const activeOrganizers = organizers.filter((o) => o.status === 'active').length;
 

@@ -4,6 +4,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromCache,
   getDocs,
   onSnapshot,
   query,
@@ -16,6 +17,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { deleteObject, ref as storageRef } from 'firebase/storage';
 import {
   auth,
   db,
@@ -25,6 +27,7 @@ import {
   isFirestoreQuotaError,
   notifyFirestoreQuotaExceeded,
   OperationType,
+  storage,
 } from '../firebase';
 import {
   BLUEPRINT_LIMITS,
@@ -32,24 +35,42 @@ import {
   type AdminRoleRecord,
   type AppSettings,
   type AttendanceStatus,
+  type BusinessProfile,
   type CalendarCacheMeta,
+  type CalendarDigitMode,
   type CityItem,
+  type CleanupExpiredResult,
   type CommunityEvent,
   type CommunityNotification,
+  type ContactRequestAction,
+  type ContactRequestRecord,
+  type ContactVisibility,
   type DonationRecord,
   type EventAttendance,
   type EventCategory,
+  type EventParkingAvailability,
   type EventSubcategory,
+  type EventVisibility,
+  type ExpiredListingStat,
   type HijriMonthStartRecord,
   type InteqalAnnouncement,
+  type ListingMode,
+  type ListingReport,
   type ModerationActionType,
   type ModerationHistoryEntry,
+  type ModerationStatus,
+  type PrivateContactRecord,
+  type PrivateInviteRecord,
   type PromotionalBanner,
+  type ReportReason,
+  type ShiaOccasionItem,
+  type TextSizePreference,
   type UserPrivateInfo,
   type UserProfile,
   type UserRole,
 } from '../types';
 import { INITIAL_CMS_PAGES } from '../data/adminSeedData';
+import { generatePrivateInviteToken } from '../utils/privateInvite';
 import {
   buildStarterBanners,
   buildStarterEvents,
@@ -75,9 +96,41 @@ import {
 import {
   buildHijriMonthDocId,
   buildInitialIndianHijriSeedRecords,
+  formatIndianHijriDateLabel,
   loadCachedHijriMonthStarts,
   saveCachedHijriMonthStarts,
 } from '../utils/indianShiaHijri';
+import {
+  normalizeContactVisibility,
+  setContactPrivacyNoticePending,
+} from '../utils/contactPrivacy';
+import {
+  getViewedBannerById,
+  getViewedEventById,
+  getViewedInteqalById,
+  saveViewedBanner,
+  saveViewedEvent,
+  saveViewedInteqal,
+} from '../utils/offlineListingsCache';
+import {
+  ESAL_E_SAWAB_CATEGORY_ID,
+  isLegacyFatehaCategoryLike,
+  isLegacyIftarCategoryLike,
+  isLegacySehriCategoryLike,
+  mapLegacyFatehaSubcategory,
+  normalizeCategoryList,
+  normalizeEventAudienceType,
+  normalizeEventCategoryFields,
+  RAMZAN_CATEGORY_ID,
+} from '../utils/categoryMigration';
+import {
+  buildWeeklyInstanceDocId,
+  computeEventEndDateTimeMs,
+  computeEventExpireAtMs,
+  computeNextWeeklyDates,
+  isEventEnded,
+  isEventExpiredForCleanup,
+} from '../utils/eventExpiry';
 
 function clampStr(val: string | undefined, max: number): string {
   return (val ?? '').trim().slice(0, max);
@@ -93,9 +146,11 @@ const CACHE_KEYS = {
   cities: 'shia_updates_cache_cities_v1',
   events: 'shia_updates_cache_events_v1',
   banners: 'shia_updates_cache_banners_v1',
+  businesses: 'shia_updates_cache_businesses_v1',
   inteqal: 'shia_updates_cache_inteqal_v1',
   settings: 'shia_updates_cache_settings_v1',
-  seedSyncAt: 'shia_updates_seed_sync_v3_at',
+  shiaOccasions: 'shia_updates_cache_shia_occasions_v1',
+  seedSyncAt: 'shia_updates_seed_sync_v4_at',
 } as const;
 
 const SEED_SYNC_COOLDOWN_MS = 12 * 60 * 60 * 1000;
@@ -167,7 +222,8 @@ export function subscribeCategories(
   const path = 'categories';
   const cached = loadCachedJson<EventCategory[]>(CACHE_KEYS.categories);
   if (Array.isArray(cached) && cached.length > 0) {
-    onData(isAdmin ? cached : cached.filter((cat) => cat.isActive));
+    const normalizedCached = normalizeCategoryList(cached);
+    onData(isAdmin ? normalizedCached : normalizedCached.filter((cat) => cat.isActive));
   }
 
   const q = isAdmin
@@ -177,31 +233,24 @@ export function subscribeCategories(
   return onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs
-        .map((d) => {
-          let cat = d.data() as EventCategory;
-          if (cat.id === 'cat_intaqal' && cat.iconName === 'heart') {
-            cat = { ...cat, iconName: 'grave' };
-          }
-          if (cat.id === 'cat_jashan' && (cat.name === 'Jashan' || cat.name === 'Jashn')) {
-            cat = { ...cat, name: 'Mehfil', nameHi: 'महफ़िल', nameUr: 'محفل' };
-          }
-          if (Array.isArray(cat.subcategories)) {
-            return { ...cat, subcategories: resolveCategorySubcategories(cat) };
-          }
-          const defaults = getDefaultSubcategoriesForCategory(cat.id, cat.name);
-          return defaults.length > 0 ? { ...cat, subcategories: defaults } : cat;
-        })
-        .filter((cat) => cat.id !== 'cat_namaz' && cat.name.trim().toLowerCase() !== 'namaz')
-        .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+      const mapped = snap.docs.map((d) => {
+        const cat = d.data() as EventCategory;
+        if (Array.isArray(cat.subcategories)) {
+          return { ...cat, subcategories: resolveCategorySubcategories(cat) };
+        }
+        const defaults = getDefaultSubcategoriesForCategory(cat.id, cat.name);
+        return defaults.length > 0 ? { ...cat, subcategories: defaults } : cat;
+      });
+      const items = normalizeCategoryList(mapped);
       saveCachedJson(CACHE_KEYS.categories, items);
-      onData(items);
+      onData(isAdmin ? items : items.filter((cat) => cat.isActive));
     },
     (err) =>
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
         const fallback = loadCachedJson<EventCategory[]>(CACHE_KEYS.categories);
         if (Array.isArray(fallback) && fallback.length > 0) {
-          onData(isAdmin ? fallback : fallback.filter((cat) => cat.isActive));
+          const normalizedFallback = normalizeCategoryList(fallback);
+          onData(isAdmin ? normalizedFallback : normalizedFallback.filter((cat) => cat.isActive));
         }
       })
   );
@@ -243,22 +292,27 @@ export function subscribeCities(
 
 // Subscribe to Published/Completed Approved Events
 function normalizeEventDoc(ev: CommunityEvent): CommunityEvent {
-  const safeCity = typeof ev.city === 'string' ? ev.city : '';
-  if (ev.categoryId === 'cat_jashan' && (ev.categoryName === 'Jashan' || ev.categoryName === 'Jashn')) {
-    return { ...ev, city: safeCity, categoryName: 'Mehfil' };
-  }
-  return ev.city === safeCity ? ev : { ...ev, city: safeCity };
+  return normalizeEventCategoryFields(ev);
 }
 
 function isNonNamazEvent(ev: CommunityEvent): boolean {
   return ev.categoryId !== 'cat_namaz' && ev.categoryName.trim().toLowerCase() !== 'namaz';
 }
 
+function isPublicApprovedEvent(ev: CommunityEvent): boolean {
+  return (
+    isNonNamazEvent(ev) &&
+    ev.visibility !== 'private' &&
+    ev.moderationStatus === 'approved' &&
+    (ev.status === 'published' || ev.status === 'completed')
+  );
+}
+
 export function subscribePublicEvents(onData: (items: CommunityEvent[]) => void): Unsubscribe {
   const path = 'events';
   const cached = loadCachedJson<CommunityEvent[]>(CACHE_KEYS.events);
   if (Array.isArray(cached) && cached.length > 0) {
-    onData(cached.map(normalizeEventDoc).filter(isNonNamazEvent));
+    onData(cached.map(normalizeEventDoc).filter(isPublicApprovedEvent));
   }
 
   const q = query(
@@ -271,7 +325,7 @@ export function subscribePublicEvents(onData: (items: CommunityEvent[]) => void)
     (snap) => {
       const items = snap.docs
         .map((d) => normalizeEventDoc(d.data() as CommunityEvent))
-        .filter(isNonNamazEvent)
+        .filter(isPublicApprovedEvent)
         .sort((a, b) =>
           `${a.eventDate} ${a.startTime || ''}`.localeCompare(`${b.eventDate} ${b.startTime || ''}`)
         );
@@ -283,65 +337,172 @@ export function subscribePublicEvents(onData: (items: CommunityEvent[]) => void)
         const fallback = loadCachedJson<CommunityEvent[]>(CACHE_KEYS.events);
         onData(
           Array.isArray(fallback)
-            ? fallback.map(normalizeEventDoc).filter(isNonNamazEvent)
+            ? fallback.map(normalizeEventDoc).filter(isPublicApprovedEvent)
             : []
         );
       })
   );
 }
 
+function findEventInLocalCaches(eventId: string): CommunityEvent | null {
+  const viewed = getViewedEventById(eventId);
+  if (viewed) {
+    const ev = normalizeEventDoc(viewed);
+    if (isNonNamazEvent(ev)) return ev;
+  }
+  const cached = loadCachedJson<CommunityEvent[]>(CACHE_KEYS.events);
+  if (Array.isArray(cached)) {
+    const hit = cached.find((e) => e.id === eventId);
+    if (hit) {
+      const ev = normalizeEventDoc(hit);
+      if (isNonNamazEvent(ev)) return ev;
+    }
+  }
+  return null;
+}
+
 export async function fetchEventById(eventId: string): Promise<CommunityEvent | null> {
   if (!eventId) return null;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'events', eventId));
+      if (cachedSnap.exists()) {
+        const ev = normalizeEventDoc(cachedSnap.data() as CommunityEvent);
+        if (isNonNamazEvent(ev)) {
+          saveViewedEvent(ev);
+          return ev;
+        }
+      }
+    } catch {
+      // Fall back to localStorage viewed/list cache
+    }
+    return findEventInLocalCaches(eventId);
+  }
   try {
     const snap = await getDoc(doc(db, 'events', eventId));
     if (!snap.exists()) return null;
     const ev = normalizeEventDoc(snap.data() as CommunityEvent);
-    return isNonNamazEvent(ev) ? ev : null;
+    if (!isNonNamazEvent(ev)) return null;
+    saveViewedEvent(ev);
+    return ev;
   } catch (err) {
     if (isFirestoreQuotaError(err)) {
       notifyFirestoreQuotaExceeded(err);
     }
-    const cached = loadCachedJson<CommunityEvent[]>(CACHE_KEYS.events);
-    if (Array.isArray(cached)) {
-      const hit = cached.find((e) => e.id === eventId);
-      if (hit) return normalizeEventDoc(hit);
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'events', eventId));
+      if (cachedSnap.exists()) {
+        const ev = normalizeEventDoc(cachedSnap.data() as CommunityEvent);
+        if (isNonNamazEvent(ev)) {
+          saveViewedEvent(ev);
+          return ev;
+        }
+      }
+    } catch {
+      // Ignore cache miss
     }
-    return null;
+    return findEventInLocalCaches(eventId);
   }
+}
+
+function findInteqalInLocalCaches(announcementId: string): InteqalAnnouncement | null {
+  const viewed = getViewedInteqalById(announcementId);
+  if (viewed && isInteqalPubliclyActive(viewed)) {
+    return viewed;
+  }
+  const cached = loadCachedJson<InteqalAnnouncement[]>(CACHE_KEYS.inteqal);
+  if (Array.isArray(cached)) {
+    const hit = cached.find((item) => item.id === announcementId);
+    if (hit && isInteqalPubliclyActive(hit)) return hit;
+  }
+  return null;
 }
 
 export async function fetchInteqalById(announcementId: string): Promise<InteqalAnnouncement | null> {
   if (!announcementId) return null;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'inteqalAnnouncements', announcementId));
+      if (cachedSnap.exists()) {
+        const data = cachedSnap.data() as InteqalAnnouncement;
+        saveViewedInteqal(data);
+        return data;
+      }
+    } catch {
+      // Fall back to localStorage viewed/list cache
+    }
+    return findInteqalInLocalCaches(announcementId);
+  }
   try {
     const snap = await getDoc(doc(db, 'inteqalAnnouncements', announcementId));
-    return snap.exists() ? (snap.data() as InteqalAnnouncement) : null;
+    if (!snap.exists()) return null;
+    const data = snap.data() as InteqalAnnouncement;
+    saveViewedInteqal(data);
+    return data;
   } catch (err) {
     if (isFirestoreQuotaError(err)) {
       notifyFirestoreQuotaExceeded(err);
     }
-    const cached = loadCachedJson<InteqalAnnouncement[]>(CACHE_KEYS.inteqal);
-    if (Array.isArray(cached)) {
-      const hit = cached.find((item) => item.id === announcementId);
-      if (hit && isInteqalPubliclyActive(hit)) return hit;
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'inteqalAnnouncements', announcementId));
+      if (cachedSnap.exists()) {
+        const data = cachedSnap.data() as InteqalAnnouncement;
+        saveViewedInteqal(data);
+        return data;
+      }
+    } catch {
+      // Ignore cache miss
     }
-    return null;
+    return findInteqalInLocalCaches(announcementId);
   }
+}
+
+function findBannerInLocalCaches(bannerId: string): PromotionalBanner | null {
+  const viewed = getViewedBannerById(bannerId);
+  if (viewed) return viewed;
+  const cached = loadCachedJson<PromotionalBanner[]>(CACHE_KEYS.banners);
+  if (Array.isArray(cached)) {
+    return cached.find((b) => b.id === bannerId) || null;
+  }
+  return null;
 }
 
 export async function fetchBannerById(bannerId: string): Promise<PromotionalBanner | null> {
   if (!bannerId) return null;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'banners', bannerId));
+      if (cachedSnap.exists()) {
+        const data = cachedSnap.data() as PromotionalBanner;
+        saveViewedBanner(data);
+        return data;
+      }
+    } catch {
+      // Fall back to localStorage viewed/list cache
+    }
+    return findBannerInLocalCaches(bannerId);
+  }
   try {
     const snap = await getDoc(doc(db, 'banners', bannerId));
-    return snap.exists() ? (snap.data() as PromotionalBanner) : null;
+    if (!snap.exists()) return null;
+    const data = snap.data() as PromotionalBanner;
+    saveViewedBanner(data);
+    return data;
   } catch (err) {
     if (isFirestoreQuotaError(err)) {
       notifyFirestoreQuotaExceeded(err);
     }
-    const cached = loadCachedJson<PromotionalBanner[]>(CACHE_KEYS.banners);
-    if (Array.isArray(cached)) {
-      return cached.find((b) => b.id === bannerId) || null;
+    try {
+      const cachedSnap = await getDocFromCache(doc(db, 'banners', bannerId));
+      if (cachedSnap.exists()) {
+        const data = cachedSnap.data() as PromotionalBanner;
+        saveViewedBanner(data);
+        return data;
+      }
+    } catch {
+      // Ignore cache miss
     }
-    return null;
+    return findBannerInLocalCaches(bannerId);
   }
 }
 
@@ -406,6 +567,249 @@ export function subscribeUserAttendance(
   );
 }
 
+// Subscribe to Event Guest List (Strictly for Event Organizer or Admin — enforced by Firestore Rules)
+export function subscribeEventAttendanceForOrganizer(
+  eventId: string,
+  organizerId: string,
+  onData: (items: EventAttendance[]) => void
+): Unsubscribe {
+  if (!eventId || !organizerId) {
+    onData([]);
+    return () => {};
+  }
+  const path = 'attendance';
+  const q = query(
+    collection(db, path),
+    where('eventId', '==', eventId),
+    where('organizerId', '==', organizerId)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as EventAttendance)
+        .sort((a, b) => extractCreatedAtMs(b.updatedAt) - extractCreatedAtMs(a.updatedAt));
+      onData(items);
+    },
+    (err) => {
+      handleReadSubscriptionError(err, OperationType.LIST, path, () => onData([]));
+    }
+  );
+}
+
+// Fetch specific events by ID (e.g., private invited events user has joined/responded to)
+export async function fetchEventsByIds(eventIds: string[]): Promise<CommunityEvent[]> {
+  const uniqueIds = Array.from(
+    new Set(eventIds.map((id) => id.trim()).filter(Boolean))
+  ).slice(0, 40);
+  if (uniqueIds.length === 0) return [];
+
+  const results = await Promise.all(
+    uniqueIds.map(async (eventId) => {
+      try {
+        const snap = await getDoc(doc(db, 'events', eventId));
+        if (!snap.exists()) return null;
+        const ev = normalizeEventDoc(snap.data() as CommunityEvent);
+        return isNonNamazEvent(ev) ? ev : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return results.filter((item): item is CommunityEvent => Boolean(item));
+}
+
+async function upsertPrivateInviteDoc(
+  token: string,
+  eventId: string,
+  organizerId: string,
+  isActive: boolean
+): Promise<void> {
+  const inviteRef = doc(db, 'privateInvites', token);
+  const existingSnap = await getDoc(inviteRef);
+  if (existingSnap.exists()) {
+    await updateDoc(inviteRef, {
+      isActive,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(inviteRef, {
+      token,
+      eventId,
+      organizerId,
+      isActive,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function setPrivateInviteLinkActive(
+  eventId: string,
+  active: boolean
+): Promise<{ token: string; active: boolean }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in with your verified account first.');
+  }
+  const eventRef = doc(db, 'events', eventId);
+  try {
+    const snap = await getDoc(eventRef);
+    if (!snap.exists()) {
+      throw new Error('Event not found.');
+    }
+    const ev = normalizeEventDoc(snap.data() as CommunityEvent);
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+    const isCreator =
+      ev.userId === currentUser.uid ||
+      ev.organizerId === currentUser.uid ||
+      ev.createdBy === currentUser.uid;
+    if (!isCreator && !isAdminUser) {
+      throw new Error('Only the organizer can manage this invite link.');
+    }
+    if (ev.visibility !== 'private') {
+      throw new Error('Invite links are only available for Khaas Dawat (Private) events.');
+    }
+
+    const token = ev.privateToken && ev.privateToken.length >= 16
+      ? ev.privateToken
+      : generatePrivateInviteToken();
+
+    await updateDoc(eventRef, {
+      ...buildLegacyEventRepairPatch(eventId, ev),
+      privateToken: token,
+      inviteLinkActive: active,
+      updatedAt: serverTimestamp(),
+    });
+    await upsertPrivateInviteDoc(token, eventId, ev.organizerId || currentUser.uid, active);
+    return { token, active };
+  } catch (err) {
+    if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+  }
+}
+
+export async function regeneratePrivateInviteLink(eventId: string): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in with your verified account first.');
+  }
+  const eventRef = doc(db, 'events', eventId);
+  try {
+    const snap = await getDoc(eventRef);
+    if (!snap.exists()) {
+      throw new Error('Event not found.');
+    }
+    const ev = normalizeEventDoc(snap.data() as CommunityEvent);
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+    const isCreator =
+      ev.userId === currentUser.uid ||
+      ev.organizerId === currentUser.uid ||
+      ev.createdBy === currentUser.uid;
+    if (!isCreator && !isAdminUser) {
+      throw new Error('Only the organizer can rotate this invite link.');
+    }
+    if (ev.visibility !== 'private') {
+      throw new Error('Invite links are only available for Khaas Dawat (Private) events.');
+    }
+
+    const oldToken = ev.privateToken;
+    const newToken = generatePrivateInviteToken();
+    await updateDoc(eventRef, {
+      ...buildLegacyEventRepairPatch(eventId, ev),
+      privateToken: newToken,
+      inviteLinkActive: true,
+      updatedAt: serverTimestamp(),
+    });
+    await upsertPrivateInviteDoc(newToken, eventId, ev.organizerId || currentUser.uid, true);
+    if (oldToken && oldToken !== newToken && oldToken.length >= 16) {
+      try {
+        await updateDoc(doc(db, 'privateInvites', oldToken), {
+          isActive: false,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Best-effort deactivation; event.privateToken already rotated so old link is invalid
+      }
+    }
+    return newToken;
+  } catch (err) {
+    if (err instanceof Error && !err.message.includes('Missing or insufficient permissions')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `events/${eventId}`);
+  }
+}
+
+export async function resolveAndJoinPrivateInvite(
+  rawToken: string
+): Promise<CommunityEvent> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('LOGIN_REQUIRED');
+  }
+  const token = clampStr(rawToken, 64);
+  if (!token || token.length < 16 || !BLUEPRINT_LIMITS.idPattern.test(token)) {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+
+  let inviteSnap;
+  try {
+    inviteSnap = await getDoc(doc(db, 'privateInvites', token));
+  } catch {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+  if (!inviteSnap.exists()) {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+  const invite = inviteSnap.data() as PrivateInviteRecord;
+  if (!invite.isActive || !invite.eventId) {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+
+  const isCreatorOrAdmin =
+    invite.organizerId === currentUser.uid ||
+    (await checkIsAdmin(currentUser.uid, currentUser.email));
+
+  if (!isCreatorOrAdmin) {
+    try {
+      await setDoc(doc(db, 'events', invite.eventId, 'invitedUsers', currentUser.uid), {
+        uid: currentUser.uid,
+        eventId: invite.eventId,
+        token,
+        joinedAt: serverTimestamp(),
+      });
+    } catch {
+      throw new Error('INVALID_OR_CLOSED_INVITE');
+    }
+  }
+
+  let evSnap;
+  try {
+    evSnap = await getDoc(doc(db, 'events', invite.eventId));
+  } catch {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+  if (!evSnap.exists()) {
+    throw new Error('INVALID_OR_CLOSED_INVITE');
+  }
+  const ev = normalizeEventDoc(evSnap.data() as CommunityEvent);
+  if (!isCreatorOrAdmin) {
+    if (
+      ev.visibility !== 'private' ||
+      ev.inviteLinkActive !== true ||
+      ev.privateToken !== token ||
+      ev.moderationStatus !== 'private_live' ||
+      (ev.status !== 'published' && ev.status !== 'completed')
+    ) {
+      throw new Error('INVALID_OR_CLOSED_INVITE');
+    }
+  }
+  return ev;
+}
+
 // Subscribe to Active Banners
 export function subscribeActiveBanners(onData: (items: PromotionalBanner[]) => void): Unsubscribe {
   const path = 'banners';
@@ -426,6 +830,36 @@ export function subscribeActiveBanners(onData: (items: PromotionalBanner[]) => v
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
         const fallback = loadCachedJson<PromotionalBanner[]>(CACHE_KEYS.banners);
         onData(Array.isArray(fallback) ? fallback : []);
+      })
+  );
+}
+
+// Subscribe to Public Active Businesses (Community Brands)
+export function subscribePublicBusinesses(onData: (items: BusinessProfile[]) => void): Unsubscribe {
+  const path = 'businesses';
+  const cached = loadCachedJson<BusinessProfile[]>(CACHE_KEYS.businesses);
+  if (Array.isArray(cached) && cached.length > 0) {
+    onData(cached.filter((b) => b.status === 'active'));
+  }
+
+  const q = query(collection(db, path), where('status', '==', 'active'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as BusinessProfile)
+        .filter((b) => b.status === 'active');
+      saveCachedJson(CACHE_KEYS.businesses, items);
+      onData(items);
+    },
+    (err) =>
+      handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+        const fallback = loadCachedJson<BusinessProfile[]>(CACHE_KEYS.businesses);
+        onData(
+          Array.isArray(fallback)
+            ? fallback.filter((b) => b.status === 'active')
+            : []
+        );
       })
   );
 }
@@ -532,10 +966,37 @@ export function subscribeAdminsList(onData: (items: AdminRoleRecord[]) => void):
   );
 }
 
+function normalizeAppSettings(raw: AppSettings | null): AppSettings | null {
+  if (!raw) return null;
+  const listingMode: ListingMode = raw.listingMode === 'paid' ? 'paid' : 'free';
+  const paidListingPlaceholderPriceInr =
+    typeof raw.paidListingPlaceholderPriceInr === 'number' &&
+    Number.isFinite(raw.paidListingPlaceholderPriceInr) &&
+    raw.paidListingPlaceholderPriceInr >= 0
+      ? Math.min(100000, Math.round(raw.paidListingPlaceholderPriceInr))
+      : typeof raw.eventPublishingFeeInr === 'number' &&
+        Number.isFinite(raw.eventPublishingFeeInr) &&
+        raw.eventPublishingFeeInr >= 0
+      ? Math.min(100000, Math.round(raw.eventPublishingFeeInr))
+      : 199;
+  const paidMonthlyPlanPriceInr =
+    typeof raw.paidMonthlyPlanPriceInr === 'number' &&
+    Number.isFinite(raw.paidMonthlyPlanPriceInr) &&
+    raw.paidMonthlyPlanPriceInr >= 0
+      ? Math.min(500000, Math.round(raw.paidMonthlyPlanPriceInr))
+      : 999;
+  return {
+    ...raw,
+    listingMode,
+    paidListingPlaceholderPriceInr,
+    paidMonthlyPlanPriceInr,
+  };
+}
+
 // Subscribe to Global App Settings
 export function subscribeAppSettings(onData: (settings: AppSettings | null) => void): Unsubscribe {
   const path = 'appSettings/global';
-  const cached = loadCachedJson<AppSettings>(CACHE_KEYS.settings);
+  const cached = normalizeAppSettings(loadCachedJson<AppSettings>(CACHE_KEYS.settings));
   if (cached) {
     onData(cached);
   }
@@ -543,7 +1004,7 @@ export function subscribeAppSettings(onData: (settings: AppSettings | null) => v
   return onSnapshot(
     doc(db, 'appSettings', 'global'),
     (snap) => {
-      const next = snap.exists() ? (snap.data() as AppSettings) : null;
+      const next = snap.exists() ? normalizeAppSettings(snap.data() as AppSettings) : null;
       if (next) {
         saveCachedJson(CACHE_KEYS.settings, next);
       }
@@ -551,10 +1012,57 @@ export function subscribeAppSettings(onData: (settings: AppSettings | null) => v
     },
     (err) =>
       handleReadSubscriptionError(err, OperationType.GET, path, () => {
-        const fallback = loadCachedJson<AppSettings>(CACHE_KEYS.settings);
+        const fallback = normalizeAppSettings(loadCachedJson<AppSettings>(CACHE_KEYS.settings));
         if (fallback) onData(fallback);
       })
   );
+}
+
+// Subscribe to User's Today Listing Submission Count (Resets daily at 12:00 AM IST)
+export function subscribeTodaySubmissionCount(
+  uid: string,
+  onData: (count: number) => void
+): Unsubscribe {
+  let active = true;
+  let activeDateKey = getTodayYyyyMmDd();
+  let innerUnsub: Unsubscribe | null = null;
+
+  const attachForDate = (dateKey: string) => {
+    innerUnsub?.();
+    const path = `users/${uid}/dailySubmissions/${dateKey}`;
+    innerUnsub = onSnapshot(
+      doc(db, 'users', uid, 'dailySubmissions', dateKey),
+      (snap) => {
+        if (!active) return;
+        const count = snap.exists()
+          ? Math.max(0, Number((snap.data() as { count?: number }).count || 0))
+          : 0;
+        onData(count);
+      },
+      (err) =>
+        handleReadSubscriptionError(err, OperationType.GET, path, () => {
+          if (active) onData(0);
+        })
+    );
+  };
+
+  attachForDate(activeDateKey);
+
+  const rolloverInterval = setInterval(() => {
+    if (!active) return;
+    const currentKey = getTodayYyyyMmDd();
+    if (currentKey !== activeDateKey) {
+      activeDateKey = currentKey;
+      onData(0);
+      attachForDate(currentKey);
+    }
+  }, 30000);
+
+  return () => {
+    active = false;
+    clearInterval(rolloverInterval);
+    innerUnsub?.();
+  };
 }
 
 // Subscribe to Indian Shia Hijri Month Starts with Offline & Quota Cache Fallback
@@ -600,6 +1108,31 @@ export function subscribeHijriMonthStarts(
   );
 }
 
+export function subscribeShiaOccasions(
+  onData: (records: ShiaOccasionItem[]) => void
+): Unsubscribe {
+  const path = 'shiaOccasions';
+  const cached = loadCachedJson<ShiaOccasionItem[]>(CACHE_KEYS.shiaOccasions);
+  if (Array.isArray(cached) && cached.length > 0) {
+    onData(cached);
+  }
+
+  return onSnapshot(
+    query(collection(db, path)),
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as ShiaOccasionItem);
+      saveCachedJson(CACHE_KEYS.shiaOccasions, items);
+      onData(items);
+    },
+    (err) => {
+      handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+        const fallback = loadCachedJson<ShiaOccasionItem[]>(CACHE_KEYS.shiaOccasions);
+        onData(Array.isArray(fallback) ? fallback : []);
+      });
+    }
+  );
+}
+
 // Subscribe to Published Live Inteqal Announcements (Nationwide, auto-excludes items past funeral + 24h IST)
 export function subscribePublishedInteqalAnnouncements(
   onData: (items: InteqalAnnouncement[]) => void
@@ -623,6 +1156,8 @@ export function subscribePublishedInteqalAnnouncements(
     const activeItems = latestRawDocs
       .filter((item) => isInteqalPubliclyActive(item, nowMs))
       .sort((a, b) => {
+        const urgentDiff = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
+        if (urgentDiff !== 0) return urgentDiff;
         const dateCmp = (b.burialDate || '').localeCompare(a.burialDate || '');
         if (dateCmp !== 0) return dateCmp;
         return (b.id || '').localeCompare(a.id || '');
@@ -709,9 +1244,11 @@ export function subscribeUserInteqalAnnouncements(
             syncedExpiredIds.add(item.id);
             const expiryMs = getInteqalExpiryMs(item);
             if (expiryMs !== null) {
+              const expTs = Timestamp.fromMillis(expiryMs);
               void updateDoc(doc(db, 'inteqalAnnouncements', item.id), {
                 status: 'expired',
-                expiresAt: Timestamp.fromMillis(expiryMs),
+                expiresAt: expTs,
+                expireAt: expTs,
                 updatedAt: serverTimestamp(),
               }).catch(() => {
                 syncedExpiredIds.delete(item.id);
@@ -735,7 +1272,14 @@ export function subscribeAllInteqalAdmin(
     (snap) => {
       const items = snap.docs
         .map((d) => d.data() as InteqalAnnouncement)
-        .sort((a, b) => (b.burialDate || '').localeCompare(a.burialDate || ''));
+        .sort((a, b) => {
+          const aPending = a.status === 'pending' || a.moderationStatus === 'pending' ? 1 : 0;
+          const bPending = b.status === 'pending' || b.moderationStatus === 'pending' ? 1 : 0;
+          if (bPending !== aPending) return bPending - aPending;
+          const urgentDiff = (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0);
+          if (urgentDiff !== 0) return urgentDiff;
+          return (b.burialDate || '').localeCompare(a.burialDate || '');
+        });
       onData(items);
     },
     (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
@@ -1066,7 +1610,37 @@ function buildLegacyEventRepairPatch(
     patch.eventDate = safeEventDate;
   }
 
-  if (rec.categoryId === 'cat_fateha') {
+  const rawCatId = typeof rec.categoryId === 'string' ? rec.categoryId : '';
+  const rawCatName =
+    typeof rec.categoryName === 'string'
+      ? rec.categoryName
+      : typeof rec.category === 'string'
+      ? rec.category
+      : '';
+  const rawSub = typeof rec.subcategory === 'string' ? rec.subcategory : '';
+
+  if (isLegacyFatehaCategoryLike(rawCatId, rawCatName)) {
+    patch.categoryId = ESAL_E_SAWAB_CATEGORY_ID;
+    patch.categoryName = 'Esal E Sawab';
+    patch.category = 'Esal E Sawab';
+    patch.subcategory = mapLegacyFatehaSubcategory(rawSub);
+    patch.imageType = rec.imageType === 'landscape' ? 'landscape' : 'portrait';
+  } else if (isLegacySehriCategoryLike(rawCatId, rawCatName)) {
+    patch.categoryId = RAMZAN_CATEGORY_ID;
+    patch.categoryName = 'Ramzan';
+    patch.category = 'Ramzan';
+    patch.subcategory = 'Sehri';
+  } else if (isLegacyIftarCategoryLike(rawCatId, rawCatName)) {
+    patch.categoryId = RAMZAN_CATEGORY_ID;
+    patch.categoryName = 'Ramzan';
+    patch.category = 'Ramzan';
+    patch.subcategory = 'Iftaar';
+  }
+
+  const effectiveCatId = (patch.categoryId as string) || rawCatId;
+  const effectiveCatName = (patch.categoryName as string) || rawCatName;
+
+  if (isFatehaCategoryLike(effectiveCatId, effectiveCatName)) {
     if (!isValidYyyyMmDd(rec.expiredDate)) {
       patch.expiredDate = safeEventDate;
     }
@@ -1117,6 +1691,27 @@ function buildLegacyEventRepairPatch(
     patch.paymentTaxInr = Math.min(50000, Math.max(0, Math.round(rec.paymentTaxInr)));
   }
 
+  if (!(rec.endDateTime instanceof Timestamp) || !(rec.expireAt instanceof Timestamp)) {
+    const endMs = computeEventEndDateTimeMs({
+      categoryId: effectiveCatId,
+      categoryName: effectiveCatName,
+      eventDate: safeEventDate,
+      endDate: typeof rec.endDate === 'string' ? rec.endDate : undefined,
+      fatehaDays: typeof rec.fatehaDays === 'number' ? rec.fatehaDays : undefined,
+      startTime: (patch.startTime as string) || (typeof rec.startTime === 'string' ? rec.startTime : undefined),
+      endTime: (patch.endTime as string) || (typeof rec.endTime === 'string' ? rec.endTime : undefined),
+      status: (rec.status as CommunityEvent['status']) || 'published',
+    });
+    if (endMs !== null) {
+      if (!(rec.endDateTime instanceof Timestamp)) {
+        patch.endDateTime = Timestamp.fromMillis(endMs);
+      }
+      if (!(rec.expireAt instanceof Timestamp)) {
+        patch.expireAt = Timestamp.fromMillis(endMs + 24 * 60 * 60 * 1000);
+      }
+    }
+  }
+
   return patch;
 }
 
@@ -1139,6 +1734,14 @@ const VALID_USER_PROFILE_KEYS: ReadonlySet<string> = new Set([
   'preferredAudience',
   'role',
   'isActive',
+  'dailySubmissionLimit',
+  'isVerifiedOrganizer',
+  'textSizePreference',
+  'calendarDigitMode',
+  'calendarShowHijri',
+  'country',
+  'email',
+  'mobileNumber',
   'createdAt',
   'updatedAt',
 ]);
@@ -1199,7 +1802,9 @@ export async function createOrUpdateUserProfile(
   const safeCity = rawCity.length >= 2 ? rawCity : 'Mumbai';
   const safeDisplayName = clampStr(profileInput.displayName, 100) || 'Community Member';
   const safeLang =
-    profileInput.preferredLanguage === 'hi' || profileInput.preferredLanguage === 'ur'
+    profileInput.preferredLanguage === 'hi' ||
+    profileInput.preferredLanguage === 'ur' ||
+    profileInput.preferredLanguage === 'hinglish'
       ? profileInput.preferredLanguage
       : 'en';
   const safeGender =
@@ -1239,6 +1844,21 @@ export async function createOrUpdateUserProfile(
       updatedAt: serverTimestamp(),
     };
 
+    const safeTextSize: TextSizePreference | undefined =
+      profileInput.textSizePreference === 'normal' ||
+      profileInput.textSizePreference === 'large' ||
+      profileInput.textSizePreference === 'xlarge'
+        ? profileInput.textSizePreference
+        : undefined;
+    const safeDigitMode: CalendarDigitMode | undefined =
+      profileInput.calendarDigitMode === 'urdu' || profileInput.calendarDigitMode === 'english'
+        ? profileInput.calendarDigitMode
+        : undefined;
+    const safeShowHijri: boolean | undefined =
+      typeof profileInput.calendarShowHijri === 'boolean'
+        ? profileInput.calendarShowHijri
+        : undefined;
+
     if (!existingUserSnap.exists()) {
       const newProfilePayload = {
         uid,
@@ -1250,6 +1870,9 @@ export async function createOrUpdateUserProfile(
         gender: safeGender,
         ...(cleanDob ? { dateOfBirth: cleanDob } : {}),
         preferredAudience: safeAudience,
+        ...(safeTextSize ? { textSizePreference: safeTextSize } : {}),
+        ...(safeDigitMode ? { calendarDigitMode: safeDigitMode } : {}),
+        ...(safeShowHijri !== undefined ? { calendarShowHijri: safeShowHijri } : {}),
         role: isCallerVerifiedOwner ? 'owner' : 'member',
         isActive: true,
         createdAt: serverTimestamp(),
@@ -1303,6 +1926,9 @@ export async function createOrUpdateUserProfile(
           ? { dateOfBirth: cleanDob ? cleanDob : deleteField() }
           : {}),
         preferredAudience: safeAudience,
+        ...(safeTextSize ? { textSizePreference: safeTextSize } : {}),
+        ...(safeDigitMode ? { calendarDigitMode: safeDigitMode } : {}),
+        ...(safeShowHijri !== undefined ? { calendarShowHijri: safeShowHijri } : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -1324,6 +1950,35 @@ export async function createOrUpdateUserProfile(
           : isValidYyyyMmDd(existingData.dateOfBirth)
           ? existingData.dateOfBirth.trim()
           : undefined;
+      const preservedTextSize =
+        safeTextSize ??
+        (existingData.textSizePreference === 'normal' ||
+        existingData.textSizePreference === 'large' ||
+        existingData.textSizePreference === 'xlarge'
+          ? existingData.textSizePreference
+          : undefined);
+      const preservedDigitMode =
+        safeDigitMode ??
+        (existingData.calendarDigitMode === 'urdu' || existingData.calendarDigitMode === 'english'
+          ? existingData.calendarDigitMode
+          : undefined);
+      const preservedShowHijri =
+        safeShowHijri !== undefined
+          ? safeShowHijri
+          : typeof existingData.calendarShowHijri === 'boolean'
+          ? existingData.calendarShowHijri
+          : undefined;
+      const preservedDailyLimit =
+        typeof existingData.dailySubmissionLimit === 'number' &&
+        Number.isInteger(existingData.dailySubmissionLimit) &&
+        existingData.dailySubmissionLimit >= 1 &&
+        existingData.dailySubmissionLimit <= 100
+          ? existingData.dailySubmissionLimit
+          : undefined;
+      const preservedVerifiedOrganizer =
+        typeof existingData.isVerifiedOrganizer === 'boolean'
+          ? existingData.isVerifiedOrganizer
+          : undefined;
 
       await setDoc(userRef, {
         uid,
@@ -1335,6 +1990,13 @@ export async function createOrUpdateUserProfile(
         gender: safeGender,
         ...(preservedDob ? { dateOfBirth: preservedDob } : {}),
         preferredAudience: safeAudience,
+        ...(preservedDailyLimit !== undefined ? { dailySubmissionLimit: preservedDailyLimit } : {}),
+        ...(preservedVerifiedOrganizer !== undefined
+          ? { isVerifiedOrganizer: preservedVerifiedOrganizer }
+          : {}),
+        ...(preservedTextSize ? { textSizePreference: preservedTextSize } : {}),
+        ...(preservedDigitMode ? { calendarDigitMode: preservedDigitMode } : {}),
+        ...(preservedShowHijri !== undefined ? { calendarShowHijri: preservedShowHijri } : {}),
         role: existingRole || (isCallerVerifiedOwner ? 'owner' : 'member'),
         isActive: hasValidIsActive ? (existingData.isActive as boolean) : true,
         createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
@@ -1444,11 +2106,13 @@ export async function deleteOwnUserAccountData(uid: string): Promise<void> {
 export async function submitEventAttendance(
   eventId: string,
   userId: string,
-  newStatus: AttendanceStatus
+  newStatus: AttendanceStatus,
+  userName?: string
 ): Promise<void> {
   const attendanceId = `${eventId}_${userId}`;
   const eventRef = doc(db, 'events', eventId);
   const attendanceRef = doc(db, 'attendance', attendanceId);
+  const cleanUserName = clampStr(userName || auth.currentUser?.displayName || '', 120);
 
   try {
     await runTransaction(db, async (tx) => {
@@ -1464,18 +2128,23 @@ export async function submitEventAttendance(
       let maybe = ev.maybeCount ?? 0;
 
       if (attSnap.exists()) {
-        const prev = (attSnap.data() as EventAttendance).status;
-        if (prev === newStatus) return; // Idempotent no-op
-        if (prev === 'yes') yes = Math.max(0, yes - 1);
-        if (prev === 'no') no = Math.max(0, no - 1);
-        if (prev === 'maybe') maybe = Math.max(0, maybe - 1);
+        const prevAtt = attSnap.data() as EventAttendance;
+        const prev = prevAtt.status;
+        const shouldRefreshName = Boolean(cleanUserName && prevAtt.userName !== cleanUserName);
+        if (prev === newStatus && !shouldRefreshName) return; // Idempotent no-op
+        if (prev !== newStatus) {
+          if (prev === 'yes') yes = Math.max(0, yes - 1);
+          if (prev === 'no') no = Math.max(0, no - 1);
+          if (prev === 'maybe') maybe = Math.max(0, maybe - 1);
 
-        if (newStatus === 'yes') yes += 1;
-        if (newStatus === 'no') no += 1;
-        if (newStatus === 'maybe') maybe += 1;
+          if (newStatus === 'yes') yes += 1;
+          if (newStatus === 'no') no += 1;
+          if (newStatus === 'maybe') maybe += 1;
+        }
 
         tx.update(attendanceRef, {
           status: newStatus,
+          ...(cleanUserName ? { userName: cleanUserName } : {}),
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -1489,6 +2158,7 @@ export async function submitEventAttendance(
           userId,
           organizerId: ev.organizerId,
           status: newStatus,
+          ...(cleanUserName ? { userName: cleanUserName } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -1505,6 +2175,584 @@ export async function submitEventAttendance(
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `attendance/${attendanceId}`);
   }
+}
+
+export async function submitListingReport(input: {
+  targetType: 'event' | 'inteqal';
+  targetId: string;
+  targetTitle: string;
+  targetCity?: string;
+  reason: ReportReason;
+  details?: string;
+  reporterName?: string;
+}): Promise<{ reportCount: number; autoFlaggedForReview: boolean }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Report submit karne ke liye pehle apna account sign in karein.');
+  }
+
+  const targetId = clampStr(input.targetId, BLUEPRINT_LIMITS.idMax);
+  if (!targetId) {
+    throw new Error('Invalid listing ID.');
+  }
+  const reportId = `${input.targetType}_${targetId}_${currentUser.uid}`;
+  if (reportId.length > BLUEPRINT_LIMITS.idMax) {
+    throw new Error('Unable to create report ID for this listing.');
+  }
+
+  const collectionName = input.targetType === 'event' ? 'events' : 'inteqalAnnouncements';
+  const targetRef = doc(db, collectionName, targetId);
+  const reportRef = doc(db, 'reports', reportId);
+
+  const cleanTitle =
+    clampStr(input.targetTitle, BLUEPRINT_LIMITS.reportTargetTitleMax) || 'Community Listing';
+  const cleanCity = clampStr(input.targetCity, BLUEPRINT_LIMITS.cityMax);
+  const cleanDetails = clampStr(input.details, BLUEPRINT_LIMITS.reportDetailsMax);
+  const cleanReporterName = clampStr(
+    input.reporterName || currentUser.displayName || currentUser.email || '',
+    120
+  );
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const existingReport = await tx.get(reportRef);
+      if (existingReport.exists()) {
+        throw new Error('Aap is listing ko pehle hi report kar chuke hain.');
+      }
+
+      const targetSnap = await tx.get(targetRef);
+      if (!targetSnap.exists()) {
+        throw new Error('Ye listing report karne ke liye uplabdh nahi hai.');
+      }
+
+      const raw = targetSnap.data() as Record<string, unknown>;
+      const currentCount =
+        typeof raw.reportCount === 'number' &&
+        Number.isInteger(raw.reportCount) &&
+        raw.reportCount >= 0
+          ? raw.reportCount
+          : 0;
+      const nextCount = currentCount + 1;
+      const autoFlaggedForReview = nextCount >= 3;
+
+      tx.set(reportRef, {
+        id: reportId,
+        targetType: input.targetType,
+        targetId,
+        targetTitle: cleanTitle,
+        ...(cleanCity ? { targetCity: cleanCity } : {}),
+        reporterUid: currentUser.uid,
+        ...(cleanReporterName ? { reporterName: cleanReporterName } : {}),
+        reason: input.reason,
+        ...(cleanDetails ? { details: cleanDetails } : {}),
+        status: 'open',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (input.targetType === 'event') {
+        tx.update(
+          targetRef,
+          autoFlaggedForReview
+            ? {
+                reportCount: nextCount,
+                moderationStatus: 'pending',
+                updatedAt: serverTimestamp(),
+              }
+            : {
+                reportCount: nextCount,
+                updatedAt: serverTimestamp(),
+              }
+        );
+      } else {
+        tx.update(
+          targetRef,
+          autoFlaggedForReview
+            ? {
+                reportCount: nextCount,
+                status: 'pending',
+                moderationStatus: 'pending',
+                updatedAt: serverTimestamp(),
+              }
+            : {
+                reportCount: nextCount,
+                updatedAt: serverTimestamp(),
+              }
+        );
+      }
+
+      return { reportCount: nextCount, autoFlaggedForReview };
+    });
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('pehle hi report') ||
+        err.message.includes('uplabdh nahi') ||
+        err.message.includes('sign in'))
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, `reports/${reportId}`);
+    throw err;
+  }
+}
+
+export function subscribeListingReportsAdmin(
+  onData: (items: ListingReport[]) => void
+): Unsubscribe {
+  const path = 'reports';
+  return onSnapshot(
+    query(collection(db, path)),
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as ListingReport)
+        .sort((a, b) => extractCreatedAtMs(b.createdAt) - extractCreatedAtMs(a.createdAt));
+      onData(items);
+    },
+    (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
+  );
+}
+
+export async function adminResolveListingReport(input: {
+  targetType: 'event' | 'inteqal';
+  targetId: string;
+  action: 'hide' | 'delete' | 'dismiss';
+  resolutionNote?: string;
+}): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in as a verified Admin to resolve reports.');
+  }
+
+  const targetId = clampStr(input.targetId, BLUEPRINT_LIMITS.idMax);
+  const collectionName = input.targetType === 'event' ? 'events' : 'inteqalAnnouncements';
+  const targetRef = doc(db, collectionName, targetId);
+  const cleanNote = clampStr(input.resolutionNote, BLUEPRINT_LIMITS.reportResolutionNoteMax);
+
+  try {
+    const [targetSnap, reportsSnap] = await Promise.all([
+      getDoc(targetRef),
+      getDocs(query(collection(db, 'reports'), where('targetId', '==', targetId))),
+    ]);
+
+    const existingTitle = targetSnap.exists()
+      ? input.targetType === 'event'
+        ? (targetSnap.data() as CommunityEvent).title
+        : (targetSnap.data() as InteqalAnnouncement).deceasedName
+      : 'Reported Listing';
+
+    const batch = writeBatch(db);
+
+    if (targetSnap.exists()) {
+      if (input.action === 'delete') {
+        if (input.targetType === 'event' && targetSnap.exists()) {
+          const evData = targetSnap.data() as CommunityEvent;
+          await cascadeDeleteEventRelations(targetId, {
+            privateToken: evData.privateToken,
+            includeAdminRecords: true,
+          });
+          await deleteListingStoragePhotos([
+            evData.imageUrl,
+            evData.posterUrl,
+            evData.thumbnailUrl,
+            evData.deceasedPhoto,
+          ]);
+        } else if (input.targetType === 'inteqal' && targetSnap.exists()) {
+          const intData = targetSnap.data() as InteqalAnnouncement;
+          await cascadeDeleteInteqalRelations(targetId);
+          await deleteListingStoragePhotos([
+            intData.photoUrl,
+            intData.imageUrl,
+            intData.thumbnailUrl,
+          ]);
+        }
+        batch.delete(targetRef);
+      } else if (input.action === 'hide') {
+        if (input.targetType === 'event') {
+          const evData = targetSnap.data() as CommunityEvent;
+          const legacyPatch = buildLegacyEventRepairPatch(targetId, evData);
+          batch.update(targetRef, {
+            ...legacyPatch,
+            status: 'cancelled',
+            moderationStatus: 'rejected',
+            ...(evData.visibility === 'private' ? { inviteLinkActive: false } : {}),
+            rejectionReason: cleanNote || 'Hidden by Admin following community reports.',
+            updatedAt: serverTimestamp(),
+          });
+          if (evData.visibility === 'private' && evData.privateToken && evData.privateToken.length >= 16) {
+            batch.update(doc(db, 'privateInvites', evData.privateToken), {
+              isActive: false,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } else {
+          batch.update(targetRef, {
+            status: 'rejected',
+            moderationStatus: 'rejected',
+            rejectionReason: cleanNote || 'Hidden by Admin following community reports.',
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } else {
+        if (input.targetType === 'event') {
+          const evData = targetSnap.data() as CommunityEvent;
+          const legacyPatch = buildLegacyEventRepairPatch(targetId, evData);
+          const restoredModeration: ModerationStatus =
+            evData.visibility === 'private' ? 'private_live' : 'approved';
+          batch.update(targetRef, {
+            ...legacyPatch,
+            moderationStatus: restoredModeration,
+            reportCount: 0,
+            rejectionReason: deleteField(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const item = targetSnap.data() as InteqalAnnouncement;
+          const expMs = getInteqalExpiryMs(item);
+          const nextStatus: InteqalAnnouncement['status'] =
+            expMs !== null && Date.now() >= expMs ? 'expired' : 'published';
+          batch.update(targetRef, {
+            status: nextStatus,
+            moderationStatus: 'approved',
+            reportCount: 0,
+            rejectionReason: deleteField(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    const nextReportStatus: ListingReport['status'] =
+      input.action === 'dismiss' ? 'dismissed' : 'resolved';
+    const resolvedAction: ListingReport['resolvedAction'] =
+      input.action === 'hide' ? 'hidden' : input.action === 'delete' ? 'deleted' : 'dismissed';
+
+    for (const rDoc of reportsSnap.docs) {
+      const rData = rDoc.data() as ListingReport;
+      if (rData.targetType !== input.targetType || rData.status !== 'open') continue;
+      batch.update(rDoc.ref, {
+        status: nextReportStatus,
+        resolvedAction,
+        ...(cleanNote ? { resolutionNote: cleanNote } : {}),
+        resolvedByUid: currentUser.uid,
+        resolvedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    const modAction: ModerationActionType =
+      input.action === 'delete'
+        ? 'deleted'
+        : input.action === 'hide'
+        ? 'rejected'
+        : 'approved';
+    await recordModerationHistory({
+      targetType: input.targetType,
+      targetId,
+      targetTitle: existingTitle || 'Reported Listing',
+      categoryLabel: input.targetType === 'inteqal' ? 'Inteqal (Reports)' : 'Event (Reports)',
+      action: modAction,
+      changesSummary:
+        input.action === 'delete'
+          ? `Deleted reported listing from Admin Reports.${cleanNote ? ` Note: ${cleanNote}` : ''}`
+          : input.action === 'hide'
+          ? `Hidden reported listing from public feeds.${cleanNote ? ` Note: ${cleanNote}` : ''}`
+          : `Dismissed open reports and kept listing live.${cleanNote ? ` Note: ${cleanNote}` : ''}`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `reports/${input.targetType}_${targetId}`);
+  }
+}
+
+const privateContactCache = new Map<string, string>();
+const privateContactInflight = new Map<string, Promise<string | null>>();
+
+export function getPrivateContactDocRef(targetType: 'event' | 'inteqal', id: string) {
+  return doc(
+    db,
+    targetType === 'event' ? 'events' : 'inteqalAnnouncements',
+    id,
+    'private',
+    'contact'
+  );
+}
+
+export function getCachedListingPrivateContact(
+  targetType: 'event' | 'inteqal',
+  id: string
+): string | null {
+  return privateContactCache.get(`${targetType}:${id}`) ?? null;
+}
+
+export function primePrivateContactCache(
+  targetType: 'event' | 'inteqal',
+  id: string,
+  contactNumber: string
+): void {
+  const clean = contactNumber.trim();
+  if (clean) {
+    privateContactCache.set(`${targetType}:${id}`, clean);
+  }
+}
+
+export function clearPrivateContactCache(
+  targetType: 'event' | 'inteqal',
+  id: string
+): void {
+  privateContactCache.delete(`${targetType}:${id}`);
+}
+
+export async function fetchListingPrivateContact(
+  targetType: 'event' | 'inteqal',
+  id: string,
+  options: { forceRefresh?: boolean; legacyFallback?: string } = {}
+): Promise<string | null> {
+  if (!id || !BLUEPRINT_LIMITS.idPattern.test(id)) return null;
+  const cacheKey = `${targetType}:${id}`;
+  if (!options.forceRefresh && privateContactCache.has(cacheKey)) {
+    return privateContactCache.get(cacheKey) || null;
+  }
+  if (!options.forceRefresh && privateContactInflight.has(cacheKey)) {
+    return privateContactInflight.get(cacheKey)!;
+  }
+
+  const req = (async () => {
+    try {
+      if (auth.currentUser) {
+        const snap = await getDoc(getPrivateContactDocRef(targetType, id));
+        if (snap.exists()) {
+          const data = snap.data() as Partial<PrivateContactRecord>;
+          const num = typeof data.contactNumber === 'string' ? data.contactNumber.trim() : '';
+          if (num) {
+            privateContactCache.set(cacheKey, num);
+            return num;
+          }
+        }
+      }
+      const fallback = options.legacyFallback?.trim() || '';
+      if (fallback) {
+        privateContactCache.set(cacheKey, fallback);
+        return fallback;
+      }
+      return null;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        notifyFirestoreQuotaExceeded(err);
+      }
+      const fallback = options.legacyFallback?.trim() || '';
+      return fallback || null;
+    } finally {
+      privateContactInflight.delete(cacheKey);
+    }
+  })();
+
+  privateContactInflight.set(cacheKey, req);
+  return req;
+}
+
+export async function fetchPrivateContactsMap(
+  targetType: 'event' | 'inteqal',
+  items: Array<{ id: string; legacyContact?: string | null }>
+): Promise<Record<string, string>> {
+  const result: Record<string, string> = {};
+  if (!auth.currentUser || items.length === 0) return result;
+
+  const missing: Array<{ id: string; legacyContact?: string | null }> = [];
+  for (const item of items) {
+    if (!item.id || !BLUEPRINT_LIMITS.idPattern.test(item.id)) continue;
+    const cached = privateContactCache.get(`${targetType}:${item.id}`);
+    if (cached) {
+      result[item.id] = cached;
+    } else {
+      missing.push(item);
+    }
+  }
+
+  // Batch concurrent lookups neatly in chunks of 15
+  for (let i = 0; i < missing.length; i += 15) {
+    const chunk = missing.slice(i, i + 15);
+    const resolved = await Promise.all(
+      chunk.map(async (item) => {
+        const contact = await fetchListingPrivateContact(targetType, item.id, {
+          legacyFallback: item.legacyContact || undefined,
+        });
+        return { id: item.id, contact };
+      })
+    );
+    for (const row of resolved) {
+      if (row.contact) {
+        result[row.id] = row.contact;
+      }
+    }
+  }
+
+  return result;
+}
+
+const ALLOWED_EVENT_PARKING_VALUES: readonly EventParkingAvailability[] = [
+  'two_wheeler',
+  'two_and_four_wheeler',
+  'not_available',
+];
+
+function normalizeEventParkingAvailability(raw: unknown): EventParkingAvailability | undefined {
+  if (typeof raw === 'string' && (ALLOWED_EVENT_PARKING_VALUES as readonly string[]).includes(raw)) {
+    return raw as EventParkingAvailability;
+  }
+  return undefined;
+}
+
+type TemporaryWriteLogEntry = {
+  target: 'events' | 'private/contact' | 'dailySubmissions';
+  path: string;
+  operation: 'create' | 'update';
+  payload: Record<string, unknown>;
+};
+
+function evaluateEventRuleChecks(payload: Record<string, unknown>, eventId: string): string[] {
+  const failed: string[] = [];
+  const checkStr = (k: string, min: number, max: number) => {
+    if (!(k in payload)) return;
+    const v = payload[k];
+    if (typeof v !== 'string' || v.length < min || v.length > max) failed.push(`${k}_str_${min}_${max}`);
+  };
+  const checkId = (k: string) => {
+    if (!(k in payload)) return;
+    const v = payload[k];
+    if (typeof v !== 'string' || v.length < 1 || v.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(v)) {
+      failed.push(`${k}_id`);
+    }
+  };
+  if ('id' in payload && payload.id !== eventId) failed.push('id_mismatch');
+  checkId('id');
+  checkId('categoryId');
+  checkId('userId');
+  checkId('createdBy');
+  checkId('organizerId');
+  checkId('linkedInteqalId');
+  checkId('repeatParentId');
+  checkStr('title', 3, 140);
+  checkStr('fatherName', 0, 120);
+  checkStr('deceasedName', 0, 120);
+  checkStr('deceasedFatherName', 0, 120);
+  checkStr('categoryName', 2, 60);
+  checkStr('category', 2, 60);
+  checkStr('subcategory', 0, 60);
+  checkStr('subcategoryCustomName', 0, 60);
+  checkStr('description', 10, 3000);
+  checkStr('hijriDate', 0, 80);
+  checkStr('endDate', 0, 10);
+  checkStr('organizerName', 0, 120);
+  checkStr('city', 0, 80);
+  checkStr('venueName', 0, 140);
+  checkStr('address', 0, 300);
+  checkStr('mapQuery', 0, 300);
+  if ('eventDate' in payload && (typeof payload.eventDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(payload.eventDate))) {
+    failed.push('eventDate_fmt');
+  }
+  if ('expiredDate' in payload && (typeof payload.expiredDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(payload.expiredDate))) {
+    failed.push('expiredDate_fmt');
+  }
+  if ('startTime' in payload && (typeof payload.startTime !== 'string' || payload.startTime.length !== 5)) {
+    failed.push('startTime_len5');
+  }
+  if ('endTime' in payload && (typeof payload.endTime !== 'string' || payload.endTime.length !== 5)) {
+    failed.push('endTime_len5');
+  }
+  if ('imageUrl' in payload && (typeof payload.imageUrl !== 'string' || !isValidFirestoreImageUri(payload.imageUrl, 350000))) {
+    failed.push('imageUrl_uri');
+  }
+  if ('posterUrl' in payload && (typeof payload.posterUrl !== 'string' || !isValidFirestoreImageUri(payload.posterUrl, 350000))) {
+    failed.push('posterUrl_uri');
+  }
+  if ('deceasedPhoto' in payload && (typeof payload.deceasedPhoto !== 'string' || !isValidFirestoreImageUri(payload.deceasedPhoto, 350000))) {
+    failed.push('deceasedPhoto_uri');
+  }
+  if ('thumbnailUrl' in payload && (typeof payload.thumbnailUrl !== 'string' || !isValidFirestoreImageUri(payload.thumbnailUrl, 90000))) {
+    failed.push('thumbnailUrl_uri');
+  }
+  if ('imageType' in payload && payload.imageType !== 'landscape' && payload.imageType !== 'portrait') {
+    failed.push('imageType_enum');
+  }
+  if ('deceasedGender' in payload && payload.deceasedGender !== 'male' && payload.deceasedGender !== 'female') {
+    failed.push('deceasedGender_enum');
+  }
+  if ('audienceType' in payload && !['women', 'men', 'both'].includes(String(payload.audienceType))) {
+    failed.push('audienceType_enum');
+  }
+  if ('contactVisibility' in payload && !['public', 'yes_attendees', 'hidden'].includes(String(payload.contactVisibility))) {
+    failed.push('contactVisibility_enum');
+  }
+  if ('parkingAvailability' in payload && !['two_wheeler', 'two_and_four_wheeler', 'not_available'].includes(String(payload.parkingAvailability))) {
+    failed.push('parkingAvailability_enum');
+  }
+  if ('fatehaDays' in payload && (typeof payload.fatehaDays !== 'number' || !Number.isInteger(payload.fatehaDays) || payload.fatehaDays < 1 || payload.fatehaDays > 365)) {
+    failed.push('fatehaDays_int');
+  }
+  if ('latitude' in payload && (typeof payload.latitude !== 'number' || !Number.isFinite(payload.latitude) || payload.latitude < -90 || payload.latitude > 90)) {
+    failed.push('latitude_range');
+  }
+  if ('longitude' in payload && (typeof payload.longitude !== 'number' || !Number.isFinite(payload.longitude) || payload.longitude < -180 || payload.longitude > 180)) {
+    failed.push('longitude_range');
+  }
+  if ('foodAvailable' in payload && typeof payload.foodAvailable !== 'boolean') {
+    failed.push('foodAvailable_bool');
+  }
+  if ('paymentAmountInr' in payload && (typeof payload.paymentAmountInr !== 'number' || !Number.isInteger(payload.paymentAmountInr) || payload.paymentAmountInr < 0 || payload.paymentAmountInr > 100000)) {
+    failed.push('paymentAmountInr_int');
+  }
+  if ('paymentStatus' in payload && !['unpaid', 'pending', 'paid', 'failed', 'exempt'].includes(String(payload.paymentStatus))) {
+    failed.push('paymentStatus_enum');
+  }
+  if ('paymentGateway' in payload && payload.paymentGateway !== 'manual_exempt') {
+    failed.push('paymentGateway_enum');
+  }
+  if ('status' in payload && !['draft', 'published', 'pending', 'live', 'cancelled', 'completed'].includes(String(payload.status))) {
+    failed.push('status_enum');
+  }
+  if ('moderationStatus' in payload && !['approved', 'pending', 'rejected', 'private_live', 'live'].includes(String(payload.moderationStatus))) {
+    failed.push('moderationStatus_enum');
+  }
+  if ('visibility' in payload && payload.visibility !== 'public' && payload.visibility !== 'private') {
+    failed.push('visibility_enum');
+  }
+  if (payload.visibility === 'private' && payload.moderationStatus === 'approved') {
+    failed.push('private_approved_combo');
+  }
+  if ('endDateTime' in payload && !(payload.endDateTime instanceof Timestamp)) {
+    failed.push('endDateTime_ts');
+  }
+  if ('expireAt' in payload && !(payload.expireAt instanceof Timestamp)) {
+    failed.push('expireAt_ts');
+  }
+  for (const counter of ['yesCount', 'noCount', 'maybeCount', 'totalResponses']) {
+    if (counter in payload && (typeof payload[counter] !== 'number' || !Number.isInteger(payload[counter]) || (payload[counter] as number) < 0)) {
+      failed.push(`${counter}_int`);
+    }
+  }
+  return failed;
+}
+
+function logTemporaryEventWriteShape(entry: TemporaryWriteLogEntry): void {
+  const keys = Object.keys(entry.payload);
+  const types: Record<string, string> = {};
+  for (const key of keys) {
+    const val = entry.payload[key];
+    types[key] = Array.isArray(val) ? 'array' : val === null ? 'null' : typeof val;
+  }
+  const eventId = entry.path.startsWith('events/') ? entry.path.split('/')[1] || '' : '';
+  const failedRuleChecks =
+    entry.target === 'events' ? evaluateEventRuleChecks(entry.payload, eventId) : [];
+  console.error('[TEMP EVENT WRITE DEBUG]', {
+    target: entry.target,
+    path: entry.path,
+    operation: entry.operation,
+    keys,
+    types,
+    failedRuleChecks,
+  });
 }
 
 // Create or Update Event
@@ -1540,6 +2788,19 @@ export async function saveCommunityEvent(
 
   let existingEventDoc: CommunityEvent | null = null;
   const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+  let currentUserProfile: UserProfile | null = null;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+    if (userSnap.exists()) {
+      currentUserProfile = userSnap.data() as UserProfile;
+    }
+  } catch {
+    // Non-blocking read fallback; rules still enforce server-side checks
+  }
+  const BLOCKED_USER_ERROR = 'Your account is blocked by Admin. You cannot post or submit listings.';
+  if (!isAdminUser && currentUserProfile?.isActive === false) {
+    throw new Error(BLOCKED_USER_ERROR);
+  }
   if (!isNew) {
     let existingSnap;
     try {
@@ -1554,6 +2815,7 @@ export async function saveCommunityEvent(
     }
     existingEventDoc = existingSnap.data() as CommunityEvent;
     const isCreator =
+      existingEventDoc.userId === currentUser.uid ||
       existingEventDoc.createdBy === currentUser.uid ||
       existingEventDoc.organizerId === currentUser.uid;
     if (!isCreator && !isAdminUser) {
@@ -1595,16 +2857,32 @@ export async function saveCommunityEvent(
     .filter((group) => group.anjumanName.length > 0)
     .slice(0, BLUEPRINT_LIMITS.anjumanGroupMax);
 
-  const cleanDeceasedPhoto = sanitizeEventImageUrl(
-    eventInput.deceasedPhoto,
-    BLUEPRINT_LIMITS.deceasedPhotoMax,
-    'Deceased person photograph'
-  );
-  const cleanPosterUrl = sanitizeEventImageUrl(
-    eventInput.posterUrl,
+  const isFatehaCategoryId = isFatehaCategoryLike(eventInput.categoryId, eventInput.categoryName);
+  const rawMainImage =
+    eventInput.imageUrl ||
+    (isFatehaCategoryId ? eventInput.deceasedPhoto || eventInput.posterUrl : eventInput.posterUrl || eventInput.deceasedPhoto);
+  const cleanImageUrl = sanitizeEventImageUrl(
+    rawMainImage,
     BLUEPRINT_LIMITS.eventPosterMax,
-    'Event image'
+    isFatehaCategoryId ? 'Portrait photo' : 'Event image'
   );
+  const cleanThumbnailUrl = sanitizeEventImageUrl(
+    eventInput.thumbnailUrl,
+    BLUEPRINT_LIMITS.thumbnailMax,
+    'Thumbnail image'
+  );
+  const cleanImageType: 'landscape' | 'portrait' =
+    eventInput.imageType === 'portrait' || eventInput.imageType === 'landscape'
+      ? eventInput.imageType
+      : isFatehaCategoryId
+      ? 'portrait'
+      : 'landscape';
+
+  // Store lightweight legacy mirror only for short external URLs; avoid duplicating >200KB base64 in multiple fields
+  const isDataUri = cleanImageUrl.startsWith('data:');
+  const cleanDeceasedPhoto = isFatehaCategoryId && cleanImageUrl && !isDataUri ? cleanImageUrl : '';
+  const cleanPosterUrl = !isFatehaCategoryId && cleanImageUrl && !isDataUri ? cleanImageUrl : '';
+
   const cleanDeceasedGender =
     eventInput.deceasedGender === 'male' || eventInput.deceasedGender === 'female'
       ? eventInput.deceasedGender
@@ -1618,8 +2896,14 @@ export async function saveCommunityEvent(
     eventInput.fatherName || cleanDeceasedFatherName,
     BLUEPRINT_LIMITS.fatherNameMax
   );
-
-  const isFatehaCategoryId = isFatehaCategoryLike(eventInput.categoryId, eventInput.categoryName);
+  const cleanLinkedInteqalId =
+    eventInput.linkedInteqalId && BLUEPRINT_LIMITS.idPattern.test(eventInput.linkedInteqalId.trim())
+      ? eventInput.linkedInteqalId.trim().slice(0, BLUEPRINT_LIMITS.idMax)
+      : '';
+  const cleanLinkedInteqalTitle = clampStr(
+    eventInput.linkedInteqalTitle,
+    BLUEPRINT_LIMITS.linkedTitleMax
+  );
   const cleanEventDate = isValidYyyyMmDd(eventInput.eventDate)
     ? eventInput.eventDate.trim()
     : getTodayYyyyMmDd();
@@ -1647,7 +2931,16 @@ export async function saveCommunityEvent(
     : normalizeTimeHHMM(eventInput.endTime);
 
   const cleanTitle = clampStr(eventInput.title, BLUEPRINT_LIMITS.titleMax);
-  const cleanCategoryName = clampStr(eventInput.categoryName, BLUEPRINT_LIMITS.subcategoryMax);
+  const cleanCategoryName = clampStr(eventInput.categoryName, BLUEPRINT_LIMITS.subcategoryMax) || 'Majlis';
+  const cleanHijriDate = clampStr(
+    eventInput.hijriDate ||
+      formatIndianHijriDateLabel(
+        cleanExpiredDate || cleanEventDate,
+        loadCachedHijriMonthStarts().records,
+        'en'
+      ),
+    80
+  );
   const cleanDescription = clampStr(eventInput.description, BLUEPRINT_LIMITS.descriptionMax);
   const cleanOrganizerName = clampStr(eventInput.organizerName, BLUEPRINT_LIMITS.organizerMax);
   const cleanContactNumber = clampStr(eventInput.contactNumber, BLUEPRINT_LIMITS.contactMax);
@@ -1667,6 +2960,39 @@ export async function saveCommunityEvent(
     throw new Error('Please enter or select a valid city for the event location.');
   }
 
+  const cleanSubcategory = clampStr(eventInput.subcategory, BLUEPRINT_LIMITS.subcategoryMax);
+  const cleanSubcategoryCustomName =
+    cleanSubcategory === 'Other'
+      ? clampStr(eventInput.subcategoryCustomName, BLUEPRINT_LIMITS.subcategoryCustomNameMax)
+      : '';
+
+  const computedEndDateTimeMs = computeEventEndDateTimeMs({
+    categoryId: eventInput.categoryId,
+    categoryName: cleanCategoryName,
+    eventDate: cleanEventDate,
+    endDate: cleanEndDate,
+    fatehaDays: eventInput.fatehaDays,
+    startTime: cleanStartTime,
+    endTime: cleanEndTime,
+    status: eventInput.status,
+  });
+  const computedExpireAtMs = computeEventExpireAtMs({
+    categoryId: eventInput.categoryId,
+    categoryName: cleanCategoryName,
+    eventDate: cleanEventDate,
+    endDate: cleanEndDate,
+    fatehaDays: eventInput.fatehaDays,
+    startTime: cleanStartTime,
+    endTime: cleanEndTime,
+    status: eventInput.status,
+  });
+
+  const cleanContactVisibility: ContactVisibility = normalizeContactVisibility(eventInput);
+
+  const cleanParkingAvailability = normalizeEventParkingAvailability(
+    eventInput.parkingAvailability
+  );
+
   const commonMutableFields = {
     title: cleanTitle,
     ...(cleanFatherName ? { fatherName: cleanFatherName } : {}),
@@ -1676,13 +3002,22 @@ export async function saveCommunityEvent(
     ...(cleanDeceasedFatherName ? { deceasedFatherName: cleanDeceasedFatherName } : {}),
     categoryId: eventInput.categoryId,
     categoryName: cleanCategoryName,
-    ...(eventInput.subcategory
-      ? { subcategory: clampStr(eventInput.subcategory, BLUEPRINT_LIMITS.subcategoryMax) }
-      : {}),
+    category: cleanCategoryName,
+    ...(cleanSubcategory ? { subcategory: cleanSubcategory } : {}),
+    ...(cleanSubcategoryCustomName ? { subcategoryCustomName: cleanSubcategoryCustomName } : {}),
     description: cleanDescription,
     ...(cleanPosterUrl ? { posterUrl: cleanPosterUrl } : {}),
-    audienceType: eventInput.audienceType,
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl, imageType: cleanImageType } : {}),
+    ...(cleanThumbnailUrl ? { thumbnailUrl: cleanThumbnailUrl } : {}),
+    ...(cleanLinkedInteqalId ? { linkedInteqalId: cleanLinkedInteqalId } : {}),
+    ...(cleanLinkedInteqalTitle ? { linkedInteqalTitle: cleanLinkedInteqalTitle } : {}),
+    contactVisibility: cleanContactVisibility,
+    ...(isAdminUser && typeof eventInput.isUrgent === 'boolean'
+      ? { isUrgent: eventInput.isUrgent }
+      : {}),
+    audienceType: normalizeEventAudienceType(eventInput.audienceType),
     eventDate: cleanEventDate,
+    ...(cleanHijriDate ? { hijriDate: cleanHijriDate } : {}),
     ...(cleanExpiredDate ? { expiredDate: cleanExpiredDate } : {}),
     ...(cleanEndDate ? { endDate: cleanEndDate } : {}),
     ...(typeof eventInput.fatehaDays === 'number' &&
@@ -1697,6 +3032,14 @@ export async function saveCommunityEvent(
       : {}),
     ...(cleanStartTime ? { startTime: cleanStartTime } : {}),
     ...(cleanEndTime ? { endTime: cleanEndTime } : {}),
+    ...(computedEndDateTimeMs !== null && Number.isFinite(computedEndDateTimeMs)
+      ? { endDateTime: Timestamp.fromMillis(computedEndDateTimeMs) }
+      : {}),
+    ...(computedExpireAtMs !== null && Number.isFinite(computedExpireAtMs)
+      ? { expireAt: Timestamp.fromMillis(computedExpireAtMs) }
+      : {}),
+    ...(eventInput.repeatWeekly ? { repeatWeekly: true } : {}),
+    ...(eventInput.repeatParentId && isNew ? { repeatParentId: eventInput.repeatParentId } : {}),
     ...(eventInput.preacherName
       ? { preacherName: clampStr(eventInput.preacherName, BLUEPRINT_LIMITS.preacherMax) }
       : {}),
@@ -1704,7 +3047,6 @@ export async function saveCommunityEvent(
     ...(cleanNauhakhwan.length > 0 ? { nauhakhwanNames: cleanNauhakhwan } : {}),
     ...(cleanAnjumanGroups.length > 0 ? { anjumanGroups: cleanAnjumanGroups } : {}),
     ...(cleanOrganizerName ? { organizerName: cleanOrganizerName } : {}),
-    contactNumber: cleanContactNumber,
     ...(cleanCity ? { city: cleanCity } : {}),
     ...(cleanVenueName ? { venueName: cleanVenueName } : {}),
     ...(eventInput.address
@@ -1719,8 +3061,8 @@ export async function saveCommunityEvent(
     ...(eventInput.foodAvailable && eventInput.foodDetails
       ? { foodDetails: clampStr(eventInput.foodDetails, BLUEPRINT_LIMITS.foodDetailsMax) }
       : {}),
-    ...(!isFatehaCategoryId && eventInput.parkingAvailability
-      ? { parkingAvailability: eventInput.parkingAvailability }
+    ...(!isFatehaCategoryId && cleanParkingAvailability
+      ? { parkingAvailability: cleanParkingAvailability }
       : {}),
     ...(eventInput.additionalInfo
       ? { additionalInfo: clampStr(eventInput.additionalInfo, BLUEPRINT_LIMITS.additionalInfoMax) }
@@ -1777,8 +3119,9 @@ export async function saveCommunityEvent(
         paymentStatus: eventInput.paymentStatus,
       };
     }
-    if (eventInput.paymentStatus === 'exempt' && isAdminUser) {
+    if (eventInput.paymentStatus === 'exempt') {
       return {
+        ...paymentBreakdownFields,
         paymentStatus: 'exempt' as const,
         paymentGateway: 'manual_exempt' as const,
       };
@@ -1797,55 +3140,164 @@ export async function saveCommunityEvent(
       }
     : buildUnsettledPaymentPayload();
 
+  const hasVerifiedOrganizerFlag = Boolean(
+    currentUserProfile?.isVerifiedOrganizer === true && currentUserProfile?.isActive !== false
+  );
+  const desiredVisibility: EventVisibility =
+    eventInput.visibility === 'private' ? 'private' : 'public';
+  const prevVisibility: EventVisibility =
+    existingEventDoc?.visibility === 'private' ? 'private' : 'public';
+  const adminAutoApprovePublic =
+    isAdminUser &&
+    desiredVisibility === 'public' &&
+    eventInput.status === 'published';
+
+  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const MAX_DAILY_SUBMISSIONS =
+    typeof currentUserProfile?.dailySubmissionLimit === 'number' &&
+    Number.isInteger(currentUserProfile.dailySubmissionLimit) &&
+    currentUserProfile.dailySubmissionLimit >= 1 &&
+    currentUserProfile.dailySubmissionLimit <= 100
+      ? currentUserProfile.dailySubmissionLimit
+      : 3;
+  const needsQuotaSlot =
+    !isAdminUser &&
+    eventInput.status === 'published' &&
+    (isNew || (existingEventDoc?.status === 'draft' && !existingEventDoc?.submissionQuotaCounted));
+
+  let debugStepHandled = false;
+  const runDebugEventWrite = async (
+    entry: TemporaryWriteLogEntry,
+    writeFn: () => Promise<void>
+  ): Promise<void> => {
+    try {
+      await writeFn();
+    } catch (stepErr) {
+      debugStepHandled = true;
+      logTemporaryEventWriteShape(entry);
+      handleFirestoreError(
+        stepErr,
+        entry.operation === 'create' ? OperationType.CREATE : OperationType.UPDATE,
+        entry.path
+      );
+    }
+  };
   try {
     if (isNew) {
-      await setDoc(ref, {
+      const isNewPrivatePublished =
+        desiredVisibility === 'private' && eventInput.status === 'published';
+      const newPrivateToken =
+        desiredVisibility === 'private'
+          ? eventInput.privateToken && eventInput.privateToken.length >= 16
+            ? eventInput.privateToken
+            : generatePrivateInviteToken()
+          : undefined;
+      const newModerationStatus: ModerationStatus = isNewPrivatePublished
+        ? 'private_live'
+        : adminAutoApprovePublic
+        ? 'approved'
+        : 'pending';
+
+      const baseNewEventDoc = {
         id,
+        userId: currentUser.uid,
         createdBy: currentUser.uid,
         organizerId: currentUser.uid,
         ...commonMutableFields,
         ...newPaymentPayload,
         status: eventInput.status,
-        moderationStatus: 'approved',
+        moderationStatus: newModerationStatus,
+        visibility: desiredVisibility,
+        ...(newPrivateToken ? { privateToken: newPrivateToken } : {}),
+        ...(desiredVisibility === 'private'
+          ? { inviteLinkActive: isNewPrivatePublished }
+          : {}),
+        ...(hasVerifiedOrganizerFlag ? { isVerifiedOrganizer: true } : {}),
         yesCount: 0,
         noCount: 0,
         maybeCount: 0,
         totalResponses: 0,
+        ...(needsQuotaSlot ? { submissionQuotaCounted: true } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-      if (eventInput.status === 'published') {
-        try {
-          const notifCity = cleanCity || 'Mumbai';
-          const placeSuffix = cleanVenueName
-            ? ` at ${cleanVenueName}`
-            : cleanCity
-            ? ` in ${cleanCity}`
-            : '';
-          await publishCityNotification({
-            targetUid: 'all',
-            city: notifCity,
-            title: cleanCity
-              ? `New Event in ${cleanCity}: ${commonMutableFields.title}`
-              : `New Event: ${commonMutableFields.title}`,
-            message: `${commonMutableFields.categoryName}${commonMutableFields.subcategory ? ` (${commonMutableFields.subcategory})` : ''} on ${commonMutableFields.expiredDate || commonMutableFields.eventDate}${placeSuffix}. Confirm your attendance.`,
-            type: 'new_event',
-            eventId: id,
-          });
-        } catch {
-          // Non-blocking notification failure should not fail saved event
+      };
+
+      const contactRef = getPrivateContactDocRef('event', id);
+      const privateContactPayload = {
+        contactNumber: cleanContactNumber,
+        ownerUid: currentUser.uid,
+        updatedAt: serverTimestamp(),
+      };
+
+      // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch/transaction after debugging.
+      if (needsQuotaSlot) {
+        const todayKey = getTodayYyyyMmDd();
+        const dailyPath = `users/${currentUser.uid}/dailySubmissions/${todayKey}`;
+        const dailyRef = doc(db, 'users', currentUser.uid, 'dailySubmissions', todayKey);
+        const dailySnap = await getDoc(dailyRef);
+        const prevCount = dailySnap.exists()
+          ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
+          : 0;
+        if (prevCount >= MAX_DAILY_SUBMISSIONS) {
+          throw new Error(DAILY_LIMIT_ERROR);
         }
+        const dailyPayload = {
+          dateKey: todayKey,
+          count: prevCount + 1,
+          updatedAt: serverTimestamp(),
+        };
+        await runDebugEventWrite(
+          {
+            target: 'dailySubmissions',
+            path: dailyPath,
+            operation: dailySnap.exists() ? 'update' : 'create',
+            payload: dailyPayload,
+          },
+          () => setDoc(dailyRef, dailyPayload)
+        );
+      }
+
+      await runDebugEventWrite(
+        {
+          target: 'events',
+          path: `events/${id}`,
+          operation: 'create',
+          payload: baseNewEventDoc,
+        },
+        () => setDoc(ref, baseNewEventDoc)
+      );
+
+      await runDebugEventWrite(
+        {
+          target: 'private/contact',
+          path: `events/${id}/private/contact`,
+          operation: 'create',
+          payload: privateContactPayload,
+        },
+        () => setDoc(contactRef, privateContactPayload)
+      );
+      primePrivateContactCache('event', id, cleanContactNumber);
+
+      if (isNewPrivatePublished && newPrivateToken) {
+        await upsertPrivateInviteDoc(newPrivateToken, id, currentUser.uid, true);
       }
     } else {
+      const isExistingLiveOrApproved = Boolean(
+        existingEventDoc &&
+          (existingEventDoc.moderationStatus === 'approved' ||
+            existingEventDoc.moderationStatus === 'private_live' ||
+            existingEventDoc.moderationStatus === 'live')
+      );
       const shouldUpdateStatus = Boolean(
         existingEventDoc &&
           eventInput.status !== existingEventDoc.status &&
           (isAdminUser ||
-            eventInput.status === 'draft' ||
-            (eventInput.status === 'published' &&
-              (existingEventDoc.status === 'draft' ||
-                existingEventDoc.paymentStatus === 'paid' ||
-                existingEventDoc.paymentStatus === 'exempt')))
+            (!isExistingLiveOrApproved &&
+              (eventInput.status === 'draft' ||
+                (eventInput.status === 'published' &&
+                  (existingEventDoc.status === 'draft' ||
+                    existingEventDoc.paymentStatus === 'paid' ||
+                    existingEventDoc.paymentStatus === 'exempt')))))
       );
 
       const legacyRepairFields: Record<string, unknown> = {};
@@ -1901,10 +3353,81 @@ export async function saveCommunityEvent(
           ? { [field]: deleteField() }
           : {};
 
-      await updateDoc(ref, {
+      const adminAutoApproveDraftPublish = Boolean(
+        isAdminUser &&
+          desiredVisibility === 'public' &&
+          prevVisibility === 'public' &&
+          existingEventDoc?.status === 'draft' &&
+          eventInput.status === 'published'
+      );
+
+      let visibilityUpdateFields: Record<string, unknown> = {};
+      let inviteSyncPlan:
+        | { mode: 'upsert'; token: string; active: boolean }
+        | { mode: 'deactivate'; token: string }
+        | null = null;
+
+      if (prevVisibility === 'public' && desiredVisibility === 'private') {
+        if (!isAdminUser && existingEventDoc?.moderationStatus === 'rejected') {
+          throw new Error('Rejected listing cannot be switched to Khaas Dawat (Private).');
+        }
+        const token =
+          existingEventDoc?.privateToken && existingEventDoc.privateToken.length >= 16
+            ? existingEventDoc.privateToken
+            : generatePrivateInviteToken();
+        const isPublishedResult =
+          (shouldUpdateStatus ? eventInput.status : existingEventDoc?.status) === 'published';
+        visibilityUpdateFields = {
+          visibility: 'private',
+          privateToken: token,
+          inviteLinkActive: isPublishedResult,
+          moderationStatus: isPublishedResult ? 'private_live' : 'pending',
+        };
+        if (isPublishedResult) {
+          inviteSyncPlan = { mode: 'upsert', token, active: true };
+        }
+      } else if (prevVisibility === 'private' && desiredVisibility === 'public') {
+        visibilityUpdateFields = {
+          visibility: 'public',
+          inviteLinkActive: false,
+          moderationStatus: 'pending',
+        };
+        if (existingEventDoc?.privateToken && existingEventDoc.privateToken.length >= 16) {
+          inviteSyncPlan = { mode: 'deactivate', token: existingEventDoc.privateToken };
+        }
+      } else if (prevVisibility === 'private' && desiredVisibility === 'private') {
+        const token =
+          existingEventDoc?.privateToken && existingEventDoc.privateToken.length >= 16
+            ? existingEventDoc.privateToken
+            : generatePrivateInviteToken();
+        const draftToPub =
+          existingEventDoc?.status === 'draft' && eventInput.status === 'published';
+        const nextActive = draftToPub
+          ? true
+          : typeof eventInput.inviteLinkActive === 'boolean'
+          ? eventInput.inviteLinkActive
+          : existingEventDoc?.inviteLinkActive ?? true;
+        visibilityUpdateFields = {
+          visibility: 'private',
+          privateToken: token,
+          inviteLinkActive: nextActive,
+          ...(draftToPub ? { moderationStatus: 'private_live' } : {}),
+        };
+        if (draftToPub || !existingEventDoc?.privateToken) {
+          inviteSyncPlan = { mode: 'upsert', token, active: nextActive };
+        }
+      } else {
+        visibilityUpdateFields = {
+          visibility: 'public',
+          ...(adminAutoApproveDraftPublish ? { moderationStatus: 'approved' as const } : {}),
+        };
+      }
+
+      const baseUpdatePayload = {
         ...legacyRepairFields,
         ...commonMutableFields,
         ...(shouldUpdateStatus ? { status: eventInput.status } : {}),
+        ...visibilityUpdateFields,
         ...(!shouldPreserveExistingPayment ? newPaymentPayload : {}),
         ...(hasNewPublishPayment ? deleteIfPresent('paymentFailureReason') : {}),
         ...(cleanFatherName ? {} : deleteIfPresent('fatherName')),
@@ -1912,8 +3435,15 @@ export async function saveCommunityEvent(
         ...(cleanDeceasedGender ? {} : deleteIfPresent('deceasedGender')),
         ...(cleanDeceasedName ? {} : deleteIfPresent('deceasedName')),
         ...(cleanDeceasedFatherName ? {} : deleteIfPresent('deceasedFatherName')),
-        ...(eventInput.subcategory ? {} : deleteIfPresent('subcategory')),
+        ...(cleanSubcategory ? {} : deleteIfPresent('subcategory')),
+        ...(cleanSubcategoryCustomName ? {} : deleteIfPresent('subcategoryCustomName')),
         ...(cleanPosterUrl ? {} : deleteIfPresent('posterUrl')),
+        ...(cleanImageUrl ? {} : deleteIfPresent('imageUrl')),
+        ...(cleanImageUrl ? {} : deleteIfPresent('imageType')),
+        ...(cleanThumbnailUrl ? {} : deleteIfPresent('thumbnailUrl')),
+        ...(cleanLinkedInteqalId ? {} : deleteIfPresent('linkedInteqalId')),
+        ...(cleanLinkedInteqalTitle ? {} : deleteIfPresent('linkedInteqalTitle')),
+        ...(cleanHijriDate ? {} : deleteIfPresent('hijriDate')),
         ...(cleanExpiredDate ? {} : deleteIfPresent('expiredDate')),
         ...(cleanEndDate ? {} : deleteIfPresent('endDate')),
         ...(typeof eventInput.fatehaDays === 'number' &&
@@ -1928,6 +3458,8 @@ export async function saveCommunityEvent(
         ...(cleanNauhakhwan.length > 0 ? {} : deleteIfPresent('nauhakhwanNames')),
         ...(cleanAnjumanGroups.length > 0 ? {} : deleteIfPresent('anjumanGroups')),
         ...(cleanOrganizerName ? {} : deleteIfPresent('organizerName')),
+        ...deleteIfPresent('contactNumber'),
+        ...deleteIfPresent('showContactPublicly'),
         ...(cleanCity ? {} : deleteIfPresent('city')),
         ...(cleanVenueName ? {} : deleteIfPresent('venueName')),
         ...(eventInput.address ? {} : deleteIfPresent('address')),
@@ -1935,11 +3467,118 @@ export async function saveCommunityEvent(
         ...(resolvedLat !== undefined ? {} : deleteIfPresent('latitude')),
         ...(resolvedLng !== undefined ? {} : deleteIfPresent('longitude')),
         ...(eventInput.foodAvailable && eventInput.foodDetails ? {} : deleteIfPresent('foodDetails')),
-        ...(!isFatehaCategoryId && eventInput.parkingAvailability ? {} : deleteIfPresent('parkingAvailability')),
+        ...(!isFatehaCategoryId && cleanParkingAvailability ? {} : deleteIfPresent('parkingAvailability')),
         ...(eventInput.additionalInfo ? {} : deleteIfPresent('additionalInfo')),
+        ...(eventInput.repeatWeekly
+          ? computedEndDateTimeMs !== null && computedEndDateTimeMs > Date.now()
+            ? { repeatNextCreated: false }
+            : {}
+          : {
+              ...deleteIfPresent('repeatWeekly'),
+              ...deleteIfPresent('repeatNextCreated'),
+            }),
         updatedAt: serverTimestamp(),
-      });
-      if (existingEventDoc?.status === 'draft' && eventInput.status === 'cancelled') {
+      };
+
+      const contactRef = getPrivateContactDocRef('event', id);
+      const privateContactPayload = {
+        contactNumber: cleanContactNumber,
+        ownerUid: existingEventDoc?.organizerId || currentUser.uid,
+        updatedAt: serverTimestamp(),
+      };
+
+      // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch/transaction after debugging.
+      let eventUpdatePayload: Record<string, unknown> = baseUpdatePayload;
+      if (needsQuotaSlot) {
+        const todayKey = getTodayYyyyMmDd();
+        const dailyPath = `users/${currentUser.uid}/dailySubmissions/${todayKey}`;
+        const dailyRef = doc(db, 'users', currentUser.uid, 'dailySubmissions', todayKey);
+        const [dailySnap, latestEventSnap] = await Promise.all([
+          getDoc(dailyRef),
+          getDoc(ref),
+        ]);
+        if (!latestEventSnap.exists()) {
+          throw new Error(
+            `The event you are trying to update could not be found (ID: ${id}).`
+          );
+        }
+        const latestEvent = latestEventSnap.data() as CommunityEvent;
+        const stillNeedsSlot =
+          latestEvent.status === 'draft' && !latestEvent.submissionQuotaCounted;
+        if (stillNeedsSlot) {
+          const prevCount = dailySnap.exists()
+            ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
+            : 0;
+          if (prevCount >= MAX_DAILY_SUBMISSIONS) {
+            throw new Error(DAILY_LIMIT_ERROR);
+          }
+          const dailyPayload = {
+            dateKey: todayKey,
+            count: prevCount + 1,
+            updatedAt: serverTimestamp(),
+          };
+          await runDebugEventWrite(
+            {
+              target: 'dailySubmissions',
+              path: dailyPath,
+              operation: dailySnap.exists() ? 'update' : 'create',
+              payload: dailyPayload,
+            },
+            () => setDoc(dailyRef, dailyPayload)
+          );
+          eventUpdatePayload = {
+            ...baseUpdatePayload,
+            submissionQuotaCounted: true,
+          };
+        }
+      }
+
+      await runDebugEventWrite(
+        {
+          target: 'events',
+          path: `events/${id}`,
+          operation: 'update',
+          payload: eventUpdatePayload,
+        },
+        () => updateDoc(ref, eventUpdatePayload)
+      );
+
+      await runDebugEventWrite(
+        {
+          target: 'private/contact',
+          path: `events/${id}/private/contact`,
+          operation: 'update',
+          payload: privateContactPayload,
+        },
+        () => setDoc(contactRef, privateContactPayload)
+      );
+      primePrivateContactCache('event', id, cleanContactNumber);
+
+      if (inviteSyncPlan) {
+        try {
+          if (inviteSyncPlan.mode === 'upsert') {
+            await upsertPrivateInviteDoc(
+              inviteSyncPlan.token,
+              id,
+              existingEventDoc?.organizerId || currentUser.uid,
+              inviteSyncPlan.active
+            );
+          } else {
+            await updateDoc(doc(db, 'privateInvites', inviteSyncPlan.token), {
+              isActive: false,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch {
+          // Non-blocking sync fallback if old invite doc did not exist
+        }
+      }
+
+      if (
+        desiredVisibility !== 'private' &&
+        existingEventDoc?.status === 'draft' &&
+        eventInput.status === 'cancelled'
+      ) {
         try {
           const notifCity = cleanCity || 'Mumbai';
           const cancelPlace = cleanVenueName || cleanCity || 'the scheduled venue';
@@ -1958,6 +3597,13 @@ export async function saveCommunityEvent(
     }
     return id;
   } catch (err) {
+    if (
+      debugStepHandled ||
+      (err instanceof Error &&
+        (err.message === DAILY_LIMIT_ERROR || err.message === BLOCKED_USER_ERROR))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `events/${id}`);
   }
 }
@@ -2015,7 +3661,13 @@ export async function submitBusinessAdRequest(
       ...(input.businessName ? { businessName: clampStr(input.businessName, 120) } : {}),
       ...(input.businessCategory ? { businessCategory: clampStr(input.businessCategory, 80) } : {}),
       ...(input.contactDetails ? { contactDetails: clampStr(input.contactDetails, 160) } : {}),
-      imageUrl: clampStr(input.imageUrl, BLUEPRINT_LIMITS.bannerImageMax),
+      imageUrl: clampStr(input.mobileImageUrl || input.imageUrl, BLUEPRINT_LIMITS.bannerImageMax),
+      ...(input.mobileImageUrl
+        ? { mobileImageUrl: clampStr(input.mobileImageUrl, BLUEPRINT_LIMITS.bannerImageMax) }
+        : {}),
+      ...(input.desktopImageUrl
+        ? { desktopImageUrl: clampStr(input.desktopImageUrl, BLUEPRINT_LIMITS.bannerImageMax) }
+        : {}),
       ...(safeLinkUrl ? { linkUrl: clampStr(safeLinkUrl, 400) } : {}),
       city: clampStr(input.city, 80),
       startDate: input.startDate,
@@ -2072,20 +3724,74 @@ export async function submitDonation(
   }
 }
 
-// Submit & Publish Paid Inteqal Announcement
+// Submit Inteqal Announcement (Urgent Admin Approval Queue for members, instant for Admin)
 export async function submitInteqalAnnouncement(
   input: Omit<
     InteqalAnnouncement,
-    'id' | 'paymentReference' | 'paymentStatus' | 'status' | 'expiresAt' | 'createdAt' | 'updatedAt'
-  >
+    'id' | 'paymentReference' | 'paymentStatus' | 'status' | 'moderationStatus' | 'expiresAt' | 'createdAt' | 'updatedAt'
+  > & {
+    paymentStatus?: 'paid' | 'exempt';
+  }
 ): Promise<InteqalAnnouncement> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in with your verified account before submitting an Inteqal announcement.');
+  }
+
+  const isAdminActor = await checkIsAdmin(currentUser.uid, currentUser.email);
+  let currentUserProfile: UserProfile | null = null;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
+    if (userSnap.exists()) {
+      currentUserProfile = userSnap.data() as UserProfile;
+    }
+  } catch {
+    // Non-blocking read fallback
+  }
+  const BLOCKED_USER_ERROR = 'Your account is blocked by Admin. You cannot post or submit listings.';
+  if (!isAdminActor && currentUserProfile?.isActive === false) {
+    throw new Error(BLOCKED_USER_ERROR);
+  }
+  const isVerifiedOrgUser = Boolean(
+    currentUserProfile?.isVerifiedOrganizer === true && currentUserProfile?.isActive !== false
+  );
+  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const MAX_DAILY_SUBMISSIONS =
+    typeof currentUserProfile?.dailySubmissionLimit === 'number' &&
+    Number.isInteger(currentUserProfile.dailySubmissionLimit) &&
+    currentUserProfile.dailySubmissionLimit >= 1 &&
+    currentUserProfile.dailySubmissionLimit <= 100
+      ? currentUserProfile.dailySubmissionLimit
+      : 3;
+
   const id = sanitizeDocId('inteqal');
-  const paymentReference = `SHU-INT-${Date.now().toString(36).toUpperCase()}`;
-  const cleanPhoto = clampStr(input.photoUrl, BLUEPRINT_LIMITS.inteqalPhotoMax);
+  const isExempt = input.paymentStatus === 'exempt' || input.paymentAmountInr <= 0;
+  const paymentReference = isExempt
+    ? `SHU-INT-FREE-${Date.now().toString(36).toUpperCase()}`
+    : `SHU-INT-${Date.now().toString(36).toUpperCase()}`;
+
+  const rawImage = input.imageUrl || input.photoUrl;
+  const cleanImageUrl = sanitizeEventImageUrl(
+    rawImage,
+    BLUEPRINT_LIMITS.inteqalPhotoMax,
+    'Marhoom / Marhooma portrait photo'
+  );
+  const cleanThumbnailUrl = sanitizeEventImageUrl(
+    input.thumbnailUrl,
+    BLUEPRINT_LIMITS.thumbnailMax,
+    'Portrait thumbnail'
+  );
   const cleanAge = clampStr(input.age, BLUEPRINT_LIMITS.inteqalAgeMax);
   const cleanBirthDate = clampStr(input.birthDate, 10);
+  const cleanInteqalDate = isValidYyyyMmDd(input.inteqalDate) ? input.inteqalDate.trim() : '';
+  const cleanJanazaPlace = clampStr(input.janazaPlace, BLUEPRINT_LIMITS.inteqalJanazaPlaceMax);
   const cleanCondolence = clampStr(input.condolenceNotice, BLUEPRINT_LIMITS.inteqalNoticeMax);
+  const cleanParkingNote = clampStr(input.parkingNote, BLUEPRINT_LIMITS.inteqalParkingNoteMax);
   const cleanBurialTime = clampStr(input.burialTime, BLUEPRINT_LIMITS.inteqalBurialTimeMax);
+  const cleanMotherOrFather = clampStr(
+    input.motherOrFatherName || input.fatherName,
+    BLUEPRINT_LIMITS.inteqalNameMax
+  );
 
   await validateEventDatesBeforeSave({
     kind: 'inteqal',
@@ -2098,42 +3804,101 @@ export async function submitInteqalAnnouncement(
   }
   const expiresAtTimestamp = Timestamp.fromMillis(expiresAtMs);
 
+  const autoApprove = isAdminActor;
+  const nextStatus: InteqalAnnouncement['status'] = autoApprove ? 'published' : 'pending';
+  const nextModerationStatus: ModerationStatus = autoApprove ? 'approved' : 'pending';
+  const cleanApplicantContact = clampStr(input.applicantContact, BLUEPRINT_LIMITS.contactMax);
+  if (cleanApplicantContact.length < 6) {
+    throw new Error('Please enter a valid family contact number (at least 6 characters).');
+  }
+  const cleanContactVisibility: ContactVisibility = normalizeContactVisibility(input);
+
   const record: InteqalAnnouncement = {
     id,
     deceasedName: clampStr(input.deceasedName, BLUEPRINT_LIMITS.inteqalNameMax),
-    fatherName: clampStr(input.fatherName, BLUEPRINT_LIMITS.inteqalNameMax),
-    ...(cleanPhoto ? { photoUrl: cleanPhoto } : {}),
+    fatherName: cleanMotherOrFather,
+    ...(cleanMotherOrFather ? { motherOrFatherName: cleanMotherOrFather } : {}),
+    ...(cleanImageUrl && !cleanImageUrl.startsWith('data:') ? { photoUrl: cleanImageUrl } : {}),
+    ...(cleanImageUrl ? { imageUrl: cleanImageUrl, imageType: 'portrait' as const } : {}),
+    ...(cleanThumbnailUrl ? { thumbnailUrl: cleanThumbnailUrl } : {}),
     ...(cleanAge ? { age: cleanAge } : {}),
     ...(cleanBirthDate ? { birthDate: cleanBirthDate } : {}),
+    ...(cleanInteqalDate ? { inteqalDate: cleanInteqalDate } : {}),
     gender: input.gender,
     burialDate: input.burialDate,
     burialTime: cleanBurialTime,
+    ...(cleanJanazaPlace ? { janazaPlace: cleanJanazaPlace } : {}),
     applicantName: clampStr(input.applicantName, BLUEPRINT_LIMITS.inteqalNameMax),
-    applicantContact: clampStr(input.applicantContact, BLUEPRINT_LIMITS.contactMax),
     applicantRelation: clampStr(input.applicantRelation, BLUEPRINT_LIMITS.inteqalRelationMax),
+    contactVisibility: cleanContactVisibility,
     requestNamazEWehshat: Boolean(input.requestNamazEWehshat),
     graveyardName: clampStr(input.graveyardName, BLUEPRINT_LIMITS.inteqalGraveyardMax),
     graveyardLocation: clampStr(input.graveyardLocation, BLUEPRINT_LIMITS.inteqalLocationMax),
     city: clampStr(input.city, BLUEPRINT_LIMITS.cityMax) || 'Mumbai',
     ...(cleanCondolence ? { condolenceNotice: cleanCondolence } : {}),
     ...(input.parkingAvailability ? { parkingAvailability: input.parkingAvailability } : {}),
-    paymentAmountInr: Math.max(51, Math.round(input.paymentAmountInr)),
-    paymentMethod: input.paymentMethod,
+    ...(cleanParkingNote ? { parkingNote: cleanParkingNote } : {}),
+    paymentAmountInr: isExempt ? 0 : Math.max(51, Math.round(input.paymentAmountInr)),
+    ...(!isExempt && input.paymentMethod ? { paymentMethod: input.paymentMethod } : {}),
     paymentReference,
-    paymentStatus: 'paid',
-    status: 'published',
+    paymentStatus: isExempt ? 'exempt' : 'paid',
+    status: nextStatus,
+    moderationStatus: nextModerationStatus,
+    isUrgent: isAdminActor,
+    ...(isVerifiedOrgUser ? { isVerifiedOrganizer: true } : {}),
     expiresAt: expiresAtTimestamp,
-    submittedByUid: input.submittedByUid,
+    expireAt: expiresAtTimestamp,
+    submittedByUid: currentUser.uid,
+  };
+
+  const inteqalRef = doc(db, 'inteqalAnnouncements', id);
+  const contactRef = getPrivateContactDocRef('inteqal', id);
+  const inteqalPayload = {
+    ...record,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const privateContactPayload = {
+    contactNumber: cleanApplicantContact,
+    ownerUid: currentUser.uid,
+    updatedAt: serverTimestamp(),
   };
 
   try {
-    await setDoc(doc(db, 'inteqalAnnouncements', id), {
-      ...record,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (!isAdminActor && isVerifiedOrgUser) {
+      const todayKey = getTodayYyyyMmDd();
+      const dailyRef = doc(db, 'users', currentUser.uid, 'dailySubmissions', todayKey);
+      await runTransaction(db, async (tx) => {
+        const dailySnap = await tx.get(dailyRef);
+        const prevCount = dailySnap.exists()
+          ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
+          : 0;
+        if (prevCount >= MAX_DAILY_SUBMISSIONS) {
+          throw new Error(DAILY_LIMIT_ERROR);
+        }
+        tx.set(dailyRef, {
+          dateKey: todayKey,
+          count: prevCount + 1,
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(inteqalRef, inteqalPayload);
+        tx.set(contactRef, privateContactPayload);
+      });
+    } else {
+      const batch = writeBatch(db);
+      batch.set(inteqalRef, inteqalPayload);
+      batch.set(contactRef, privateContactPayload);
+      await batch.commit();
+    }
+    primePrivateContactCache('inteqal', id, cleanApplicantContact);
     return record;
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message === DAILY_LIMIT_ERROR || err.message === BLOCKED_USER_ERROR)
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.CREATE, `inteqalAnnouncements/${id}`);
   }
 }
@@ -2142,24 +3907,33 @@ export type InteqalEditableFields = Pick<
   InteqalAnnouncement,
   | 'deceasedName'
   | 'fatherName'
+  | 'motherOrFatherName'
   | 'photoUrl'
+  | 'imageUrl'
+  | 'thumbnailUrl'
+  | 'imageType'
   | 'age'
   | 'birthDate'
+  | 'inteqalDate'
   | 'gender'
   | 'burialDate'
   | 'burialTime'
+  | 'janazaPlace'
   | 'applicantName'
   | 'applicantContact'
   | 'applicantRelation'
+  | 'showContactPublicly'
+  | 'contactVisibility'
   | 'requestNamazEWehshat'
   | 'graveyardName'
   | 'graveyardLocation'
   | 'city'
   | 'condolenceNotice'
   | 'parkingAvailability'
+  | 'parkingNote'
 >;
 
-// Update Existing Inteqal Announcement (Original Publisher Only — Recalculates 24h IST Expiry)
+// Update Existing Inteqal Announcement (Original Publisher or Admin — Recalculates 24h IST Expiry)
 export async function updateInteqalAnnouncement(
   announcementId: string,
   input: InteqalEditableFields
@@ -2186,11 +3960,34 @@ export async function updateInteqalAnnouncement(
     throw new Error('Archived Inteqal listings can only be restored by an administrator.');
   }
 
-  const cleanPhoto = clampStr(input.photoUrl, BLUEPRINT_LIMITS.inteqalPhotoMax);
+  const rawImage = input.imageUrl || input.photoUrl;
+  const cleanImageUrl = sanitizeEventImageUrl(
+    rawImage,
+    BLUEPRINT_LIMITS.inteqalPhotoMax,
+    'Marhoom / Marhooma portrait photo'
+  );
+  const cleanThumbnailUrl = sanitizeEventImageUrl(
+    input.thumbnailUrl,
+    BLUEPRINT_LIMITS.thumbnailMax,
+    'Portrait thumbnail'
+  );
+  const cleanPhotoUrl = cleanImageUrl && !cleanImageUrl.startsWith('data:') ? cleanImageUrl : '';
   const cleanAge = clampStr(input.age, BLUEPRINT_LIMITS.inteqalAgeMax);
   const cleanBirthDate = clampStr(input.birthDate, 10);
+  const cleanInteqalDate = isValidYyyyMmDd(input.inteqalDate) ? input.inteqalDate.trim() : '';
+  const cleanJanazaPlace = clampStr(input.janazaPlace, BLUEPRINT_LIMITS.inteqalJanazaPlaceMax);
   const cleanCondolence = clampStr(input.condolenceNotice, BLUEPRINT_LIMITS.inteqalNoticeMax);
+  const cleanParkingNote = clampStr(input.parkingNote, BLUEPRINT_LIMITS.inteqalParkingNoteMax);
   const cleanBurialTime = clampStr(input.burialTime, BLUEPRINT_LIMITS.inteqalBurialTimeMax);
+  const cleanMotherOrFather = clampStr(
+    input.motherOrFatherName || input.fatherName,
+    BLUEPRINT_LIMITS.inteqalNameMax
+  );
+  const cleanApplicantContact = clampStr(input.applicantContact, BLUEPRINT_LIMITS.contactMax);
+  if (cleanApplicantContact.length < 6) {
+    throw new Error('Please enter a valid family contact number (at least 6 characters).');
+  }
+  const cleanContactVisibility: ContactVisibility = normalizeContactVisibility(input);
 
   await validateEventDatesBeforeSave({
     kind: 'inteqal',
@@ -2203,17 +4000,22 @@ export async function updateInteqalAnnouncement(
   }
   const expiresAtTimestamp = Timestamp.fromMillis(expiresAtMs);
   const nextStatus: InteqalAnnouncement['status'] =
-    expiresAtMs > Date.now() ? 'published' : 'expired';
+    existing.status === 'pending'
+      ? 'pending'
+      : expiresAtMs > Date.now()
+      ? 'published'
+      : 'expired';
 
   const updatedFields = {
     deceasedName: clampStr(input.deceasedName, BLUEPRINT_LIMITS.inteqalNameMax),
-    fatherName: clampStr(input.fatherName, BLUEPRINT_LIMITS.inteqalNameMax),
+    fatherName: cleanMotherOrFather,
+    motherOrFatherName: cleanMotherOrFather,
     gender: input.gender,
     burialDate: input.burialDate,
     burialTime: cleanBurialTime,
     applicantName: clampStr(input.applicantName, BLUEPRINT_LIMITS.inteqalNameMax),
-    applicantContact: clampStr(input.applicantContact, BLUEPRINT_LIMITS.contactMax),
     applicantRelation: clampStr(input.applicantRelation, BLUEPRINT_LIMITS.inteqalRelationMax),
+    contactVisibility: cleanContactVisibility,
     requestNamazEWehshat: Boolean(input.requestNamazEWehshat),
     graveyardName: clampStr(input.graveyardName, BLUEPRINT_LIMITS.inteqalGraveyardMax),
     graveyardLocation: clampStr(input.graveyardLocation, BLUEPRINT_LIMITS.inteqalLocationMax),
@@ -2221,37 +4023,135 @@ export async function updateInteqalAnnouncement(
   };
 
   try {
-    await updateDoc(ref, {
+    const contactRef = getPrivateContactDocRef('inteqal', announcementId);
+    const batch = writeBatch(db);
+    batch.update(ref, {
       ...updatedFields,
-      ...(cleanPhoto ? { photoUrl: cleanPhoto } : { photoUrl: deleteField() }),
+      ...(Object.prototype.hasOwnProperty.call(existing, 'applicantContact')
+        ? { applicantContact: deleteField() }
+        : {}),
+      ...(Object.prototype.hasOwnProperty.call(existing, 'showContactPublicly')
+        ? { showContactPublicly: deleteField() }
+        : {}),
+      ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : { photoUrl: deleteField() }),
+      ...(cleanImageUrl ? { imageUrl: cleanImageUrl, imageType: 'portrait' } : { imageUrl: deleteField(), imageType: deleteField() }),
+      ...(cleanThumbnailUrl ? { thumbnailUrl: cleanThumbnailUrl } : { thumbnailUrl: deleteField() }),
       ...(cleanAge ? { age: cleanAge } : { age: deleteField() }),
       ...(cleanBirthDate ? { birthDate: cleanBirthDate } : { birthDate: deleteField() }),
+      ...(cleanInteqalDate ? { inteqalDate: cleanInteqalDate } : { inteqalDate: deleteField() }),
+      ...(cleanJanazaPlace ? { janazaPlace: cleanJanazaPlace } : { janazaPlace: deleteField() }),
       ...(cleanCondolence ? { condolenceNotice: cleanCondolence } : { condolenceNotice: deleteField() }),
       ...(input.parkingAvailability
         ? { parkingAvailability: input.parkingAvailability }
         : { parkingAvailability: deleteField() }),
+      ...(cleanParkingNote ? { parkingNote: cleanParkingNote } : { parkingNote: deleteField() }),
       expiresAt: expiresAtTimestamp,
+      expireAt: expiresAtTimestamp,
       status: nextStatus,
       updatedAt: serverTimestamp(),
     });
+    batch.set(contactRef, {
+      contactNumber: cleanApplicantContact,
+      ownerUid: existing.submittedByUid || currentUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    primePrivateContactCache('inteqal', announcementId, cleanApplicantContact);
 
     const merged: InteqalAnnouncement = {
       ...existing,
       ...updatedFields,
-      ...(cleanPhoto ? { photoUrl: cleanPhoto } : {}),
+      ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : {}),
+      ...(cleanImageUrl ? { imageUrl: cleanImageUrl, imageType: 'portrait' } : {}),
+      ...(cleanThumbnailUrl ? { thumbnailUrl: cleanThumbnailUrl } : {}),
       ...(cleanAge ? { age: cleanAge } : {}),
       ...(cleanBirthDate ? { birthDate: cleanBirthDate } : {}),
+      ...(cleanInteqalDate ? { inteqalDate: cleanInteqalDate } : {}),
+      ...(cleanJanazaPlace ? { janazaPlace: cleanJanazaPlace } : {}),
       ...(cleanCondolence ? { condolenceNotice: cleanCondolence } : {}),
       ...(input.parkingAvailability ? { parkingAvailability: input.parkingAvailability } : {}),
+      ...(cleanParkingNote ? { parkingNote: cleanParkingNote } : {}),
       expiresAt: expiresAtTimestamp,
+      expireAt: expiresAtTimestamp,
       status: nextStatus,
     };
-    if (!cleanPhoto) delete merged.photoUrl;
+    delete merged.applicantContact;
+    delete merged.showContactPublicly;
+    if (!cleanPhotoUrl) delete merged.photoUrl;
+    if (!cleanImageUrl) {
+      delete merged.imageUrl;
+      delete merged.imageType;
+    }
+    if (!cleanThumbnailUrl) delete merged.thumbnailUrl;
     if (!cleanAge) delete merged.age;
     if (!cleanBirthDate) delete merged.birthDate;
+    if (!cleanInteqalDate) delete merged.inteqalDate;
+    if (!cleanJanazaPlace) delete merged.janazaPlace;
     if (!cleanCondolence) delete merged.condolenceNotice;
     if (!input.parkingAvailability) delete merged.parkingAvailability;
+    if (!cleanParkingNote) delete merged.parkingNote;
     return merged;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `inteqalAnnouncements/${announcementId}`);
+  }
+}
+
+export async function adminUpdateInteqalModeration(
+  announcementId: string,
+  moderationStatus: 'approved' | 'rejected',
+  rejectionReason?: string
+): Promise<void> {
+  try {
+    const ref = doc(db, 'inteqalAnnouncements', announcementId);
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? (snap.data() as InteqalAnnouncement) : null;
+    const cleanReason = clampStr(rejectionReason, BLUEPRINT_LIMITS.rejectionReasonMax);
+
+    let nextStatus: InteqalAnnouncement['status'] =
+      moderationStatus === 'rejected' ? 'rejected' : 'published';
+    if (moderationStatus === 'approved' && existing) {
+      const expMs = getInteqalExpiryMs(existing);
+      if (expMs !== null && Date.now() >= expMs) {
+        nextStatus = 'expired';
+      }
+    }
+
+    await updateDoc(ref, {
+      moderationStatus,
+      status: nextStatus,
+      ...(moderationStatus === 'rejected' && cleanReason
+        ? { rejectionReason: cleanReason }
+        : { rejectionReason: deleteField() }),
+      updatedAt: serverTimestamp(),
+    });
+
+    await recordModerationHistory({
+      targetType: 'inteqal',
+      targetId: announcementId,
+      targetTitle: existing?.deceasedName || 'Inteqal Announcement',
+      categoryLabel: 'Inteqal (Urgent)',
+      action: moderationStatus,
+      changesSummary:
+        moderationStatus === 'approved'
+          ? `Approved Urgent Inteqal announcement (${existing?.city || 'India'}).`
+          : `Rejected Inteqal announcement.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+    });
+
+    if (existing?.submittedByUid) {
+      void publishCityNotification({
+        targetUid: existing.submittedByUid,
+        city: existing.city || 'Mumbai',
+        title:
+          moderationStatus === 'approved'
+            ? `Inteqal Approved: ${existing.deceasedName}`
+            : `Inteqal Update: ${existing.deceasedName}`,
+        message:
+          moderationStatus === 'approved'
+            ? `Your Urgent Inteqal announcement for ${existing.deceasedName} is now live.`
+            : `Your Inteqal submission was not approved.${cleanReason ? ` Reason: ${cleanReason}` : ''}`,
+        type: moderationStatus === 'approved' ? 'announcement' : 'update',
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `inteqalAnnouncements/${announcementId}`);
   }
@@ -2267,6 +4167,7 @@ export async function adminUpdateInteqalStatus(
     const existing = snap.exists() ? (snap.data() as InteqalAnnouncement) : null;
     await updateDoc(ref, {
       status,
+      ...(status === 'published' ? { moderationStatus: 'approved', rejectionReason: deleteField() } : {}),
       updatedAt: serverTimestamp(),
     });
     const action: ModerationActionType =
@@ -2290,7 +4191,20 @@ export async function deleteInteqalAnnouncement(announcementId: string): Promise
     throw new Error('Please sign in with your verified account before deleting an Inteqal listing.');
   }
   try {
-    await deleteDoc(doc(db, 'inteqalAnnouncements', announcementId));
+    const ref = doc(db, 'inteqalAnnouncements', announcementId);
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? (snap.data() as InteqalAnnouncement) : null;
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+    if (isAdminUser) {
+      await cascadeDeleteInteqalRelations(announcementId);
+    } else {
+      await deleteDoc(getPrivateContactDocRef('inteqal', announcementId)).catch(() => undefined);
+    }
+    clearPrivateContactCache('inteqal', announcementId);
+    await deleteDoc(ref);
+    if (existing) {
+      await deleteListingStoragePhotos([existing.photoUrl, existing.imageUrl, existing.thumbnailUrl]);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `inteqalAnnouncements/${announcementId}`);
   }
@@ -2301,7 +4215,11 @@ export async function adminDeleteInteqalAnnouncement(announcementId: string): Pr
     const ref = doc(db, 'inteqalAnnouncements', announcementId);
     const snap = await getDoc(ref);
     const existing = snap.exists() ? (snap.data() as InteqalAnnouncement) : null;
+    await cascadeDeleteInteqalRelations(announcementId);
     await deleteDoc(ref);
+    if (existing) {
+      await deleteListingStoragePhotos([existing.photoUrl, existing.imageUrl, existing.thumbnailUrl]);
+    }
     await recordModerationHistory({
       targetType: 'inteqal',
       targetId: announcementId,
@@ -2533,7 +4451,22 @@ export async function adminSaveCity(city: Omit<CityItem, 'createdAt'>, isNew: bo
 
 export async function adminUpdateBanner(
   bannerId: string,
-  updates: Partial<Pick<PromotionalBanner, 'status' | 'startDate' | 'endDate' | 'placement' | 'linkUrl'>>
+  updates: Partial<
+    Pick<
+      PromotionalBanner,
+      | 'status'
+      | 'startDate'
+      | 'endDate'
+      | 'placement'
+      | 'linkUrl'
+      | 'title'
+      | 'subtitle'
+      | 'businessName'
+      | 'imageUrl'
+      | 'mobileImageUrl'
+      | 'desktopImageUrl'
+    >
+  >
 ): Promise<void> {
   try {
     const payload: Record<string, unknown> = {
@@ -2543,6 +4476,29 @@ export async function adminUpdateBanner(
     if (updates.startDate !== undefined) payload.startDate = updates.startDate;
     if (updates.endDate !== undefined) payload.endDate = updates.endDate;
     if (updates.placement !== undefined) payload.placement = updates.placement;
+    if (updates.title !== undefined) payload.title = clampStr(updates.title, 120);
+    if (updates.subtitle !== undefined) {
+      const cleanSub = clampStr(updates.subtitle, 220);
+      payload.subtitle = cleanSub ? cleanSub : deleteField();
+    }
+    if (updates.businessName !== undefined) {
+      const cleanBiz = clampStr(updates.businessName, 120);
+      payload.businessName = cleanBiz ? cleanBiz : deleteField();
+    }
+    if (updates.mobileImageUrl !== undefined) {
+      const cleanMobile = clampStr(updates.mobileImageUrl, BLUEPRINT_LIMITS.bannerImageMax);
+      if (cleanMobile) {
+        payload.mobileImageUrl = cleanMobile;
+        payload.imageUrl = cleanMobile;
+      }
+    } else if (updates.imageUrl !== undefined) {
+      const cleanImg = clampStr(updates.imageUrl, BLUEPRINT_LIMITS.bannerImageMax);
+      if (cleanImg) payload.imageUrl = cleanImg;
+    }
+    if (updates.desktopImageUrl !== undefined) {
+      const cleanDesktop = clampStr(updates.desktopImageUrl, BLUEPRINT_LIMITS.bannerImageMax);
+      payload.desktopImageUrl = cleanDesktop ? cleanDesktop : deleteField();
+    }
     if (updates.linkUrl !== undefined) {
       const trimmed = updates.linkUrl.trim();
       if (!trimmed) {
@@ -2571,18 +4527,115 @@ export async function adminDeleteBanner(bannerId: string): Promise<void> {
 
 export async function adminUpdateEventModeration(
   eventId: string,
-  updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus'>>
+  updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus' | 'rejectionReason'>>
 ): Promise<void> {
   try {
     const ref = doc(db, 'events', eventId);
     const snap = await getDoc(ref);
     const existing = snap.exists() ? (snap.data() as CommunityEvent) : null;
     const legacyPatch = buildLegacyEventRepairPatch(eventId, existing);
+    const normalizedUpdates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus' | 'rejectionReason'>> = {
+      ...updates,
+      ...(existing?.visibility === 'private' && updates.moderationStatus === 'approved'
+        ? { moderationStatus: 'private_live' }
+        : {}),
+    };
+    const { rejectionReason: rawRejectionReason, ...restUpdates } = normalizedUpdates;
+    const cleanReason = clampStr(rawRejectionReason, BLUEPRINT_LIMITS.rejectionReasonMax);
+
+    const rejectionPatch: Record<string, unknown> =
+      normalizedUpdates.moderationStatus === 'rejected'
+        ? cleanReason
+          ? { rejectionReason: cleanReason }
+          : { rejectionReason: deleteField() }
+        : normalizedUpdates.moderationStatus === 'approved' ||
+          normalizedUpdates.moderationStatus === 'pending' ||
+          normalizedUpdates.moderationStatus === 'private_live'
+        ? { rejectionReason: deleteField() }
+        : {};
+
     await updateDoc(ref, {
       ...legacyPatch,
-      ...updates,
+      ...restUpdates,
+      ...rejectionPatch,
       updatedAt: serverTimestamp(),
     });
+
+    const resultingStatus = normalizedUpdates.status || existing?.status;
+    const creatorUid = existing?.createdBy || existing?.organizerId || '';
+
+    if (
+      existing &&
+      existing.visibility !== 'private' &&
+      normalizedUpdates.moderationStatus === 'approved' &&
+      existing.moderationStatus !== 'approved'
+    ) {
+      if (resultingStatus === 'published') {
+        try {
+          const notifCity = existing.city || 'Mumbai';
+          const placeSuffix = existing.venueName
+            ? ` at ${existing.venueName}`
+            : existing.city
+            ? ` in ${existing.city}`
+            : '';
+          await publishCityNotification({
+            targetUid: 'all',
+            city: notifCity,
+            title: existing.city
+              ? `New Event in ${existing.city}: ${existing.title}`
+              : `New Event: ${existing.title}`,
+            message: `${existing.categoryName}${existing.subcategory ? ` (${existing.subcategory})` : ''} on ${existing.expiredDate || existing.eventDate}${placeSuffix}. Confirm your attendance.`,
+            type: 'new_event',
+            eventId,
+          });
+        } catch {
+          // Non-blocking notification failure should not fail approval
+        }
+      }
+      if (creatorUid) {
+        try {
+          await publishCityNotification({
+            targetUid: creatorUid,
+            city: existing.city || 'India',
+            title: clampStr(`Listing Approved: ${existing.title}`, 140),
+            message: clampStr(
+              `Your listing "${existing.title}" has been approved by Admin and is now live.`,
+              400
+            ),
+            type: 'update',
+            eventId,
+          });
+        } catch {
+          // Non-blocking notification failure should not fail approval
+        }
+      }
+    }
+
+    if (
+      existing &&
+      updates.moderationStatus === 'rejected' &&
+      existing.moderationStatus !== 'rejected' &&
+      creatorUid
+    ) {
+      try {
+        await publishCityNotification({
+          targetUid: creatorUid,
+          city: existing.city || 'India',
+          title: clampStr(`Listing Rejected: ${existing.title}`, 140),
+          message: clampStr(
+            cleanReason
+              ? `Your listing "${existing.title}" was rejected by Admin. Reason: ${cleanReason}`
+              : `Your listing "${existing.title}" was rejected by Admin.`,
+            400
+          ),
+          type: 'update',
+          eventId,
+        });
+      } catch {
+        // Non-blocking notification failure should not fail rejection
+      }
+    }
+
     const action: ModerationActionType =
       updates.status === 'cancelled'
         ? 'cancelled'
@@ -2597,6 +4650,9 @@ export async function adminUpdateEventModeration(
     }
     if (updates.status) {
       summaryParts.push(`status: ${existing?.status || 'unknown'} -> ${updates.status}`);
+    }
+    if (updates.moderationStatus === 'rejected' && cleanReason) {
+      summaryParts.push(`reason: "${cleanReason}"`);
     }
     await recordModerationHistory({
       targetType: 'event',
@@ -2613,13 +4669,128 @@ export async function adminUpdateEventModeration(
   }
 }
 
+function isFirebaseStorageAssetUrl(url: string | undefined | null): url is string {
+  const trimmed = (url || '').trim();
+  if (!trimmed || trimmed.startsWith('data:')) return false;
+  return (
+    trimmed.startsWith('gs://') ||
+    /^https:\/\/firebasestorage\.googleapis\.com\//i.test(trimmed) ||
+    /^https:\/\/storage\.googleapis\.com\//i.test(trimmed) ||
+    /\.firebasestorage\.app\//i.test(trimmed)
+  );
+}
+
+export async function deleteListingStoragePhotos(
+  urls: Array<string | undefined | null>
+): Promise<number> {
+  const uniqueUrls = Array.from(
+    new Set(urls.filter((u): u is string => isFirebaseStorageAssetUrl(u)))
+  );
+  if (uniqueUrls.length === 0) return 0;
+
+  let deletedCount = 0;
+  for (const url of uniqueUrls) {
+    try {
+      await deleteObject(storageRef(storage, url));
+      deletedCount += 1;
+    } catch {
+      // Ignore missing objects (storage/object-not-found) or non-removable external URLs
+    }
+  }
+  return deletedCount;
+}
+
+async function commitDocRefDeletions(refs: Array<ReturnType<typeof doc>>): Promise<number> {
+  if (refs.length === 0) return 0;
+  let total = 0;
+  for (let i = 0; i < refs.length; i += 400) {
+    const chunk = refs.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((r) => batch.delete(r));
+    await batch.commit();
+    total += chunk.length;
+  }
+  return total;
+}
+
+async function cascadeDeleteEventRelations(
+  eventId: string,
+  options: { privateToken?: string; includeAdminRecords?: boolean } = {}
+): Promise<number> {
+  const refsToDelete: Array<ReturnType<typeof doc>> = [
+    getPrivateContactDocRef('event', eventId),
+  ];
+
+  try {
+    const invitedSnap = await getDocs(collection(db, 'events', eventId, 'invitedUsers'));
+    invitedSnap.docs.forEach((d) => refsToDelete.push(d.ref));
+  } catch {
+    // Non-blocking if subcollection is inaccessible or empty
+  }
+
+  if (options.privateToken && options.privateToken.length >= 16) {
+    refsToDelete.push(doc(db, 'privateInvites', options.privateToken));
+  }
+
+  if (options.includeAdminRecords) {
+    const [attSnap, repSnap, notifSnap] = await Promise.all([
+      getDocs(query(collection(db, 'attendance'), where('eventId', '==', eventId))).catch(() => null),
+      getDocs(query(collection(db, 'reports'), where('targetId', '==', eventId))).catch(() => null),
+      getDocs(query(collection(db, 'notifications'), where('eventId', '==', eventId))).catch(() => null),
+    ]);
+    attSnap?.docs.forEach((d) => refsToDelete.push(d.ref));
+    repSnap?.docs.forEach((d) => {
+      if ((d.data() as ListingReport).targetType === 'event') {
+        refsToDelete.push(d.ref);
+      }
+    });
+    notifSnap?.docs.forEach((d) => refsToDelete.push(d.ref));
+  }
+
+  clearPrivateContactCache('event', eventId);
+  return await commitDocRefDeletions(refsToDelete);
+}
+
+async function cascadeDeleteInteqalRelations(announcementId: string): Promise<number> {
+  const refs: Array<ReturnType<typeof doc>> = [
+    getPrivateContactDocRef('inteqal', announcementId),
+  ];
+  const repSnap = await getDocs(
+    query(collection(db, 'reports'), where('targetId', '==', announcementId))
+  ).catch(() => null);
+  if (repSnap) {
+    repSnap.docs
+      .filter((d) => (d.data() as ListingReport).targetType === 'inteqal')
+      .forEach((d) => refs.push(d.ref));
+  }
+  clearPrivateContactCache('inteqal', announcementId);
+  return await commitDocRefDeletions(refs);
+}
+
 export async function deleteCommunityEvent(eventId: string): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser || !isFirebaseUserVerified(currentUser)) {
     throw new Error('Please sign in with your verified account before deleting an event.');
   }
   try {
-    await deleteDoc(doc(db, 'events', eventId));
+    const ref = doc(db, 'events', eventId);
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? (snap.data() as CommunityEvent) : null;
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+
+    await cascadeDeleteEventRelations(eventId, {
+      privateToken: existing?.privateToken,
+      includeAdminRecords: isAdminUser,
+    });
+    await deleteDoc(ref);
+    if (existing) {
+      await deleteListingStoragePhotos([
+        existing.imageUrl,
+        existing.posterUrl,
+        existing.thumbnailUrl,
+        existing.deceasedPhoto,
+      ]);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `events/${eventId}`);
   }
@@ -2630,7 +4801,19 @@ export async function adminDeleteEvent(eventId: string): Promise<void> {
     const ref = doc(db, 'events', eventId);
     const snap = await getDoc(ref);
     const existing = snap.exists() ? (snap.data() as CommunityEvent) : null;
+    await cascadeDeleteEventRelations(eventId, {
+      privateToken: existing?.privateToken,
+      includeAdminRecords: true,
+    });
     await deleteDoc(ref);
+    if (existing) {
+      await deleteListingStoragePhotos([
+        existing.imageUrl,
+        existing.posterUrl,
+        existing.thumbnailUrl,
+        existing.deceasedPhoto,
+      ]);
+    }
     await recordModerationHistory({
       targetType: 'event',
       targetId: eventId,
@@ -2644,6 +4827,303 @@ export async function adminDeleteEvent(eventId: string): Promise<void> {
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `events/${eventId}`);
   }
+}
+
+export function subscribeExpiredListingStatsAdmin(
+  onData: (items: ExpiredListingStat[]) => void
+): Unsubscribe {
+  const path = 'expiredListingStats';
+  return onSnapshot(
+    query(collection(db, path)),
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as ExpiredListingStat)
+        .sort((a, b) => extractCreatedAtMs(b.archivedAt) - extractCreatedAtMs(a.archivedAt));
+      onData(items);
+    },
+    (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
+  );
+}
+
+export async function cleanupExpiredListingsAndMedia(): Promise<CleanupExpiredResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Verified Admin authentication required.');
+  }
+  const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+  if (!isAdminUser) {
+    throw new Error('Only Admin can run expired listing cleanup.');
+  }
+
+  const nowMs = Date.now();
+  const [eventsSnap, inteqalSnap] = await Promise.all([
+    getDocs(collection(db, 'events')),
+    getDocs(collection(db, 'inteqalAnnouncements')),
+  ]);
+
+  let deletedEvents = 0;
+  let deletedInteqal = 0;
+  let statsRecorded = 0;
+  let deletedLinkedDocs = 0;
+  let deletedStorageFiles = 0;
+
+  for (const evDoc of eventsSnap.docs) {
+    const ev = evDoc.data() as CommunityEvent;
+    if (!isEventExpiredForCleanup(ev, nowMs)) continue;
+
+    // 1. Archive anonymized stat before deleting listing (zero PII)
+    const statId = `stat_ev_${ev.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 110)}`;
+    const statDate = isValidYyyyMmDd(ev.eventDate) ? ev.eventDate : getTodayYyyyMmDd();
+    const statCategory = clampStr(ev.categoryName || ev.category || 'Event', 80) || 'Event';
+    const statCity = clampStr(ev.city || 'India', 80) || 'India';
+    await setDoc(doc(db, 'expiredListingStats', statId), {
+      id: statId,
+      listingType: 'event',
+      ...(ev.categoryId && BLUEPRINT_LIMITS.idPattern.test(ev.categoryId)
+        ? { categoryId: ev.categoryId.slice(0, BLUEPRINT_LIMITS.idMax) }
+        : {}),
+      category: statCategory,
+      city: statCity,
+      date: statDate,
+      yesCount: Math.max(0, Math.round(Number(ev.yesCount || 0))),
+      archivedAt: serverTimestamp(),
+    });
+    statsRecorded += 1;
+
+    // 2. Delete Storage images
+    deletedStorageFiles += await deleteListingStoragePhotos([
+      ev.imageUrl,
+      ev.posterUrl,
+      ev.thumbnailUrl,
+      ev.deceasedPhoto,
+    ]);
+
+    // 3. Cascade delete attendance, reports, notifications, privateInvites, invitedUsers
+    deletedLinkedDocs += await cascadeDeleteEventRelations(evDoc.id, {
+      privateToken: ev.privateToken,
+      includeAdminRecords: true,
+    });
+
+    // 4. Delete event doc
+    await deleteDoc(evDoc.ref);
+    deletedEvents += 1;
+  }
+
+  for (const intDoc of inteqalSnap.docs) {
+    const item = intDoc.data() as InteqalAnnouncement;
+    if (item.status === 'archived') continue;
+    const expiryMs = getInteqalExpiryMs(item);
+    if (expiryMs === null || nowMs < expiryMs) continue;
+
+    // 1. Archive anonymized stat (zero PII)
+    const statId = `stat_int_${item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 110)}`;
+    const statDate = isValidYyyyMmDd(item.burialDate) ? item.burialDate : getTodayYyyyMmDd();
+    const statCity = clampStr(item.city || 'India', 80) || 'India';
+    await setDoc(doc(db, 'expiredListingStats', statId), {
+      id: statId,
+      listingType: 'inteqal',
+      categoryId: 'cat_intaqal',
+      category: 'Inteqal',
+      city: statCity,
+      date: statDate,
+      yesCount: 0,
+      archivedAt: serverTimestamp(),
+    });
+    statsRecorded += 1;
+
+    // 2. Delete Storage images
+    deletedStorageFiles += await deleteListingStoragePhotos([
+      item.photoUrl,
+      item.imageUrl,
+      item.thumbnailUrl,
+    ]);
+
+    // 3. Cascade delete reports
+    deletedLinkedDocs += await cascadeDeleteInteqalRelations(intDoc.id);
+
+    // 4. Delete Inteqal doc
+    await deleteDoc(intDoc.ref);
+    deletedInteqal += 1;
+  }
+
+  if (deletedEvents > 0 || deletedInteqal > 0) {
+    await recordModerationHistory({
+      targetType: deletedEvents > 0 ? 'event' : 'inteqal',
+      targetId: `cleanup_${Date.now()}`,
+      targetTitle: 'Expired Listings Cleanup',
+      categoryLabel: 'System Maintenance',
+      action: 'deleted',
+      changesSummary: `Cleaned up ${deletedEvents} event(s) and ${deletedInteqal} Inteqal announcement(s), archived ${statsRecorded} stat(s), removed ${deletedLinkedDocs} linked doc(s) & ${deletedStorageFiles} media file(s).`,
+    });
+  }
+
+  return {
+    deletedEvents,
+    deletedInteqal,
+    statsRecorded,
+    deletedLinkedDocs,
+    deletedStorageFiles,
+  };
+}
+
+export async function processWeeklyRecurringEvents(
+  eventsList: CommunityEvent[],
+  currentUid: string,
+  isAdmin: boolean,
+  attemptedKeys: Set<string>
+): Promise<number> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser) || !currentUid) {
+    return 0;
+  }
+
+  const nowMs = Date.now();
+  let createdCount = 0;
+
+  for (const ev of eventsList) {
+    if (!ev.repeatWeekly || ev.repeatNextCreated) continue;
+    if (ev.status !== 'published' && ev.status !== 'live') continue;
+    if (ev.moderationStatus === 'rejected') continue;
+    if (!isEventEnded(ev, nowMs)) continue;
+
+    const isOwner =
+      ev.userId === currentUid || ev.createdBy === currentUid || ev.organizerId === currentUid;
+    if (!isAdmin && !isOwner) continue;
+
+    const attemptKey = `${ev.id}_${ev.eventDate}`;
+    if (attemptedKeys.has(attemptKey)) continue;
+    attemptedKeys.add(attemptKey);
+
+    try {
+      const nextDates = computeNextWeeklyDates(ev.eventDate, ev.endDate);
+      const nextId = buildWeeklyInstanceDocId(ev.id, nextDates.eventDate);
+      const parentRef = doc(db, 'events', ev.id);
+      const parentContactRef = getPrivateContactDocRef('event', ev.id);
+      const nextRef = doc(db, 'events', nextId);
+      const nextContactRef = getPrivateContactDocRef('event', nextId);
+
+      const didCreate = await runTransaction(db, async (tx) => {
+        const [parentSnap, parentContactSnap, nextSnap] = await Promise.all([
+          tx.get(parentRef),
+          tx.get(parentContactRef),
+          tx.get(nextRef),
+        ]);
+        if (!parentSnap.exists()) return false;
+        const parent = parentSnap.data() as CommunityEvent;
+        if (!parent.repeatWeekly || parent.repeatNextCreated) return false;
+
+        if (!nextSnap.exists()) {
+          const nextEndMs = computeEventEndDateTimeMs({
+            categoryId: parent.categoryId,
+            categoryName: parent.categoryName,
+            eventDate: nextDates.eventDate,
+            endDate: nextDates.endDate,
+            fatehaDays: parent.fatehaDays,
+            startTime: parent.startTime,
+            endTime: parent.endTime,
+            status: 'published',
+          });
+          const nextExpireMs = nextEndMs !== null ? nextEndMs + 24 * 60 * 60 * 1000 : null;
+
+          const isPrivate = parent.visibility === 'private';
+          const nextModeration: ModerationStatus = isPrivate
+            ? 'private_live'
+            : isAdmin
+            ? 'approved'
+            : parent.moderationStatus === 'approved'
+            ? 'pending'
+            : parent.moderationStatus;
+
+          const resolvedContact =
+            (parentContactSnap.exists()
+              ? (parentContactSnap.data() as Partial<PrivateContactRecord>).contactNumber
+              : parent.contactNumber) || '';
+          const cleanContact = clampStr(resolvedContact, BLUEPRINT_LIMITS.contactMax);
+
+          const nextDoc: Record<string, unknown> = {
+            id: nextId,
+            title: parent.title,
+            categoryId: parent.categoryId,
+            categoryName: parent.categoryName,
+            category: parent.category || parent.categoryName,
+            description: parent.description,
+            audienceType: parent.audienceType,
+            eventDate: nextDates.eventDate,
+            ...(nextDates.endDate ? { endDate: nextDates.endDate } : {}),
+            ...(parent.startTime ? { startTime: parent.startTime } : {}),
+            ...(parent.endTime ? { endTime: parent.endTime } : {}),
+            ...(nextEndMs !== null ? { endDateTime: Timestamp.fromMillis(nextEndMs) } : {}),
+            ...(nextExpireMs !== null ? { expireAt: Timestamp.fromMillis(nextExpireMs) } : {}),
+            ...(parent.subcategory ? { subcategory: parent.subcategory } : {}),
+            ...(parent.subcategoryCustomName ? { subcategoryCustomName: parent.subcategoryCustomName } : {}),
+            ...(parent.posterUrl ? { posterUrl: parent.posterUrl } : {}),
+            ...(parent.imageUrl ? { imageUrl: parent.imageUrl } : {}),
+            ...(parent.thumbnailUrl ? { thumbnailUrl: parent.thumbnailUrl } : {}),
+            ...(parent.imageType ? { imageType: parent.imageType } : {}),
+            ...(parent.preacherName ? { preacherName: parent.preacherName } : {}),
+            ...(parent.madhkhwanNames?.length ? { madhkhwanNames: parent.madhkhwanNames } : {}),
+            ...(parent.nauhakhwanNames?.length ? { nauhakhwanNames: parent.nauhakhwanNames } : {}),
+            ...(parent.anjumanGroups?.length ? { anjumanGroups: parent.anjumanGroups } : {}),
+            userId: parent.userId || parent.organizerId,
+            createdBy: parent.createdBy || parent.organizerId,
+            organizerId: parent.organizerId,
+            ...(parent.organizerName ? { organizerName: parent.organizerName } : {}),
+            contactVisibility: normalizeContactVisibility(parent),
+            ...(parent.city ? { city: parent.city } : {}),
+            ...(parent.venueName ? { venueName: parent.venueName } : {}),
+            ...(parent.address ? { address: parent.address } : {}),
+            ...(parent.mapQuery ? { mapQuery: parent.mapQuery } : {}),
+            ...(typeof parent.latitude === 'number' ? { latitude: parent.latitude } : {}),
+            ...(typeof parent.longitude === 'number' ? { longitude: parent.longitude } : {}),
+            foodAvailable: Boolean(parent.foodAvailable),
+            ...(parent.foodAvailable && parent.foodDetails ? { foodDetails: parent.foodDetails } : {}),
+            ...(normalizeEventParkingAvailability(parent.parkingAvailability)
+              ? { parkingAvailability: normalizeEventParkingAvailability(parent.parkingAvailability) }
+              : {}),
+            ...(parent.additionalInfo ? { additionalInfo: parent.additionalInfo } : {}),
+            paymentStatus: 'exempt',
+            paymentGateway: 'manual_exempt',
+            status: 'published',
+            moderationStatus: nextModeration,
+            visibility: isPrivate ? 'private' : 'public',
+            ...(isPrivate && parent.privateToken ? { privateToken: parent.privateToken, inviteLinkActive: true } : {}),
+            ...(parent.isVerifiedOrganizer ? { isVerifiedOrganizer: true } : {}),
+            repeatWeekly: true,
+            repeatParentId: parent.id,
+            repeatNextCreated: false,
+            yesCount: 0,
+            noCount: 0,
+            maybeCount: 0,
+            totalResponses: 0,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          tx.set(nextRef, nextDoc);
+          if (cleanContact.length >= 6) {
+            tx.set(nextContactRef, {
+              contactNumber: cleanContact,
+              ownerUid: parent.organizerId,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        tx.update(parentRef, {
+          repeatNextCreated: true,
+          status: 'completed',
+          updatedAt: serverTimestamp(),
+        });
+        return !nextSnap.exists();
+      });
+
+      if (didCreate) createdCount += 1;
+    } catch {
+      // Release lock only if transient failure so future checks can retry safely
+      attemptedKeys.delete(attemptKey);
+    }
+  }
+
+  return createdCount;
 }
 
 export async function adminUpdateUserRole(
@@ -2717,6 +5197,129 @@ export async function adminUpdateUserRole(
   }
 }
 
+export async function adminUpdateUserLimit(
+  userId: string,
+  dailySubmissionLimit: number
+): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in with a verified account to manage user limits.');
+  }
+  const callerIsOwner = isPlatformOwnerEmail(currentUser.email);
+  const cleanLimit = Math.min(100, Math.max(1, Math.round(dailySubmissionLimit)));
+
+  try {
+    const userRef = doc(db, 'users', userId);
+    const targetSnap = await getDoc(userRef);
+    if (!targetSnap.exists()) {
+      throw new Error('User profile does not exist.');
+    }
+    const existingProfile = targetSnap.data() as UserProfile;
+    if (!callerIsOwner && (existingProfile.role === 'admin' || existingProfile.role === 'owner')) {
+      throw new Error('Only the Platform Owner can modify Admin or Owner accounts.');
+    }
+    await updateDoc(userRef, {
+      dailySubmissionLimit: cleanLimit,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
+  }
+}
+
+export async function adminSetUserVerifiedOrganizer(
+  userId: string,
+  verified: boolean
+): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in with a verified account to manage Verified Organizers.');
+  }
+  const callerIsOwner = isPlatformOwnerEmail(currentUser.email);
+
+  try {
+    const userRef = doc(db, 'users', userId);
+    const targetSnap = await getDoc(userRef);
+    if (!targetSnap.exists()) {
+      throw new Error('User profile does not exist.');
+    }
+    const existingProfile = targetSnap.data() as UserProfile;
+    if (!callerIsOwner && (existingProfile.role === 'admin' || existingProfile.role === 'owner')) {
+      throw new Error('Only the Platform Owner can modify Admin or Owner accounts.');
+    }
+
+    await updateDoc(userRef, {
+      isVerifiedOrganizer: verified,
+      updatedAt: serverTimestamp(),
+    });
+
+    // Cascade verified badge state across user's listings & linked organizer records
+    try {
+      const refsToUpdate: ReturnType<typeof doc>[] = [];
+      const seenEventIds = new Set<string>();
+      const [evByOrgSnap, evByCreatorSnap, inteqalSnap, linkedOrgSnap] = await Promise.all([
+        getDocs(query(collection(db, 'events'), where('organizerId', '==', userId))),
+        getDocs(query(collection(db, 'events'), where('createdBy', '==', userId))),
+        getDocs(query(collection(db, 'inteqalAnnouncements'), where('submittedByUid', '==', userId))),
+        getDocs(query(collection(db, 'organizers'), where('linkedUid', '==', userId))),
+      ]);
+
+      for (const snap of [evByOrgSnap, evByCreatorSnap]) {
+        snap.docs.forEach((d) => {
+          if (!seenEventIds.has(d.id)) {
+            seenEventIds.add(d.id);
+            refsToUpdate.push(d.ref);
+          }
+        });
+      }
+      inteqalSnap.docs.forEach((d) => refsToUpdate.push(d.ref));
+
+      for (let i = 0; i < refsToUpdate.length; i += 350) {
+        const chunk = refsToUpdate.slice(i, i + 350);
+        const batch = writeBatch(db);
+        chunk.forEach((r) => {
+          batch.update(r, {
+            isVerifiedOrganizer: verified,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+
+      if (!linkedOrgSnap.empty) {
+        const orgBatch = writeBatch(db);
+        linkedOrgSnap.docs.forEach((d) => {
+          orgBatch.update(d.ref, {
+            verified,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await orgBatch.commit();
+      }
+    } catch {
+      // Non-blocking cascade; user's primary Verified flag is already updated
+    }
+
+    try {
+      await publishCityNotification({
+        targetUid: userId,
+        city: existingProfile.city || 'Mumbai',
+        title: verified
+          ? 'Verified Organizer Badge Granted'
+          : 'Verified Organizer Status Removed',
+        message: verified
+          ? 'Admin ne aapko Verified Organizer mark kiya hai. Ab aapki listings (max 3/day) auto-approve hokar live hongi.'
+          : 'Admin ne aapka Verified Organizer status hata diya hai. Aage se listings approval ke baad live hongi.',
+        type: 'announcement',
+      });
+    } catch {
+      // Non-blocking notification failure
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
+  }
+}
+
 export async function adminSaveAppSettings(settings: Omit<AppSettings, 'updatedAt'>): Promise<void> {
   try {
     const cleanFee =
@@ -2728,6 +5331,17 @@ export async function adminSaveAppSettings(settings: Omit<AppSettings, 'updatedA
       typeof settings.taxRatePercent === 'number' && Number.isFinite(settings.taxRatePercent)
         ? Math.min(30, Math.max(0, Number(settings.taxRatePercent.toFixed(2))))
         : 0;
+    const cleanListingMode: ListingMode = settings.listingMode === 'paid' ? 'paid' : 'free';
+    const cleanPlaceholderPrice =
+      typeof settings.paidListingPlaceholderPriceInr === 'number' &&
+      Number.isFinite(settings.paidListingPlaceholderPriceInr)
+        ? Math.min(100000, Math.max(0, Math.round(settings.paidListingPlaceholderPriceInr)))
+        : cleanFee;
+    const cleanMonthlyPlanPrice =
+      typeof settings.paidMonthlyPlanPriceInr === 'number' &&
+      Number.isFinite(settings.paidMonthlyPlanPriceInr)
+        ? Math.min(500000, Math.max(0, Math.round(settings.paidMonthlyPlanPriceInr)))
+        : 999;
     await setDoc(doc(db, 'appSettings', settings.id), {
       id: settings.id,
       pastEventRetentionDays: Math.min(3650, Math.max(7, Math.round(settings.pastEventRetentionDays || 30))),
@@ -2735,10 +5349,56 @@ export async function adminSaveAppSettings(settings: Omit<AppSettings, 'updatedA
       defaultCity: clampStr(settings.defaultCity, BLUEPRINT_LIMITS.cityMax) || 'Mumbai',
       eventPublishingFeeInr: cleanFee,
       taxRatePercent: cleanTax,
+      listingMode: cleanListingMode,
+      paidListingPlaceholderPriceInr: cleanPlaceholderPrice,
+      paidMonthlyPlanPriceInr: cleanMonthlyPlanPrice,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `appSettings/${settings.id}`);
+  }
+}
+
+export async function updateUserDisplayPreferences(
+  uid: string,
+  prefs: {
+    textSizePreference?: TextSizePreference;
+    calendarDigitMode?: CalendarDigitMode;
+    calendarShowHijri?: boolean;
+  }
+): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.uid !== uid || !isFirebaseUserVerified(currentUser)) {
+    return;
+  }
+  const patch: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (
+    prefs.textSizePreference === 'normal' ||
+    prefs.textSizePreference === 'large' ||
+    prefs.textSizePreference === 'xlarge'
+  ) {
+    patch.textSizePreference = prefs.textSizePreference;
+  }
+  if (prefs.calendarDigitMode === 'urdu' || prefs.calendarDigitMode === 'english') {
+    patch.calendarDigitMode = prefs.calendarDigitMode;
+  }
+  if (typeof prefs.calendarShowHijri === 'boolean') {
+    patch.calendarShowHijri = prefs.calendarShowHijri;
+  }
+  if (Object.keys(patch).length <= 1) return;
+
+  try {
+    const userRef = doc(db, 'users', uid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) return;
+    await updateDoc(userRef, patch);
+  } catch (err) {
+    if (isFirestoreOfflineOrUnavailableError(err) || isFirestoreQuotaError(err)) {
+      return;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
   }
 }
 
@@ -2752,6 +5412,10 @@ export async function adminSaveHijriMonthStart(
   const cleanAuthorityName = clampStr(input.authorityName, BLUEPRINT_LIMITS.hijriAuthorityMax);
   const cleanSourceLabel = clampStr(input.sourceLabel, BLUEPRINT_LIMITS.hijriSourceMax);
   const cleanNotes = clampStr(input.notes, BLUEPRINT_LIMITS.hijriNotesMax);
+  const cleanAdj =
+    input.adjustmentDays === -1 || input.adjustmentDays === 0 || input.adjustmentDays === 1
+      ? input.adjustmentDays
+      : undefined;
 
   try {
     const existingSnap = await getDoc(ref);
@@ -2768,6 +5432,9 @@ export async function adminSaveHijriMonthStart(
         ...(input.expectedLengthDays === 29 || input.expectedLengthDays === 30
           ? { expectedLengthDays: input.expectedLengthDays }
           : { expectedLengthDays: deleteField() }),
+        ...(cleanAdj !== undefined
+          ? { adjustmentDays: cleanAdj }
+          : { adjustmentDays: deleteField() }),
         ...(cleanNotes ? { notes: cleanNotes } : { notes: deleteField() }),
         updatedByUid: adminUid,
         updatedAt: serverTimestamp(),
@@ -2786,6 +5453,7 @@ export async function adminSaveHijriMonthStart(
         ...(input.expectedLengthDays === 29 || input.expectedLengthDays === 30
           ? { expectedLengthDays: input.expectedLengthDays }
           : {}),
+        ...(cleanAdj !== undefined ? { adjustmentDays: cleanAdj } : {}),
         ...(cleanNotes ? { notes: cleanNotes } : {}),
         updatedByUid: adminUid,
         createdAt: serverTimestamp(),
@@ -2802,6 +5470,95 @@ export async function adminDeleteHijriMonthStart(monthId: string): Promise<void>
     await deleteDoc(doc(db, 'hijriMonthStarts', monthId));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `hijriMonthStarts/${monthId}`);
+  }
+}
+
+export async function adminSaveShiaOccasion(
+  input: Omit<ShiaOccasionItem, 'updatedByUid' | 'createdAt' | 'updatedAt'>,
+  adminUid: string
+): Promise<void> {
+  const safeId =
+    input.id && BLUEPRINT_LIMITS.idPattern.test(input.id)
+      ? input.id.slice(0, BLUEPRINT_LIMITS.idMax)
+      : sanitizeDocId('occ');
+  const ref = doc(db, 'shiaOccasions', safeId);
+
+  const hijriMonth = Math.min(12, Math.max(1, Math.round(input.hijriMonth)));
+  const hijriDay = Math.min(30, Math.max(1, Math.round(input.hijriDay)));
+  const endDay =
+    typeof input.endDay === 'number' &&
+    Number.isFinite(input.endDay) &&
+    Math.round(input.endDay) >= hijriDay
+      ? Math.min(30, Math.round(input.endDay))
+      : undefined;
+  const cleanTitle = clampStr(input.title, BLUEPRINT_LIMITS.occasionTitleMax) || 'Religious Occasion';
+  const cleanTitleHi = clampStr(input.titleHi, BLUEPRINT_LIMITS.occasionTitleMax);
+  const cleanTitleUr = clampStr(input.titleUr, BLUEPRINT_LIMITS.occasionTitleMax);
+  const cleanDesc =
+    clampStr(input.shortDescription, BLUEPRINT_LIMITS.occasionDescMax) || cleanTitle;
+  const cleanNote = clampStr(input.historicalNote, BLUEPRINT_LIMITS.occasionNoteMax);
+  const isActive = input.isActive !== false;
+
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        hijriMonth,
+        hijriDay,
+        ...(endDay !== undefined ? { endDay } : { endDay: deleteField() }),
+        category: input.category,
+        title: cleanTitle,
+        ...(cleanTitleHi ? { titleHi: cleanTitleHi } : { titleHi: deleteField() }),
+        ...(cleanTitleUr ? { titleUr: cleanTitleUr } : { titleUr: deleteField() }),
+        shortDescription: cleanDesc,
+        historicalNote: cleanNote,
+        isActive,
+        updatedByUid: adminUid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id: safeId,
+        hijriMonth,
+        hijriDay,
+        ...(endDay !== undefined ? { endDay } : {}),
+        category: input.category,
+        title: cleanTitle,
+        ...(cleanTitleHi ? { titleHi: cleanTitleHi } : {}),
+        ...(cleanTitleUr ? { titleUr: cleanTitleUr } : {}),
+        shortDescription: cleanDesc,
+        historicalNote: cleanNote,
+        isActive,
+        updatedByUid: adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `shiaOccasions/${safeId}`);
+  }
+}
+
+export async function adminDeleteShiaOccasion(
+  occasion: ShiaOccasionItem,
+  adminUid: string,
+  isBuiltInDefault: boolean
+): Promise<void> {
+  const ref = doc(db, 'shiaOccasions', occasion.id);
+  try {
+    if (isBuiltInDefault) {
+      await adminSaveShiaOccasion(
+        {
+          ...occasion,
+          isActive: false,
+        },
+        adminUid
+      );
+    } else {
+      await deleteDoc(ref);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `shiaOccasions/${occasion.id}`);
   }
 }
 
@@ -2850,10 +5607,12 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
         hasChanges = true;
       }
 
-      const namazCat = existingCats.get('cat_namaz');
-      if (namazCat) {
-        syncBatch.delete(doc(db, 'categories', 'cat_namaz'));
-        hasChanges = true;
+      const legacyCategoryIdsToRemove = ['cat_namaz', 'cat_fateha', 'cat_sehri', 'cat_iftar', 'cat_iftaar'];
+      for (const legacyId of legacyCategoryIdsToRemove) {
+        if (existingCats.has(legacyId)) {
+          syncBatch.delete(doc(db, 'categories', legacyId));
+          hasChanges = true;
+        }
       }
 
       const jashanCat = existingCats.get('cat_jashan');
@@ -2899,6 +5658,9 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
       if (hasChanges) {
         await syncBatch.commit();
       }
+
+      await migrateLegacyEventsToCanonicalCategories();
+
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(CACHE_KEYS.seedSyncAt, String(Date.now()));
@@ -2935,11 +5697,20 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
     }
 
     for (const ev of buildStarterEvents(adminUid)) {
+      const { contactNumber: starterContact, ...publicStarterEvent } = ev;
       batch.set(doc(db, 'events', ev.id), {
-        ...ev,
+        ...publicStarterEvent,
+        contactVisibility: 'hidden',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      if (starterContact && starterContact.trim().length >= 6) {
+        batch.set(getPrivateContactDocRef('event', ev.id), {
+          contactNumber: starterContact.trim(),
+          ownerUid: adminUid,
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
 
     batch.set(doc(db, 'appSettings', 'global'), {
@@ -2949,6 +5720,9 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
       defaultCity: 'Mumbai',
       eventPublishingFeeInr: 199,
       taxRatePercent: 0,
+      listingMode: 'free',
+      paidListingPlaceholderPriceInr: 199,
+      paidMonthlyPlanPriceInr: 999,
       updatedAt: serverTimestamp(),
     });
 
@@ -2971,3 +5745,498 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
     handleFirestoreError(err, OperationType.WRITE, 'seed_initial_data');
   }
 }
+
+// Non-destructive, idempotent migration of legacy Fateha/Sehri/Iftar events to Esal E Sawab & Ramzan
+export async function migrateLegacyEventsToCanonicalCategories(): Promise<number> {
+  try {
+    const eventsSnap = await getDocs(collection(db, 'events'));
+    if (eventsSnap.empty) return 0;
+
+    let migratedCount = 0;
+    let currentBatch = writeBatch(db);
+    let opsInBatch = 0;
+
+    for (const d of eventsSnap.docs) {
+      const raw = d.data() as CommunityEvent;
+      const isLegacyTarget =
+        isLegacyFatehaCategoryLike(raw.categoryId, raw.categoryName || raw.category) ||
+        isLegacySehriCategoryLike(raw.categoryId, raw.categoryName || raw.category) ||
+        isLegacyIftarCategoryLike(raw.categoryId, raw.categoryName || raw.category);
+      if (!isLegacyTarget) continue;
+
+      const repairPatch = buildLegacyEventRepairPatch(d.id, raw);
+      if (Object.keys(repairPatch).length === 0) continue;
+
+      currentBatch.update(doc(db, 'events', d.id), {
+        ...repairPatch,
+        updatedAt: serverTimestamp(),
+      });
+      opsInBatch += 1;
+      migratedCount += 1;
+
+      if (opsInBatch >= 380) {
+        await currentBatch.commit();
+        currentBatch = writeBatch(db);
+        opsInBatch = 0;
+      }
+    }
+
+    if (opsInBatch > 0) {
+      await currentBatch.commit();
+    }
+    return migratedCount;
+  } catch (err) {
+    if (isFirestoreQuotaError(err) || isFirestoreOfflineOrUnavailableError(err)) {
+      return 0;
+    }
+    return 0;
+  }
+}
+
+// ============================================================================
+// Contact Privacy Migration (Legacy Listings -> Hidden) & Sampark Request Inbox
+// ============================================================================
+
+export async function migrateLegacyListingsContactPrivacy(): Promise<number> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) return 0;
+
+  try {
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+    if (!isAdminUser) return 0;
+
+    const [eventsSnap, inteqalSnap] = await Promise.all([
+      getDocs(collection(db, 'events')),
+      getDocs(collection(db, 'inteqalAnnouncements')),
+    ]);
+
+    let migratedCount = 0;
+    let currentBatch = writeBatch(db);
+    let opsInBatch = 0;
+
+    const flushIfNeeded = async () => {
+      if (opsInBatch >= 360) {
+        await currentBatch.commit();
+        currentBatch = writeBatch(db);
+        opsInBatch = 0;
+      }
+    };
+
+    for (const d of eventsSnap.docs) {
+      const raw = d.data() as CommunityEvent;
+      const rawPhone = typeof raw.contactNumber === 'string' ? raw.contactNumber.trim() : '';
+      const hasShowLegacy = Object.prototype.hasOwnProperty.call(raw, 'showContactPublicly');
+      const needsUpdate = !raw.contactVisibility || rawPhone.length > 0 || hasShowLegacy;
+      if (!needsUpdate) continue;
+
+      if (rawPhone.length >= 6) {
+        currentBatch.set(getPrivateContactDocRef('event', d.id), {
+          contactNumber: rawPhone.slice(0, BLUEPRINT_LIMITS.contactMax),
+          ownerUid: raw.organizerId || raw.createdBy || raw.userId || currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        opsInBatch += 1;
+        primePrivateContactCache('event', d.id, rawPhone);
+      }
+
+      const eventPatch: Record<string, unknown> = {
+        contactVisibility: normalizeContactVisibility(raw),
+        updatedAt: serverTimestamp(),
+      };
+      if (Object.prototype.hasOwnProperty.call(raw, 'contactNumber')) {
+        eventPatch.contactNumber = deleteField();
+      }
+      if (hasShowLegacy) {
+        eventPatch.showContactPublicly = deleteField();
+      }
+      currentBatch.update(doc(db, 'events', d.id), eventPatch);
+      opsInBatch += 1;
+      migratedCount += 1;
+      await flushIfNeeded();
+    }
+
+    for (const d of inteqalSnap.docs) {
+      const raw = d.data() as InteqalAnnouncement;
+      const rawPhone = typeof raw.applicantContact === 'string' ? raw.applicantContact.trim() : '';
+      const hasShowLegacy = Object.prototype.hasOwnProperty.call(raw, 'showContactPublicly');
+      const needsUpdate = !raw.contactVisibility || rawPhone.length > 0 || hasShowLegacy;
+      if (!needsUpdate) continue;
+
+      if (rawPhone.length >= 6) {
+        currentBatch.set(getPrivateContactDocRef('inteqal', d.id), {
+          contactNumber: rawPhone.slice(0, BLUEPRINT_LIMITS.contactMax),
+          ownerUid: raw.submittedByUid || currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        opsInBatch += 1;
+        primePrivateContactCache('inteqal', d.id, rawPhone);
+      }
+
+      const inteqalPatch: Record<string, unknown> = {
+        contactVisibility: normalizeContactVisibility(raw),
+        updatedAt: serverTimestamp(),
+      };
+      if (Object.prototype.hasOwnProperty.call(raw, 'applicantContact')) {
+        inteqalPatch.applicantContact = deleteField();
+      }
+      if (hasShowLegacy) {
+        inteqalPatch.showContactPublicly = deleteField();
+      }
+      currentBatch.update(doc(db, 'inteqalAnnouncements', d.id), inteqalPatch);
+      opsInBatch += 1;
+      migratedCount += 1;
+      await flushIfNeeded();
+    }
+
+    if (opsInBatch > 0) {
+      await currentBatch.commit();
+    }
+    return migratedCount;
+  } catch {
+    return 0;
+  }
+}
+
+export async function migrateOwnLegacyContactPrivacy(
+  uid: string,
+  eventsList: CommunityEvent[],
+  inteqalList: InteqalAnnouncement[]
+): Promise<{ migratedCount: number; hasExistingListings: boolean }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser) || currentUser.uid !== uid) {
+    return { migratedCount: 0, hasExistingListings: false };
+  }
+
+  const ownedEvents = eventsList.filter(
+    (ev) => ev.organizerId === uid || ev.userId === uid || ev.createdBy === uid
+  );
+  const ownedInteqal = inteqalList.filter((item) => item.submittedByUid === uid);
+  const hasExistingListings = ownedEvents.length > 0 || ownedInteqal.length > 0;
+  if (!hasExistingListings) {
+    return { migratedCount: 0, hasExistingListings: false };
+  }
+
+  let migratedCount = 0;
+  const batch = writeBatch(db);
+  let ops = 0;
+
+  for (const ev of ownedEvents) {
+    const rawPhone = typeof ev.contactNumber === 'string' ? ev.contactNumber.trim() : '';
+    const hasShowLegacy = typeof ev.showContactPublicly === 'boolean';
+    const needsUpdate = !ev.contactVisibility || rawPhone.length > 0 || hasShowLegacy;
+    if (!needsUpdate) continue;
+
+    if (rawPhone.length >= 6) {
+      batch.set(getPrivateContactDocRef('event', ev.id), {
+        contactNumber: rawPhone.slice(0, BLUEPRINT_LIMITS.contactMax),
+        ownerUid: ev.organizerId || uid,
+        updatedAt: serverTimestamp(),
+      });
+      ops += 1;
+      primePrivateContactCache('event', ev.id, rawPhone);
+    }
+
+    const patch: Record<string, unknown> = {
+      contactVisibility: normalizeContactVisibility(ev),
+      updatedAt: serverTimestamp(),
+    };
+    if (rawPhone.length > 0 || ev.contactNumber !== undefined) {
+      patch.contactNumber = deleteField();
+    }
+    if (hasShowLegacy) {
+      patch.showContactPublicly = deleteField();
+    }
+    batch.update(doc(db, 'events', ev.id), patch);
+    ops += 1;
+    migratedCount += 1;
+    if (ops >= 300) break;
+  }
+
+  for (const item of ownedInteqal) {
+    if (ops >= 300) break;
+    const rawPhone = typeof item.applicantContact === 'string' ? item.applicantContact.trim() : '';
+    const hasShowLegacy = typeof item.showContactPublicly === 'boolean';
+    const needsUpdate = !item.contactVisibility || rawPhone.length > 0 || hasShowLegacy;
+    if (!needsUpdate) continue;
+
+    if (rawPhone.length >= 6) {
+      batch.set(getPrivateContactDocRef('inteqal', item.id), {
+        contactNumber: rawPhone.slice(0, BLUEPRINT_LIMITS.contactMax),
+        ownerUid: item.submittedByUid || uid,
+        updatedAt: serverTimestamp(),
+      });
+      ops += 1;
+      primePrivateContactCache('inteqal', item.id, rawPhone);
+    }
+
+    const patch: Record<string, unknown> = {
+      contactVisibility: normalizeContactVisibility(item),
+      updatedAt: serverTimestamp(),
+    };
+    if (rawPhone.length > 0 || item.applicantContact !== undefined) {
+      patch.applicantContact = deleteField();
+    }
+    if (hasShowLegacy) {
+      patch.showContactPublicly = deleteField();
+    }
+    batch.update(doc(db, 'inteqalAnnouncements', item.id), patch);
+    ops += 1;
+    migratedCount += 1;
+  }
+
+  if (ops > 0) {
+    try {
+      await batch.commit();
+      setContactPrivacyNoticePending(uid);
+    } catch {
+      // Non-blocking owner migration best effort
+    }
+  } else if (hasExistingListings) {
+    // Also surface notice once for existing organizers whose listings are on hidden default
+    setContactPrivacyNoticePending(uid);
+  }
+
+  return { migratedCount, hasExistingListings };
+}
+
+export async function sendContactRequest(input: {
+  targetType: 'event' | 'inteqal';
+  targetId: string;
+  targetTitle: string;
+  targetCity?: string;
+  organizerUid: string;
+  organizerName?: string;
+  requesterName: string;
+  message: string;
+}): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Sampark request bhejne ke liye pehle login karein.');
+  }
+  if (!input.organizerUid || input.organizerUid === currentUser.uid) {
+    throw new Error('Aap apni hi listing par sampark request nahi bhej sakte.');
+  }
+
+  const cleanRequesterName = clampStr(input.requesterName, 120);
+  const cleanMessage = clampStr(input.message, 400);
+  const cleanTitle = clampStr(input.targetTitle, 160) || 'Community Listing';
+  const cleanCity = clampStr(input.targetCity, 80);
+  const cleanOrgName = clampStr(input.organizerName, 120);
+
+  if (cleanRequesterName.length < 1) {
+    throw new Error('Apna naam darj karein.');
+  }
+  if (cleanMessage.length < 2) {
+    throw new Error('Chhota sa message likhein (kam se kam 2 akshar).');
+  }
+
+  const reqId = sanitizeDocId('crq');
+  const notifId = sanitizeDocId('notif');
+  const reqRef = doc(db, 'contactRequests', reqId);
+  const notifRef = doc(db, 'notifications', notifId);
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(reqRef, {
+      id: reqId,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      targetTitle: cleanTitle,
+      ...(cleanCity ? { targetCity: cleanCity } : {}),
+      organizerUid: input.organizerUid,
+      ...(cleanOrgName ? { organizerName: cleanOrgName } : {}),
+      requesterUid: currentUser.uid,
+      requesterName: cleanRequesterName,
+      message: cleanMessage,
+      status: 'pending',
+      contactShared: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    // Zero phone number in notification payload
+    batch.set(notifRef, {
+      id: notifId,
+      type: 'contact_request',
+      title: `Nayi Sampark Request: ${cleanTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
+      message: `${cleanRequesterName}: ${cleanMessage}`.slice(0, BLUEPRINT_LIMITS.notifMessageMax),
+      ...(input.targetType === 'event' ? { eventId: input.targetId } : {}),
+      city: cleanCity || 'Mumbai',
+      targetUid: input.organizerUid,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return reqId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `contactRequests/${reqId}`);
+  }
+}
+
+export async function replyToContactRequest(input: {
+  requestId: string;
+  action: ContactRequestAction;
+  replyMessage?: string;
+  legacyListingContact?: string;
+}): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isFirebaseUserVerified(currentUser)) {
+    throw new Error('Please sign in before replying to contact requests.');
+  }
+
+  const reqRef = doc(db, 'contactRequests', input.requestId);
+  try {
+    const reqSnap = await getDoc(reqRef);
+    if (!reqSnap.exists()) {
+      throw new Error('Contact request not found.');
+    }
+    const reqData = reqSnap.data() as ContactRequestRecord;
+    const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
+    if (!isAdminUser && reqData.organizerUid !== currentUser.uid) {
+      throw new Error('Only the organizer or Admin can reply to this request.');
+    }
+
+    let numberToShare: string | undefined;
+    if (input.action === 'reply_share') {
+      const privatePhone = await fetchListingPrivateContact(
+        reqData.targetType,
+        reqData.targetId,
+        {
+          forceRefresh: true,
+          legacyFallback: input.legacyListingContact,
+        }
+      );
+      if (!privatePhone || privatePhone.length < 6) {
+        throw new Error('Listing ka contact number nahi mila; pehle listing Edit mein valid number save karein.');
+      }
+      numberToShare = clampStr(privatePhone, 24);
+    }
+
+    const cleanReply = clampStr(
+      input.replyMessage ||
+        (input.action === 'reply_share'
+          ? 'Aap ab diye gaye number par sampark kar sakte hain.'
+          : input.action === 'decline'
+          ? 'Abhi number share nahi kiya ja sakta.'
+          : 'Aapka message mil gaya hai.'),
+      400
+    );
+
+    const notifId = sanitizeDocId('notif');
+    const notifRef = doc(db, 'notifications', notifId);
+    const batch = writeBatch(db);
+    batch.update(reqRef, {
+      status: input.action === 'decline' ? 'declined' : 'replied',
+      contactShared: input.action === 'reply_share',
+      ...(cleanReply ? { replyMessage: cleanReply } : {}),
+      ...(numberToShare ? { sharedContactNumber: numberToShare } : {}),
+      repliedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    // NEVER put phone number in notification payload
+    batch.set(notifRef, {
+      id: notifId,
+      type: 'contact_request',
+      title: `Sampark Jawab: ${reqData.targetTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
+      message: (
+        input.action === 'reply_share'
+          ? 'Organizer ne aapki request par apna contact number app mein share kiya hai. Notifications/Inbox mein dekhein.'
+          : cleanReply || 'Organizer ne aapki sampark request par jawab diya hai.'
+      ).slice(0, BLUEPRINT_LIMITS.notifMessageMax),
+      ...(reqData.targetType === 'event' ? { eventId: reqData.targetId } : {}),
+      city: reqData.targetCity || 'Mumbai',
+      targetUid: reqData.requesterUid,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes('Listing ka contact number nahi mila')
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `contactRequests/${input.requestId}`);
+  }
+}
+
+export function subscribeIncomingContactRequests(
+  organizerUid: string,
+  onData: (items: ContactRequestRecord[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'contactRequests'),
+    where('organizerUid', '==', organizerUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...d.data(), id: d.id } as ContactRequestRecord))
+        .sort((a, b) => {
+          const ams =
+            a.createdAt && typeof (a.createdAt as { toMillis?: () => number }).toMillis === 'function'
+              ? (a.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          const bms =
+            b.createdAt && typeof (b.createdAt as { toMillis?: () => number }).toMillis === 'function'
+              ? (b.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          return bms - ams;
+        });
+      onData(list);
+    },
+    (err) => {
+      if (isFirestoreQuotaError(err)) {
+        notifyFirestoreQuotaExceeded(err);
+        onData([]);
+        return;
+      }
+      if (isFirestoreOfflineOrUnavailableError(err)) {
+        onData([]);
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, 'contactRequests/incoming');
+    }
+  );
+}
+
+export function subscribeOutgoingContactRequests(
+  requesterUid: string,
+  onData: (items: ContactRequestRecord[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'contactRequests'),
+    where('requesterUid', '==', requesterUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ ...d.data(), id: d.id } as ContactRequestRecord))
+        .sort((a, b) => {
+          const ams =
+            a.createdAt && typeof (a.createdAt as { toMillis?: () => number }).toMillis === 'function'
+              ? (a.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          const bms =
+            b.createdAt && typeof (b.createdAt as { toMillis?: () => number }).toMillis === 'function'
+              ? (b.createdAt as { toMillis: () => number }).toMillis()
+              : 0;
+          return bms - ams;
+        });
+      onData(list);
+    },
+    (err) => {
+      if (isFirestoreQuotaError(err)) {
+        notifyFirestoreQuotaExceeded(err);
+        onData([]);
+        return;
+      }
+      if (isFirestoreOfflineOrUnavailableError(err)) {
+        onData([]);
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, 'contactRequests/outgoing');
+    }
+  );
+}
+

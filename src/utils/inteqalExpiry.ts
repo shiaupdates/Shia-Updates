@@ -130,9 +130,9 @@ export function resolveTimestampMs(value: unknown): number | null {
  * for legacy records created prior to `expiresAt`.
  */
 export function getInteqalExpiryMs(
-  item: Pick<InteqalAnnouncement, 'burialDate' | 'burialTime' | 'expiresAt'>
+  item: Pick<InteqalAnnouncement, 'burialDate' | 'burialTime' | 'expiresAt' | 'expireAt'>
 ): number | null {
-  const stored = resolveTimestampMs(item.expiresAt);
+  const stored = resolveTimestampMs(item.expireAt) ?? resolveTimestampMs(item.expiresAt);
   if (stored !== null) return stored;
   return computeInteqalExpiryMs(item.burialDate, item.burialTime);
 }
@@ -142,7 +142,7 @@ export function getInteqalExpiryMs(
  * (or has already been marked `expired`).
  */
 export function isInteqalExpired(
-  item: Pick<InteqalAnnouncement, 'status' | 'burialDate' | 'burialTime' | 'expiresAt'>,
+  item: Pick<InteqalAnnouncement, 'status' | 'burialDate' | 'burialTime' | 'expiresAt' | 'expireAt'>,
   nowMs = Date.now()
 ): boolean {
   if (item.status === 'expired') return true;
@@ -156,10 +156,11 @@ export function isInteqalExpired(
  * Single source of truth for whether an Inteqal announcement is visible in ANY public listing or search.
  */
 export function isInteqalPubliclyActive(
-  item: Pick<InteqalAnnouncement, 'status' | 'burialDate' | 'burialTime' | 'expiresAt'>,
+  item: Pick<InteqalAnnouncement, 'status' | 'moderationStatus' | 'burialDate' | 'burialTime' | 'expiresAt' | 'expireAt'>,
   nowMs = Date.now()
 ): boolean {
   if (item.status !== 'published') return false;
+  if (item.moderationStatus && item.moderationStatus !== 'approved') return false;
   const expiryMs = getInteqalExpiryMs(item);
   if (expiryMs === null) return true;
   return nowMs < expiryMs;

@@ -13,23 +13,20 @@ import {
 } from 'firebase/auth';
 import {
   ArrowLeft,
-  Bell,
-  Building2,
   Calendar,
-  CalendarPlus,
-  Check,
   CheckCircle2,
-  HeartHandshake,
+  ChevronDown,
   Home,
   Loader2,
+  Lock,
+  LogIn,
   Mail,
-  Menu,
+  MapPin,
   Plus,
   RefreshCw,
   Search,
-  Share2,
-  ShieldCheck,
   User as UserIcon,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { auth, googleProvider, isFirebaseUserVerified } from './firebase';
@@ -48,16 +45,20 @@ import type {
   BusinessPromotionPaymentRecord,
   BusinessPromotionPricingRule,
   CalendarCacheMeta,
+  CalendarDigitMode,
   CityItem,
   CommunityEvent,
   CommunityNotification,
+  ContactRequestRecord,
   DonationCampaign,
   DonationRecord,
   EventAttendance,
   EventCategory,
+  ExpiredListingStat,
   HijriMonthStartRecord,
   InteqalAnnouncement,
   LanguageCode,
+  ListingReport,
   MainTab,
   ModerationHistoryEntry,
   OrganizerProfile,
@@ -67,6 +68,8 @@ import type {
   PromotionPlacementOption,
   PromotionalBanner,
   RolePermissionMatrixRecord,
+  ShiaOccasionItem,
+  TextSizePreference,
   UserGender,
   UserGeoLocation,
   UserPrivateInfo,
@@ -74,15 +77,9 @@ import type {
   WorldwideLocationNode,
 } from './types';
 import { TRANSLATIONS } from './i18n/translations';
+import { getDeceasedRelationshipLabel, isFatehaCategoryEvent } from './utils/deceasedPerson';
+import { getEventSubcategoryLabel, normalizeCategoryList } from './utils/categoryMigration';
 import {
-  extractEventDeceasedInfo,
-  extractInteqalDeceasedInfo,
-  getDeceasedRelationshipLabel,
-  isFatehaCategoryEvent,
-} from './utils/deceasedPerson';
-import {
-  formatReadableDate,
-  formatTime12h,
   getCityCoordinates,
   getTodayDateStr,
   isEventWithinRadius,
@@ -91,7 +88,16 @@ import {
 } from './utils/formatters';
 import { isInteqalPubliclyActive } from './utils/inteqalExpiry';
 import {
-  buildAbsoluteDetailUrl,
+  backfillRemindersForAttendances,
+  evaluateDueEventReminders,
+  getScheduledRemindersCount,
+  getStoredEventRemindersEnabled,
+  getStoredLocalReadReminderIds,
+  markLocalReminderRead,
+  setStoredEventRemindersEnabled,
+  syncReminderForAttendance,
+} from './utils/eventReminders';
+import {
   buildCreateEventPath,
   buildDetailPath,
   buildEditEventPath,
@@ -102,13 +108,25 @@ import {
   isSupportCommunityPath,
   parseDetailRouteFromLocation,
   parseEditEventIdFromPath,
+  parsePrivateInviteTokenFromLocation,
   type DetailKind,
   type DetailRoute,
 } from './utils/routing';
+import { generatePrivateInviteToken, isPrivateEvent } from './utils/privateInvite';
 import {
   resolveAppHeaderConfig,
   type AuthScreenMode,
+  type ProfileSubPage,
 } from './utils/headerConfig';
+import {
+  computeActivityIndicator,
+  getSeenActivityKeys,
+  markActivityKeysSeen,
+} from './utils/activityIndicator';
+import {
+  isContactPrivacyNoticePending,
+  markContactPrivacyNoticeSeen,
+} from './utils/contactPrivacy';
 import {
   buildStarterBanners,
   buildStarterEvents,
@@ -120,36 +138,52 @@ import {
   adminDeleteEvent,
   adminDeleteHijriMonthStart,
   adminDeleteInteqalAnnouncement,
+  adminDeleteShiaOccasion,
   adminDeleteSubcategoryWithReassignment,
   adminRenameSubcategoryAndSyncEvents,
+  adminResolveListingReport,
   adminSaveAppSettings,
   adminSaveCategory,
   adminSaveCategorySubcategories,
   adminSaveCity,
   adminSaveHijriMonthStart,
+  adminSaveShiaOccasion,
   adminUpdateBanner,
   adminUpdateEventModeration,
+  adminUpdateInteqalModeration,
   adminUpdateInteqalStatus,
+  adminUpdateUserLimit,
   adminUpdateUserRole,
+  adminSetUserVerifiedOrganizer,
   checkUserAccessRole,
+  cleanupExpiredListingsAndMedia,
   createOrUpdateUserProfile,
   deleteCommunityEvent,
   deleteInteqalAnnouncement,
   deleteOwnUserAccountData,
   fetchBannerById,
   fetchEventById,
+  fetchEventsByIds,
   fetchInteqalById,
   fetchUserProfileAndPrivate,
   markNotificationRead,
+  migrateLegacyEventsToCanonicalCategories,
+  migrateOwnLegacyContactPrivacy,
+  processWeeklyRecurringEvents,
   publishCityNotification,
   recordBannerClick,
   recordModerationHistory,
+  regeneratePrivateInviteLink,
+  replyToContactRequest,
+  resolveAndJoinPrivateInvite,
   saveCommunityEvent,
   seedInitialFirestoreData,
+  setPrivateInviteLinkActive,
   submitBusinessAdRequest,
   submitDonation,
   submitEventAttendance,
   submitInteqalAnnouncement,
+  submitListingReport,
   subscribeActiveBanners,
   subscribeAdminsList,
   subscribeAllBannersAdmin,
@@ -159,23 +193,32 @@ import {
   subscribeAppSettings,
   subscribeCategories,
   subscribeCities,
+  subscribeExpiredListingStatsAdmin,
   subscribeHijriMonthStarts,
+  subscribeIncomingContactRequests,
+  subscribeListingReportsAdmin,
   subscribeModerationHistoryAdmin,
   subscribeNotifications,
   subscribeOrganizerEvents,
+  subscribeOutgoingContactRequests,
+  subscribePublicBusinesses,
   subscribePublicEvents,
   subscribePublishedInteqalAnnouncements,
   subscribeReadNotifications,
+  subscribeShiaOccasions,
+  subscribeTodaySubmissionCount,
   subscribeUserAttendance,
   subscribeUserBanners,
   subscribeUserDonations,
   subscribeUserInteqalAnnouncements,
   syncPlatformOwnerUserRole,
   updateInteqalAnnouncement,
+  updateUserDisplayPreferences,
 } from './services/firestoreService';
 import {
   adminExtendEventListing,
   adminSaveFullEventDetails,
+  adminSetOrganizerVerified,
   deleteOrganizerAdmin,
   deletePreacherAdmin,
   deleteWorldwideLocationAdmin,
@@ -219,25 +262,26 @@ import {
   updateBusinessStatusAdmin,
   updateTransactionStatusAdmin,
 } from './services/adminService';
-import { DEFAULT_PLATFORM_SETTINGS, resolveEffectiveAdminRole } from './data/adminSeedData';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  INITIAL_BUSINESS_PROFILES,
+  resolveEffectiveAdminRole,
+} from './data/adminSeedData';
 import { HomeView } from './components/HomeView';
 import { ExploreView } from './components/ExploreView';
 import { CalendarView } from './components/CalendarView';
-import {
-  MyEventsView,
-  type MyEventsCreatedFilter,
-  type MyEventsSubTab,
-} from './components/MyEventsView';
+import { MyEventsView, type MyEventsSubTab } from './components/MyEventsView';
 import { ProfileView } from './components/ProfileView';
-import { EventDetailView } from './components/EventDetailView';
+import { EventDetailView, EventHeaderMenu } from './components/EventDetailView';
 import { EventFormModal } from './components/EventFormModal';
-import { InteqalAnnouncementForm } from './components/InteqalAnnouncementForm';
-import { InteqalDetailView } from './components/InteqalViews';
+import { InteqalAnnouncementForm, type RawPhotoHandoff } from './components/InteqalAnnouncementForm';
+import { InteqalDetailView, InteqalHeaderMenu } from './components/InteqalViews';
+import { ContactRequestModal, type ContactRequestTarget } from './components/ContactRequestModal';
 import { BannerDetailView } from './components/PromoCarousel';
 import { AdminDashboard, type AdminSection } from './components/AdminDashboard';
+import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   CitySelectorModal,
-  NotificationsModal,
   OnboardingModal,
   PromoteBusinessPage,
   SupportCommunityPage,
@@ -248,12 +292,28 @@ import {
   type PendingManualProfile,
 } from './components/AuthModal';
 import { MapsApiAvailabilityContext } from './components/GoogleMapsLocationPicker';
+import { PWAInstallPrompt } from './components/PWAInstallPrompt';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import {
+  getViewedBannerById,
+  getViewedEventById,
+  getViewedInteqalById,
+  saveViewedBanner,
+  saveViewedEvent,
+  saveViewedInteqal,
+} from './utils/offlineListingsCache';
 
 const STORAGE_LANG_KEY = 'shia_updates_lang';
 const STORAGE_CITY_KEY = 'shia_updates_city';
-const STORAGE_AUDIENCE_KEY = 'shia_updates_audience';
+const STORAGE_LOCATION_MODE_KEY = 'shia_updates_location_mode';
+const STORAGE_RADIUS_KM_KEY = 'shia_updates_radius_km';
+const STORAGE_TEXT_SIZE_KEY = 'shia_updates_text_size';
+const STORAGE_DIGIT_MODE_KEY = 'shia_updates_cal_digits';
+const STORAGE_SHOW_HIJRI_KEY = 'shia_updates_cal_hijri';
+const STORAGE_AUTH_HINT_KEY = 'shia_updates_logged_in_hint';
 
 export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: string }) {
+  const isOnline = useOnlineStatus();
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [firestoreQuotaExceeded, setFirestoreQuotaExceeded] = useState(false);
   const [dismissedFirestoreQuotaBanner, setDismissedFirestoreQuotaBanner] = useState(false);
@@ -280,14 +340,30 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   // Persisted Preferences
   const [lang, setLang] = useState<LanguageCode>(() => {
     const saved = localStorage.getItem(STORAGE_LANG_KEY);
-    return saved === 'hi' || saved === 'ur' ? saved : 'en';
+    return saved === 'hi' || saved === 'ur' || saved === 'hinglish' ? saved : 'en';
   });
   const [selectedCity, setSelectedCity] = useState<string>(
     () => localStorage.getItem(STORAGE_CITY_KEY) || 'Mumbai'
   );
-  const [audienceFilter, setAudienceFilter] = useState<AudienceFilter>(() => {
-    const saved = localStorage.getItem(STORAGE_AUDIENCE_KEY);
-    return saved === 'women' || saved === 'men' || saved === 'both' ? saved : 'all';
+  const [radiusKm, setRadiusKm] = useState<number>(() => {
+    const raw = Number(localStorage.getItem(STORAGE_RADIUS_KM_KEY));
+    if (Number.isFinite(raw) && raw >= 10 && raw <= 200) {
+      return Math.round(raw);
+    }
+    return MAX_EVENT_RADIUS_KM;
+  });
+  const [audienceFilter, setAudienceFilter] = useState<AudienceFilter>('all');
+  const [textSize, setTextSize] = useState<TextSizePreference>(() => {
+    const saved = localStorage.getItem(STORAGE_TEXT_SIZE_KEY);
+    return saved === 'large' || saved === 'xlarge' ? saved : 'normal';
+  });
+  const [calendarDigitMode, setCalendarDigitMode] = useState<CalendarDigitMode>(() => {
+    const saved = localStorage.getItem(STORAGE_DIGIT_MODE_KEY);
+    return saved === 'english' ? 'english' : 'urdu';
+  });
+  const [calendarShowHijri, setCalendarShowHijri] = useState<boolean>(() => {
+    const saved = localStorage.getItem(STORAGE_SHOW_HIJRI_KEY);
+    return saved === 'false' ? false : true;
   });
 
   // Live Firestore Data (falls back smoothly to starter catalog if DB is unseeded yet)
@@ -297,11 +373,28 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   const [liveCategories, setLiveCategories] = useState<EventCategory[]>([]);
   const [liveCities, setLiveCities] = useState<CityItem[]>([]);
   const [liveBanners, setLiveBanners] = useState<PromotionalBanner[]>([]);
+  const [publicBusinesses, setPublicBusinesses] = useState<BusinessProfile[]>([]);
   const [userBanners, setUserBanners] = useState<PromotionalBanner[]>([]);
   const [adminBanners, setAdminBanners] = useState<PromotionalBanner[]>([]);
   const [userAttendanceDocs, setUserAttendanceDocs] = useState<Record<string, EventAttendance>>({});
   const [notifications, setNotifications] = useState<CommunityNotification[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<Set<string>>(new Set());
+  const [eventRemindersEnabled, setEventRemindersEnabled] = useState<boolean>(() =>
+    getStoredEventRemindersEnabled()
+  );
+  const [dueReminderNotifs, setDueReminderNotifs] = useState<CommunityNotification[]>([]);
+  const [localReadReminderIds, setLocalReadReminderIds] = useState<Set<string>>(() =>
+    getStoredLocalReadReminderIds()
+  );
+  const [scheduledReminderCount, setScheduledReminderCount] = useState<number>(() =>
+    getScheduledRemindersCount()
+  );
+  const [incomingContactRequests, setIncomingContactRequests] = useState<ContactRequestRecord[]>([]);
+  const [outgoingContactRequests, setOutgoingContactRequests] = useState<ContactRequestRecord[]>([]);
+  const [contactRequestTarget, setContactRequestTarget] = useState<ContactRequestTarget | null>(null);
+  const [showContactPrivacyNotice, setShowContactPrivacyNotice] = useState(false);
+  const ownContactMigrationStateRef = useRef<{ uid: string; hadListings: boolean } | null>(null);
+  const sessionMountTimeRef = useRef<number>(Date.now());
   const [userDonations, setUserDonations] = useState<DonationRecord[]>([]);
   const [adminDonations, setAdminDonations] = useState<DonationRecord[]>([]);
   const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
@@ -309,8 +402,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   const [inteqalAnnouncements, setInteqalAnnouncements] = useState<InteqalAnnouncement[]>([]);
   const [userInteqalAnnouncements, setUserInteqalAnnouncements] = useState<InteqalAnnouncement[]>([]);
   const [adminInteqalAnnouncements, setAdminInteqalAnnouncements] = useState<InteqalAnnouncement[]>([]);
+  const [expiredListingStats, setExpiredListingStats] = useState<ExpiredListingStat[]>([]);
+  const [adminListingReports, setAdminListingReports] = useState<ListingReport[]>([]);
   const [moderationHistory, setModerationHistory] = useState<ModerationHistoryEntry[]>([]);
   const [hijriMonthStarts, setHijriMonthStarts] = useState<HijriMonthStartRecord[]>([]);
+  const [shiaOccasionOverrides, setShiaOccasionOverrides] = useState<ShiaOccasionItem[]>([]);
   const [hijriCacheMeta, setHijriCacheMeta] = useState<CalendarCacheMeta>({
     isOfflineFallback: false,
     lastSyncedAt: null,
@@ -346,14 +442,23 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   });
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string>(() => getTodayDateStr());
   const [calendarCategoryFilter, setCalendarCategoryFilter] = useState<string>('all');
-  const [myEventsSubTab, setMyEventsSubTab] = useState<MyEventsSubTab>('all');
-  const [myEventsCreatedFilter, setMyEventsCreatedFilter] = useState<MyEventsCreatedFilter>('all');
-  const [profileSubView, setProfileSubView] = useState<'profile' | 'settings'>('profile');
+  const [myEventsSubTab, setMyEventsSubTab] = useState<MyEventsSubTab>('my-events');
+  const [profileSubPage, setProfileSubPage] = useState<ProfileSubPage>('main');
+  const [seenActivityKeys, setSeenActivityKeys] = useState<Set<string>>(() =>
+    getSeenActivityKeys(null)
+  );
 
   const [showAdminDashboard, setShowAdminDashboard] = useState(false);
   const [adminInitialSection, setAdminInitialSection] = useState<AdminSection>('overview');
   const [showInteqalForm, setShowInteqalForm] = useState(false);
   const [editingInteqal, setEditingInteqal] = useState<InteqalAnnouncement | null>(null);
+  const [pendingInteqalStartStep, setPendingInteqalStartStep] = useState<1 | 2>(1);
+  const [pendingInteqalRawPhoto, setPendingInteqalRawPhoto] = useState<RawPhotoHandoff | null>(null);
+  const [pendingEventSwitchState, setPendingEventSwitchState] = useState<{
+    categoryId: string;
+    rawPhoto?: RawPhotoHandoff | null;
+  } | null>(null);
+  const legacyMigrationRanRef = useRef(false);
   const [recentPublishedInteqalRef, setRecentPublishedInteqalRef] = useState<string | null>(null);
   const [detailRoute, setDetailRoute] = useState<DetailRoute | null>(() => {
     try {
@@ -362,6 +467,17 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       return null;
     }
   });
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() => {
+    try {
+      return parsePrivateInviteTokenFromLocation(window.location.pathname, window.location.search);
+    } catch {
+      return null;
+    }
+  });
+  const [invitedPrivateEvents, setInvitedPrivateEvents] = useState<Record<string, CommunityEvent>>({});
+  const [attendedPrivateEvents, setAttendedPrivateEvents] = useState<CommunityEvent[]>([]);
+  const [resolvingInvite, setResolvingInvite] = useState(false);
+  const [inviteGateError, setInviteGateError] = useState<string | null>(null);
   const [selectedEventSnapshot, setSelectedEventSnapshot] = useState<CommunityEvent | null>(null);
   const [selectedInteqalSnapshot, setSelectedInteqalSnapshot] =
     useState<InteqalAnnouncement | null>(null);
@@ -393,7 +509,10 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
   });
   const [editingEvent, setEditingEvent] = useState<CommunityEvent | null>(null);
+  const [repostSourceEvent, setRepostSourceEvent] = useState<CommunityEvent | null>(null);
   const [createEventInitialDate, setCreateEventInitialDate] = useState<string | undefined>(undefined);
+  const weeklyRolloverProcessedRef = useRef<Set<string>>(new Set());
+  const [dailySubmissionCount, setDailySubmissionCount] = useState(0);
   const [pendingCreateEventAfterAuth, setPendingCreateEventAfterAuth] = useState(false);
   const isEventFormDirtyRef = useRef(false);
   const showEventFormRef = useRef(showEventForm);
@@ -432,34 +551,37 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     isSupportCommunityDirtyRef.current = dirty;
   }, []);
   const [showCityModal, setShowCityModal] = useState(false);
-  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
-
-  // Lock background page scroll while mobile drawer menu is open
-  useEffect(() => {
-    if (!showMobileMenu) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [showMobileMenu]);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const [authScreenMode, setAuthScreenMode] = useState<AuthScreenMode>('login');
+  const [guestBypassWelcome, setGuestBypassWelcome] = useState(false);
+  const [authHintLoggedIn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_AUTH_HINT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [pendingManualProfile, setPendingManualProfile] = useState<PendingManualProfile | null>(null);
   const [verifyBannerMsg, setVerifyBannerMsg] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [eventUpdateToast, setEventUpdateToast] = useState<string | null>(null);
-  const [headerShareCopied, setHeaderShareCopied] = useState(false);
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [locationMode, setLocationMode] = useState<'gps' | 'city'>('city');
+  const [locationMode, setLocationMode] = useState<'gps' | 'city'>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_LOCATION_MODE_KEY);
+      return saved === 'gps' ? 'gps' : 'city';
+    } catch {
+      return 'city';
+    }
+  });
   const [locatingGps, setLocatingGps] = useState(false);
 
   const t = TRANSLATIONS[lang];
 
   // Apply RTL & HTML lang attribute whenever language changes
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === 'hinglish' ? 'hi-Latn' : lang;
     document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
     localStorage.setItem(STORAGE_LANG_KEY, lang);
   }, [lang]);
@@ -469,8 +591,29 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   }, [selectedCity]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_AUDIENCE_KEY, audienceFilter);
-  }, [audienceFilter]);
+    try {
+      localStorage.setItem(STORAGE_LOCATION_MODE_KEY, locationMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [locationMode]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_RADIUS_KM_KEY, String(radiusKm));
+  }, [radiusKm]);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.textScale = textSize;
+    localStorage.setItem(STORAGE_TEXT_SIZE_KEY, textSize);
+  }, [textSize]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_DIGIT_MODE_KEY, calendarDigitMode);
+  }, [calendarDigitMode]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_SHOW_HIJRI_KEY, String(calendarShowHijri));
+  }, [calendarShowHijri]);
 
   const readPendingProfile = useCallback((uid: string): PendingManualProfile | null => {
     try {
@@ -485,8 +628,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   langRef.current = lang;
   const selectedCityRef = useRef(selectedCity);
   selectedCityRef.current = selectedCity;
-  const audienceFilterRef = useRef(audienceFilter);
-  audienceFilterRef.current = audienceFilter;
   const inFlightProfileLoadsRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const loadVerifiedUserProfile = useCallback(
@@ -519,6 +660,22 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               setLang(profile.preferredLanguage);
               setSelectedCity(profile.city);
               setAudienceFilter(profile.preferredAudience);
+              if (
+                profile.textSizePreference === 'normal' ||
+                profile.textSizePreference === 'large' ||
+                profile.textSizePreference === 'xlarge'
+              ) {
+                setTextSize(profile.textSizePreference);
+              }
+              if (
+                profile.calendarDigitMode === 'urdu' ||
+                profile.calendarDigitMode === 'english'
+              ) {
+                setCalendarDigitMode(profile.calendarDigitMode);
+              }
+              if (typeof profile.calendarShowHijri === 'boolean') {
+                setCalendarShowHijri(profile.calendarShowHijri);
+              }
             }
             setShowOnboarding(false);
             return;
@@ -533,6 +690,22 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             setLang(profile.preferredLanguage);
             setSelectedCity(profile.city);
             setAudienceFilter(profile.preferredAudience);
+            if (
+              profile.textSizePreference === 'normal' ||
+              profile.textSizePreference === 'large' ||
+              profile.textSizePreference === 'xlarge'
+            ) {
+              setTextSize(profile.textSizePreference);
+            }
+            if (
+              profile.calendarDigitMode === 'urdu' ||
+              profile.calendarDigitMode === 'english'
+            ) {
+              setCalendarDigitMode(profile.calendarDigitMode);
+            }
+            if (typeof profile.calendarShowHijri === 'boolean') {
+              setCalendarShowHijri(profile.calendarShowHijri);
+            }
             setShowOnboarding(false);
             try {
               localStorage.removeItem(`${PENDING_PROFILE_STORAGE_PREFIX}${user.uid}`);
@@ -557,7 +730,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 city: initialCity,
                 preferredLanguage: initialLang,
                 gender: pending?.gender || 'prefer_not_to_say',
-                preferredAudience: audienceFilterRef.current,
+                preferredAudience: 'all',
               },
               {
                 email: user.email || '',
@@ -600,6 +773,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       setFirebaseUser(user);
       setAuthError(null);
       setVerifyBannerMsg(null);
+      try {
+        if (user) {
+          localStorage.setItem(STORAGE_AUTH_HINT_KEY, '1');
+        } else {
+          localStorage.removeItem(STORAGE_AUTH_HINT_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
       if (user) {
         if (!isFirebaseUserVerified(user)) {
           const pending = readPendingProfile(user.uid);
@@ -645,7 +827,9 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         setHijriMonthStarts(items);
         setHijriCacheMeta(meta);
       }),
+      subscribeShiaOccasions(setShiaOccasionOverrides),
       subscribeAppSettings(setAppSettings),
+      subscribePublicBusinesses(setPublicBusinesses),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -670,6 +854,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       setReadNotifIds(new Set());
       setUserDonations([]);
       setUserBanners([]);
+      setDailySubmissionCount(0);
+      setInvitedPrivateEvents({});
+      setAttendedPrivateEvents([]);
+      setIncomingContactRequests([]);
+      setOutgoingContactRequests([]);
+      setShowContactPrivacyNotice(false);
+      ownContactMigrationStateRef.current = null;
       return;
     }
     const uid = firebaseUser.uid;
@@ -681,9 +872,96 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       subscribeReadNotifications(uid, setReadNotifIds),
       subscribeUserDonations(uid, setUserDonations),
       subscribeUserBanners(uid, setUserBanners),
+      subscribeTodaySubmissionCount(uid, setDailySubmissionCount),
+      subscribeIncomingContactRequests(uid, setIncomingContactRequests),
+      subscribeOutgoingContactRequests(uid, setOutgoingContactRequests),
     ];
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser]);
+
+  // One-time owner migration of legacy listings to hidden contact privacy + notice
+  useEffect(() => {
+    if (
+      !authReady ||
+      !firebaseUser ||
+      !isFirebaseUserVerified(firebaseUser) ||
+      !publicEventsLoaded ||
+      !inteqalLoaded
+    ) {
+      return;
+    }
+    const uid = firebaseUser.uid;
+    const mergedEventsMap = new Map<string, CommunityEvent>();
+    for (const ev of liveEvents) mergedEventsMap.set(ev.id, ev);
+    for (const ev of organizerEvents) mergedEventsMap.set(ev.id, ev);
+    const mergedInteqalMap = new Map<string, InteqalAnnouncement>();
+    for (const item of inteqalAnnouncements) mergedInteqalMap.set(item.id, item);
+    for (const item of userInteqalAnnouncements) mergedInteqalMap.set(item.id, item);
+
+    const ownedEvents = Array.from(mergedEventsMap.values()).filter(
+      (ev) => ev.organizerId === uid || ev.userId === uid || ev.createdBy === uid
+    );
+    const ownedInteqal = Array.from(mergedInteqalMap.values()).filter(
+      (item) => item.submittedByUid === uid
+    );
+
+    const hasLegacyOrPreExisting =
+      ownedEvents.some((ev) => {
+        const needsMigration =
+          !ev.contactVisibility ||
+          (typeof ev.contactNumber === 'string' && ev.contactNumber.trim().length > 0) ||
+          typeof ev.showContactPublicly === 'boolean';
+        if (needsMigration) return true;
+        const createdMs =
+          ev.createdAt instanceof Date
+            ? ev.createdAt.getTime()
+            : typeof (ev.createdAt as { toDate?: () => Date } | undefined)?.toDate === 'function'
+            ? (ev.createdAt as { toDate: () => Date }).toDate().getTime()
+            : 0;
+        return createdMs > 0 && createdMs < sessionMountTimeRef.current - 5000;
+      }) ||
+      ownedInteqal.some((item) => {
+        const needsMigration =
+          !item.contactVisibility ||
+          (typeof item.applicantContact === 'string' && item.applicantContact.trim().length > 0) ||
+          typeof item.showContactPublicly === 'boolean';
+        if (needsMigration) return true;
+        const createdMs =
+          item.createdAt instanceof Date
+            ? item.createdAt.getTime()
+            : typeof (item.createdAt as { toDate?: () => Date } | undefined)?.toDate === 'function'
+            ? (item.createdAt as { toDate: () => Date }).toDate().getTime()
+            : 0;
+        return createdMs > 0 && createdMs < sessionMountTimeRef.current - 5000;
+      });
+
+    const prev = ownContactMigrationStateRef.current;
+    if (prev && prev.uid === uid && (prev.hadListings || !hasLegacyOrPreExisting)) {
+      return;
+    }
+
+    ownContactMigrationStateRef.current = { uid, hadListings: hasLegacyOrPreExisting };
+    if (!hasLegacyOrPreExisting) return;
+
+    let cancelled = false;
+    void migrateOwnLegacyContactPrivacy(uid, ownedEvents, ownedInteqal).then(() => {
+      if (!cancelled) {
+        setShowContactPrivacyNotice(isContactPrivacyNoticePending(uid));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authReady,
+    firebaseUser,
+    publicEventsLoaded,
+    inteqalLoaded,
+    liveEvents,
+    organizerEvents,
+    inteqalAnnouncements,
+    userInteqalAnnouncements,
+  ]);
 
   // Admin Subscriptions (only active when Admin Dashboard is opened to conserve daily Firestore reads)
   useEffect(() => {
@@ -694,6 +972,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       setAdminUsers([]);
       setAdminRecords([]);
       setAdminInteqalAnnouncements([]);
+      setExpiredListingStats([]);
+      setAdminListingReports([]);
       setModerationHistory([]);
       setAdminOrganizers([]);
       setAdminPreachers([]);
@@ -720,6 +1000,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       subscribeAllUsersAdmin(setAdminUsers),
       subscribeAdminsList(setAdminRecords),
       subscribeAllInteqalAdmin(setAdminInteqalAnnouncements),
+      subscribeExpiredListingStatsAdmin(setExpiredListingStats),
+      subscribeListingReportsAdmin(setAdminListingReports),
       subscribeModerationHistoryAdmin(setModerationHistory),
       subscribeOrganizersAdmin(setAdminOrganizers),
       subscribePreachersAdmin(setAdminPreachers),
@@ -741,13 +1023,37 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     return () => unsubs.forEach((u) => u());
   }, [authReady, firebaseUser, isAdmin, showAdminDashboard]);
 
+  // Run one-time non-destructive legacy event migration when admin opens dashboard
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isAdmin || !showAdminDashboard || legacyMigrationRanRef.current) {
+      return;
+    }
+    legacyMigrationRanRef.current = true;
+    void migrateLegacyEventsToCanonicalCategories().catch(() => {
+      // Allow retry if transient error
+      legacyMigrationRanRef.current = false;
+    });
+  }, [authReady, firebaseUser, isAdmin, showAdminDashboard]);
+
   // Effective Data (Live Firestore or Starter Preview when DB is not yet seeded by admin)
-  const categories = liveCategories.length > 0 ? liveCategories : INITIAL_CATEGORIES;
+  const categories = useMemo(
+    () => normalizeCategoryList(liveCategories.length > 0 ? liveCategories : INITIAL_CATEGORIES),
+    [liveCategories]
+  );
   const cities = liveCities.length > 0 ? liveCities : INITIAL_CITIES;
   const starterEvents = useMemo(() => buildStarterEvents(), []);
   const starterBanners = useMemo(() => buildStarterBanners(), []);
   const events = liveEvents.length > 0 ? liveEvents : starterEvents;
-  const banners = liveBanners.length > 0 ? liveBanners : starterBanners;
+  const isDatabaseSeeded = liveCategories.length > 0 || liveCities.length > 0;
+  const banners =
+    liveBanners.length > 0 ? liveBanners : isDatabaseSeeded && bannersLoaded ? [] : starterBanners;
+  const activeCommunityBusinesses = useMemo(
+    () =>
+      (publicBusinesses.length > 0 ? publicBusinesses : INITIAL_BUSINESS_PROFILES).filter(
+        (b) => b.status === 'active'
+      ),
+    [publicBusinesses]
+  );
 
   const handleDetectUserGps = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
@@ -768,23 +1074,36 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     );
   }, []);
 
-  // Attempt automatic GPS detection on mount for accurate 72 km radius discovery
+  // Only auto-detect GPS on mount if user hasn't explicitly chosen a city (or saved GPS mode)
   useEffect(() => {
+    try {
+      const savedCity = localStorage.getItem(STORAGE_CITY_KEY);
+      const savedMode = localStorage.getItem(STORAGE_LOCATION_MODE_KEY);
+      if (savedMode === 'city' || (savedCity && savedMode !== 'gps')) {
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
     handleDetectUserGps();
   }, [handleDetectUserGps]);
 
+  const gpsNearestCity = useMemo(() => {
+    if (!gpsCoords) return null;
+    return matchNearestIndianCity(
+      gpsCoords.lat,
+      gpsCoords.lng,
+      cities.map((c) => c.name)
+    );
+  }, [gpsCoords, cities]);
+
   const userLocation = useMemo<UserGeoLocation>(() => {
-    if (locationMode === 'gps' && gpsCoords) {
-      const nearest = matchNearestIndianCity(
-        gpsCoords.lat,
-        gpsCoords.lng,
-        cities.map((c) => c.name)
-      );
+    if (locationMode === 'gps' && gpsCoords && gpsNearestCity) {
       return {
         lat: gpsCoords.lat,
         lng: gpsCoords.lng,
         source: 'gps',
-        label: `${t.location.gpsActive} (${nearest})`,
+        label: `${t.location.gpsActive} (${gpsNearestCity})`,
       };
     }
     const cityCoords = getCityCoordinates(selectedCity) || { lat: 19.076, lng: 72.8777 };
@@ -794,12 +1113,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       source: 'city',
       label: selectedCity,
     };
-  }, [locationMode, gpsCoords, selectedCity, cities, t.location.gpsActive]);
+  }, [locationMode, gpsCoords, gpsNearestCity, selectedCity, t.location.gpsActive]);
 
-  // Only events within 72 km of the user's current location can be viewed in feeds
+  const activeHeaderCityName =
+    locationMode === 'gps' && gpsNearestCity ? gpsNearestCity : selectedCity || 'Mumbai';
+
+  // Only events within selected radius of the user's current location can be viewed in feeds
   const radiusEvents = useMemo(() => {
-    return events.filter((ev) => isEventWithinRadius(ev, userLocation, MAX_EVENT_RADIUS_KM));
-  }, [events, userLocation]);
+    return events.filter((ev) => isEventWithinRadius(ev, userLocation, radiusKm));
+  }, [events, userLocation, radiusKm]);
 
   const userAttendanceMap = useMemo(() => {
     const m: Record<string, AttendanceStatus> = {};
@@ -822,28 +1144,240 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   const isVerifiedSignedIn = isFirebaseUserVerified(firebaseUser);
   const hasActiveAttendance = isVerifiedSignedIn && attendingYesOrMaybeEventIds.size > 0;
 
-  const eligibleNotifications = useMemo(() => {
-    if (!hasActiveAttendance) return [];
-    return notifications.filter((n) => {
-      const cityMatches =
-        !n.city || n.city === 'All' || n.city.toLowerCase() === selectedCity.toLowerCase();
-      if (!cityMatches) return false;
-      if (n.eventId) {
-        return attendingYesOrMaybeEventIds.has(n.eventId);
+  useEffect(() => {
+    if (!isVerifiedSignedIn) {
+      setAttendedPrivateEvents([]);
+      return;
+    }
+    const knownPublicOrOwnIds = new Set<string>();
+    for (const ev of events) knownPublicOrOwnIds.add(ev.id);
+    for (const ev of organizerEvents) knownPublicOrOwnIds.add(ev.id);
+    const missingIds = Object.keys(userAttendanceDocs).filter((id) => !knownPublicOrOwnIds.has(id));
+    if (missingIds.length === 0) {
+      setAttendedPrivateEvents([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchEventsByIds(missingIds).then((fetched) => {
+      if (!cancelled) {
+        setAttendedPrivateEvents(fetched);
       }
-      return true;
     });
-  }, [hasActiveAttendance, notifications, selectedCity, attendingYesOrMaybeEventIds]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isVerifiedSignedIn, events, organizerEvents, userAttendanceDocs]);
 
-  const unreadNotifCount = useMemo(() => {
-    return eligibleNotifications.filter((n) => !readNotifIds.has(n.id)).length;
-  }, [eligibleNotifications, readNotifIds]);
+  const allUserActivityEvents = useMemo(() => {
+    const byId = new Map<string, CommunityEvent>();
+    for (const ev of events) byId.set(ev.id, ev);
+    for (const ev of attendedPrivateEvents) byId.set(ev.id, ev);
+    for (const ev of Object.values(invitedPrivateEvents)) byId.set(ev.id, ev);
+    return Array.from(byId.values());
+  }, [events, attendedPrivateEvents, invitedPrivateEvents]);
+
+  const rolloverSourceEvents = useMemo(() => {
+    const byId = new Map<string, CommunityEvent>();
+    for (const ev of events) byId.set(ev.id, ev);
+    for (const ev of organizerEvents) byId.set(ev.id, ev);
+    for (const ev of adminEvents) byId.set(ev.id, ev);
+    return Array.from(byId.values());
+  }, [events, organizerEvents, adminEvents]);
 
   useEffect(() => {
-    if (!hasActiveAttendance && showNotificationsModal) {
-      setShowNotificationsModal(false);
+    if (!authReady || !isVerifiedSignedIn || !firebaseUser || rolloverSourceEvents.length === 0) {
+      return;
     }
-  }, [hasActiveAttendance, showNotificationsModal]);
+    void processWeeklyRecurringEvents(
+      rolloverSourceEvents,
+      firebaseUser.uid,
+      isAdmin,
+      weeklyRolloverProcessedRef.current
+    );
+  }, [authReady, isVerifiedSignedIn, firebaseUser, isAdmin, rolloverSourceEvents]);
+
+  useEffect(() => {
+    if (userPrivateInfo && typeof userPrivateInfo.eventReminders === 'boolean') {
+      setEventRemindersEnabled(userPrivateInfo.eventReminders);
+      setStoredEventRemindersEnabled(userPrivateInfo.eventReminders);
+    }
+  }, [userPrivateInfo]);
+
+  useEffect(() => {
+    backfillRemindersForAttendances([...events, ...organizerEvents], userAttendanceMap);
+    setScheduledReminderCount(getScheduledRemindersCount());
+  }, [events, organizerEvents, userAttendanceMap]);
+
+  useEffect(() => {
+    const runCheck = () => {
+      setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled));
+      setScheduledReminderCount(getScheduledRemindersCount());
+    };
+    runCheck();
+    const timerId = window.setInterval(runCheck, 30_000);
+    return () => window.clearInterval(timerId);
+  }, [eventRemindersEnabled, userAttendanceMap, events]);
+
+  const handleToggleEventReminders = useCallback(
+    async (next: boolean) => {
+      setEventRemindersEnabled(next);
+      setStoredEventRemindersEnabled(next);
+      if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try {
+          await Notification.requestPermission();
+        } catch {
+          // Ignore Notification API permission errors
+        }
+      }
+      setDueReminderNotifs(evaluateDueEventReminders(next));
+      setScheduledReminderCount(getScheduledRemindersCount());
+
+      if (isVerifiedSignedIn && firebaseUser && userProfile) {
+        const nextPrivate: UserPrivateInfo = {
+          uid: firebaseUser.uid,
+          email: userPrivateInfo?.email || firebaseUser.email || '',
+          mobileNumber: userPrivateInfo?.mobileNumber || firebaseUser.phoneNumber || '',
+          notificationsEnabled: userPrivateInfo?.notificationsEnabled ?? true,
+          cityAlerts: userPrivateInfo?.cityAlerts ?? true,
+          eventReminders: next,
+          privacyShowProfileToOrganizers: userPrivateInfo?.privacyShowProfileToOrganizers ?? true,
+          updatedAt: userPrivateInfo?.updatedAt || new Date(),
+        };
+        setUserPrivateInfo(nextPrivate);
+        try {
+          await createOrUpdateUserProfile(
+            firebaseUser.uid,
+            {
+              displayName: userProfile.displayName,
+              photoUrl: userProfile.photoUrl,
+              city: userProfile.city,
+              location: userProfile.location,
+              preferredLanguage: userProfile.preferredLanguage,
+              gender: userProfile.gender,
+              dateOfBirth: userProfile.dateOfBirth,
+              preferredAudience: userProfile.preferredAudience,
+            },
+            {
+              email: nextPrivate.email,
+              mobileNumber: nextPrivate.mobileNumber,
+              notificationsEnabled: nextPrivate.notificationsEnabled,
+              cityAlerts: nextPrivate.cityAlerts,
+              eventReminders: next,
+              privacyShowProfileToOrganizers: nextPrivate.privacyShowProfileToOrganizers,
+            },
+            false
+          );
+        } catch {
+          // Non-fatal: local preference remains saved
+        }
+      }
+    },
+    [isVerifiedSignedIn, firebaseUser, userProfile, userPrivateInfo]
+  );
+
+  const eligibleNotifications = useMemo(() => {
+    const privateEventIds = new Set<string>();
+    for (const ev of organizerEvents) {
+      if (isPrivateEvent(ev)) privateEventIds.add(ev.id);
+    }
+    for (const ev of attendedPrivateEvents) {
+      if (isPrivateEvent(ev)) privateEventIds.add(ev.id);
+    }
+    for (const ev of Object.values(invitedPrivateEvents)) {
+      if (isPrivateEvent(ev)) privateEventIds.add(ev.id);
+    }
+    for (const ev of adminEvents) {
+      if (isPrivateEvent(ev)) privateEventIds.add(ev.id);
+    }
+
+    const serverEligible =
+      isVerifiedSignedIn && firebaseUser
+        ? notifications.filter((n) => {
+            if (n.eventId && privateEventIds.has(n.eventId)) {
+              return false;
+            }
+            if (n.targetUid === firebaseUser.uid) {
+              return true;
+            }
+            if (!hasActiveAttendance) return false;
+            const cityMatches =
+              !n.city || n.city === 'All' || n.city.toLowerCase() === selectedCity.toLowerCase();
+            if (!cityMatches) return false;
+            if (n.eventId) {
+              return attendingYesOrMaybeEventIds.has(n.eventId);
+            }
+            return true;
+          })
+        : [];
+    return [...dueReminderNotifs, ...serverEligible];
+  }, [
+    isVerifiedSignedIn,
+    firebaseUser,
+    hasActiveAttendance,
+    notifications,
+    dueReminderNotifs,
+    selectedCity,
+    attendingYesOrMaybeEventIds,
+    organizerEvents,
+    attendedPrivateEvents,
+    invitedPrivateEvents,
+    adminEvents,
+  ]);
+
+  const mergedReadNotifIds = useMemo(
+    () => new Set<string>([...readNotifIds, ...localReadReminderIds]),
+    [readNotifIds, localReadReminderIds]
+  );
+
+  const unreadNotifCount = useMemo(() => {
+    return eligibleNotifications.filter((n) => !mergedReadNotifIds.has(n.id)).length;
+  }, [eligibleNotifications, mergedReadNotifIds]);
+
+  useEffect(() => {
+    setSeenActivityKeys(getSeenActivityKeys(firebaseUser?.uid));
+  }, [firebaseUser?.uid]);
+
+  const activityIndicator = useMemo(
+    () =>
+      computeActivityIndicator({
+        isSignedIn: isVerifiedSignedIn,
+        notifications: eligibleNotifications,
+        readNotificationIds: mergedReadNotifIds,
+        organizerEvents,
+        userInteqalAnnouncements,
+        pendingIncomingRequestIds: incomingContactRequests
+          .filter((req) => req.status === 'pending')
+          .map((req) => req.id),
+        seenKeys: seenActivityKeys,
+      }),
+    [
+      isVerifiedSignedIn,
+      eligibleNotifications,
+      mergedReadNotifIds,
+      organizerEvents,
+      userInteqalAnnouncements,
+      incomingContactRequests,
+      seenActivityKeys,
+    ]
+  );
+
+  useEffect(() => {
+    if (
+      activeTab === 'profile' &&
+      profileSubPage === 'activity' &&
+      activityIndicator.color !== null &&
+      activityIndicator.currentKeys.length > 0
+    ) {
+      const nextSeen = markActivityKeysSeen(firebaseUser?.uid, activityIndicator.currentKeys);
+      setSeenActivityKeys(nextSeen);
+    }
+  }, [
+    activeTab,
+    profileSubPage,
+    activityIndicator.color,
+    activityIndicator.currentKeys,
+    firebaseUser?.uid,
+  ]);
 
   const categoryMap = useMemo(() => {
     const m: Record<string, EventCategory> = {};
@@ -851,18 +1385,35 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     return m;
   }, [categories]);
 
-  // Resolve active full-page detail entities and keep them synchronized with live Firestore updates
+  // Resolve active full-page detail entities and keep them synchronized with live Firestore & offline viewed cache
   const activeSelectedEvent = useMemo(() => {
     if (detailRoute?.kind !== 'event') return null;
     const id = detailRoute.id;
-    return (
+    const candidate =
       events.find((e) => e.id === id) ||
       organizerEvents.find((e) => e.id === id) ||
+      attendedPrivateEvents.find((e) => e.id === id) ||
+      invitedPrivateEvents[id] ||
       adminEvents.find((e) => e.id === id) ||
       (directFetchedEvent?.id === id ? directFetchedEvent : null) ||
-      (selectedEventSnapshot?.id === id ? selectedEventSnapshot : null)
-    );
-  }, [detailRoute, events, organizerEvents, adminEvents, directFetchedEvent, selectedEventSnapshot]);
+      (selectedEventSnapshot?.id === id ? selectedEventSnapshot : null) ||
+      getViewedEventById(id);
+    if (!candidate) return null;
+    if (isPrivateEvent(candidate) && !isVerifiedSignedIn) {
+      return null;
+    }
+    return candidate;
+  }, [
+    detailRoute,
+    events,
+    organizerEvents,
+    attendedPrivateEvents,
+    invitedPrivateEvents,
+    adminEvents,
+    directFetchedEvent,
+    selectedEventSnapshot,
+    isVerifiedSignedIn,
+  ]);
 
   const activeSelectedInteqal = useMemo(() => {
     if (detailRoute?.kind !== 'inteqal') return null;
@@ -872,7 +1423,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       userInteqalAnnouncements.find((item) => item.id === id) ||
       adminInteqalAnnouncements.find((item) => item.id === id) ||
       (directFetchedInteqal?.id === id ? directFetchedInteqal : null) ||
-      (selectedInteqalSnapshot?.id === id ? selectedInteqalSnapshot : null);
+      (selectedInteqalSnapshot?.id === id ? selectedInteqalSnapshot : null) ||
+      getViewedInteqalById(id);
     if (!candidate) return null;
     const canViewPrivate =
       (isVerifiedSignedIn && firebaseUser?.uid === candidate.submittedByUid) || isAdmin;
@@ -900,9 +1452,37 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       userBanners.find((b) => b.id === id) ||
       adminBanners.find((b) => b.id === id) ||
       (directFetchedBanner?.id === id ? directFetchedBanner : null) ||
-      (selectedBannerSnapshot?.id === id ? selectedBannerSnapshot : null)
+      (selectedBannerSnapshot?.id === id ? selectedBannerSnapshot : null) ||
+      getViewedBannerById(id)
     );
   }, [detailRoute, banners, userBanners, adminBanners, directFetchedBanner, selectedBannerSnapshot]);
+
+  // Persist every viewed public listing locally so it reopens even without internet (never cache private events)
+  useEffect(() => {
+    if (activeSelectedEvent && !isPrivateEvent(activeSelectedEvent)) {
+      saveViewedEvent(activeSelectedEvent);
+    }
+  }, [activeSelectedEvent]);
+
+  useEffect(() => {
+    if (activeSelectedInteqal) {
+      saveViewedInteqal(activeSelectedInteqal);
+    }
+  }, [activeSelectedInteqal]);
+
+  useEffect(() => {
+    if (activeSelectedBanner) {
+      saveViewedBanner(activeSelectedBanner);
+    }
+  }, [activeSelectedBanner]);
+
+  useEffect(() => {
+    if (!isOnline) {
+      setPublicEventsLoaded(true);
+      setBannersLoaded(true);
+      setInteqalLoaded(true);
+    }
+  }, [isOnline]);
 
   // Normalize legacy query-param URLs (?event= / ?inteqal= / ?banner=) to clean paths (/events/{id})
   useEffect(() => {
@@ -948,7 +1528,9 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       try {
         if (detailRoute.kind === 'event') {
           const found = await fetchEventById(detailRoute.id);
-          if (!cancelled && found) setDirectFetchedEvent(found);
+          if (!cancelled && found && (!isPrivateEvent(found) || isVerifiedSignedIn)) {
+            setDirectFetchedEvent(found);
+          }
         } else if (detailRoute.kind === 'inteqal') {
           const found = await fetchInteqalById(detailRoute.id);
           if (!cancelled && found) setDirectFetchedInteqal(found);
@@ -969,10 +1551,65 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     detailRoute,
     activeLookupKey,
     authReady,
+    isVerifiedSignedIn,
     activeSelectedEvent,
     activeSelectedInteqal,
     activeSelectedBanner,
   ]);
+
+  // Resolve Khaas Dawat private invite links strictly after verified sign-in
+  useEffect(() => {
+    if (!pendingInviteToken) {
+      setResolvingInvite(false);
+      return;
+    }
+    if (!authReady || !isVerifiedSignedIn) {
+      setResolvingInvite(false);
+      return;
+    }
+    let cancelled = false;
+    setResolvingInvite(true);
+    setInviteGateError(null);
+    void resolveAndJoinPrivateInvite(pendingInviteToken)
+      .then((ev) => {
+        if (cancelled) return;
+        setInvitedPrivateEvents((prev) => ({ ...prev, [ev.id]: ev }));
+        setSelectedEventSnapshot(ev);
+        setDirectFetchedEvent(ev);
+        setPendingInviteToken(null);
+        setInviteGateError(null);
+        setDetailRoute({ kind: 'event', id: ev.id });
+        try {
+          window.history.replaceState(
+            {
+              view: 'detail',
+              tab: activeTab,
+              exploreCategory: exploreCategoryFilter,
+              myEventsSubTab,
+              detailKind: 'event',
+              detailId: ev.id,
+              fromInternalList: false,
+            },
+            '',
+            buildDetailPath('event', ev.id)
+          );
+        } catch {
+          // Ignore history restrictions
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setInviteGateError('Ye Khaas Dawat link band kar diya gaya hai ya valid nahi hai.');
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingInvite(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingInviteToken, authReady, isVerifiedSignedIn, activeTab, exploreCategoryFilter, myEventsSubTab]);
 
   // Ensure base list or direct full-page route history entry has explicit navigation state on initial load
   useEffect(() => {
@@ -1067,12 +1704,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       const state = (e.state && typeof e.state === 'object' ? e.state : null) as {
         view?: string;
         tab?: MainTab;
+        profileSubPage?: ProfileSubPage;
         exploreCategory?: string;
         myEventsSubTab?: MyEventsSubTab;
         scrollY?: number;
       } | null;
-
-      setShowMobileMenu(false);
 
       const nextPath = window.location.pathname;
       const nextIsCreate = isCreateEventPath(nextPath);
@@ -1226,20 +1862,34 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         return;
       }
 
+      const nextInviteToken = parsePrivateInviteTokenFromLocation(
+        nextPath,
+        window.location.search
+      );
+      setPendingInviteToken(nextInviteToken);
+      if (nextInviteToken) {
+        setInviteGateError(null);
+      }
+
       isEventFormDirtyRef.current = false;
       setShowEventForm(false);
       setEditingEvent(null);
       setCreateEventInitialDate(undefined);
       setPendingEditEventId(null);
+      setPendingEventSwitchState((prev) => {
+        if (prev?.rawPhoto?.isObjectUrl && prev.rawPhoto.src) {
+          URL.revokeObjectURL(prev.rawPhoto.src);
+        }
+        return null;
+      });
       isBusinessAdDirtyRef.current = false;
       setShowBusinessAdPage(false);
       isSupportCommunityDirtyRef.current = false;
       setShowSupportCommunityPage(false);
 
-      const nextRoute = parseDetailRouteFromLocation(
-        window.location.pathname,
-        window.location.search
-      );
+      const nextRoute = nextInviteToken
+        ? null
+        : parseDetailRouteFromLocation(window.location.pathname, window.location.search);
       setDetailRoute(nextRoute);
 
       if (!nextRoute) {
@@ -1248,18 +1898,35 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         setSelectedBannerSnapshot(null);
         const isFormView = state?.view === 'inteqal_form';
         setShowInteqalForm(isFormView);
-        if (!isFormView) setEditingInteqal(null);
+        if (!isFormView) {
+          setEditingInteqal(null);
+          setPendingInteqalStartStep(1);
+          setPendingInteqalRawPhoto((prev) => {
+            if (prev?.isObjectUrl && prev.src) {
+              URL.revokeObjectURL(prev.src);
+            }
+            return null;
+          });
+        }
         setActiveTab(state?.tab ?? 'home');
+        setProfileSubPage((state?.tab ?? 'home') === 'profile' ? state?.profileSubPage ?? 'main' : 'main');
         setExploreCategoryFilter(state?.exploreCategory ?? 'all');
         if (state?.myEventsSubTab) {
           setMyEventsSubTab(state.myEventsSubTab);
         } else if ((state?.tab ?? 'home') !== 'my-events') {
-          setMyEventsSubTab('all');
+          setMyEventsSubTab('my-events');
         }
         pendingScrollRestoreRef.current = typeof state?.scrollY === 'number' ? state.scrollY : 0;
       } else {
         setShowInteqalForm(false);
         setEditingInteqal(null);
+        setPendingInteqalStartStep(1);
+        setPendingInteqalRawPhoto((prev) => {
+          if (prev?.isObjectUrl && prev.src) {
+            URL.revokeObjectURL(prev.src);
+          }
+          return null;
+        });
         if (state?.tab) {
           setActiveTab(state.tab);
         }
@@ -1369,6 +2036,36 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     [openDetailRoute]
   );
 
+  const activeInteqalAnnouncements = useMemo(
+    () => inteqalAnnouncements.filter((item) => isInteqalPubliclyActive(item)),
+    [inteqalAnnouncements]
+  );
+
+  const handleSelectInteqalById = useCallback(
+    (inteqalId: string) => {
+      const targetId = inteqalId.trim();
+      if (!targetId) return;
+      const found =
+        inteqalAnnouncements.find((item) => item.id === targetId) ||
+        userInteqalAnnouncements.find((item) => item.id === targetId) ||
+        adminInteqalAnnouncements.find((item) => item.id === targetId);
+      if (found) {
+        handleOpenInteqalDetail(found);
+        return;
+      }
+      setSelectedInteqalSnapshot(null);
+      setDirectFetchedInteqal(null);
+      openDetailRoute('inteqal', targetId);
+    },
+    [
+      inteqalAnnouncements,
+      userInteqalAnnouncements,
+      adminInteqalAnnouncements,
+      handleOpenInteqalDetail,
+      openDetailRoute,
+    ]
+  );
+
   const handleBannerAdClick = useCallback((banner: PromotionalBanner) => {
     void recordBannerClick(banner);
   }, []);
@@ -1401,106 +2098,10 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeTab, exploreCategoryFilter, myEventsSubTab]);
 
-  useEffect(() => {
-    setHeaderShareCopied(false);
-  }, [detailRoute?.kind, detailRoute?.id]);
-
-  const handleHeaderShareDetail = useCallback(async () => {
-    let shareUrl = '';
-    let shareTitle = '';
-    let shareText = '';
-
-    if (detailRoute?.kind === 'event' && activeSelectedEvent) {
-      if (!isEventWithinRadius(activeSelectedEvent, userLocation, MAX_EVENT_RADIUS_KM)) return;
-      shareUrl = buildAbsoluteDetailUrl('event', activeSelectedEvent.id);
-      const isFatehaEvent = isFatehaCategoryEvent(activeSelectedEvent);
-      const deceasedInfo = extractEventDeceasedInfo(activeSelectedEvent, lang);
-      const deceasedSubline =
-        deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel;
-      const deceasedLine =
-        deceasedInfo.name && !isFatehaEvent
-          ? `${deceasedInfo.name}${deceasedSubline ? ` (${deceasedSubline})` : ''}\n`
-          : isFatehaEvent && deceasedSubline
-          ? `${deceasedSubline}\n`
-          : '';
-      const timePart =
-        !isFatehaEvent && activeSelectedEvent.startTime
-          ? ` · ${formatTime12h(activeSelectedEvent.startTime)}`
-          : '';
-      shareTitle = isFatehaEvent
-        ? deceasedInfo.name || activeSelectedEvent.title
-        : activeSelectedEvent.title;
-      const locationLine = [activeSelectedEvent.venueName, activeSelectedEvent.city]
-        .filter(Boolean)
-        .join(', ');
-      shareText = `${shareTitle}\n${deceasedLine}${formatReadableDate(
-        isFatehaEvent && activeSelectedEvent.expiredDate
-          ? activeSelectedEvent.expiredDate
-          : activeSelectedEvent.eventDate,
-        lang
-      )}${timePart}${locationLine ? `\n${locationLine}` : ''}`;
-    } else if (detailRoute?.kind === 'inteqal' && activeSelectedInteqal) {
-      shareUrl = buildAbsoluteDetailUrl('inteqal', activeSelectedInteqal.id);
-      const deceasedInfo = extractInteqalDeceasedInfo(activeSelectedInteqal, lang);
-      const deceasedSubline =
-        deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel;
-      const formattedBurialTime = activeSelectedInteqal.burialTime.includes(':')
-        ? formatTime12h(activeSelectedInteqal.burialTime)
-        : activeSelectedInteqal.burialTime;
-      shareTitle = `${deceasedInfo.name || activeSelectedInteqal.deceasedName} — ${t.inteqal.menuTitle}`;
-      shareText = `${t.inteqal.innaLillahi}\n${deceasedInfo.name || activeSelectedInteqal.deceasedName}${
-        deceasedSubline ? ` (${deceasedSubline})` : ''
-      }\n${t.inteqal.burialTime}: ${formatReadableDate(activeSelectedInteqal.burialDate, lang)} · ${formattedBurialTime}\n${activeSelectedInteqal.graveyardName}, ${activeSelectedInteqal.graveyardLocation}, ${activeSelectedInteqal.city}${
-        activeSelectedInteqal.requestNamazEWehshat ? `\n${t.inteqal.namazEWehshatHeading}` : ''
-      }`;
-    } else {
-      return;
-    }
-
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-      }
-    }
-
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    if (!copied) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = shareUrl;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(ta);
-      } catch {
-        copied = false;
-      }
-    }
-    if (copied) {
-      setHeaderShareCopied(true);
-      window.setTimeout(() => setHeaderShareCopied(false), 2500);
-    }
-  }, [detailRoute?.kind, activeSelectedEvent, activeSelectedInteqal, userLocation, lang, t]);
-
   const executeNavigateToTab = useCallback(
     (nextTab: MainTab, opts?: { exploreCategory?: string; myEventsSubTab?: MyEventsSubTab }) => {
-      setShowMobileMenu(false);
+      setPendingInviteToken(null);
+      setInviteGateError(null);
       setShowInteqalForm(false);
       setEditingInteqal(null);
       isEventFormDirtyRef.current = false;
@@ -1517,24 +2118,24 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         nextTab === 'explore' ? opts?.exploreCategory ?? 'all' : 'all';
       const nextMyEventsSubTab =
         nextTab === 'my-events'
-          ? opts?.myEventsSubTab ?? (activeTab === 'my-events' ? myEventsSubTab : 'all')
-          : 'all';
+          ? opts?.myEventsSubTab ?? (activeTab === 'my-events' ? myEventsSubTab : 'my-events')
+          : 'my-events';
 
       const changedView =
+        pendingInviteToken !== null ||
         detailRoute !== null ||
         showInteqalForm ||
         showEventForm ||
         showBusinessAdPage ||
         showSupportCommunityPage ||
         nextTab !== activeTab ||
+        profileSubPage !== 'main' ||
         (nextTab === 'explore' && nextExploreCategory !== exploreCategoryFilter) ||
         (nextTab === 'my-events' && nextMyEventsSubTab !== myEventsSubTab);
 
       setExploreCategoryFilter(nextExploreCategory);
       setMyEventsSubTab(nextMyEventsSubTab);
-      if (nextTab !== 'profile') {
-        setProfileSubView('profile');
-      }
+      setProfileSubPage('main');
       setActiveTab(nextTab);
 
       if (detailRoute !== null) {
@@ -1550,6 +2151,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             {
               view: 'list',
               tab: nextTab,
+              profileSubPage: 'main',
               exploreCategory: nextExploreCategory,
               myEventsSubTab: nextMyEventsSubTab,
               fromInternalList: true,
@@ -1566,6 +2168,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     },
     [
       activeTab,
+      profileSubPage,
+      pendingInviteToken,
       detailRoute,
       exploreCategoryFilter,
       myEventsSubTab,
@@ -1575,6 +2179,64 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       showSupportCommunityPage,
     ]
   );
+
+  const handleProfileSubPageChange = useCallback(
+    (next: ProfileSubPage) => {
+      if (next === profileSubPage) return;
+      if (next === 'activity' && activityIndicator.currentKeys.length > 0) {
+        const nextSeen = markActivityKeysSeen(firebaseUser?.uid, activityIndicator.currentKeys);
+        setSeenActivityKeys(nextSeen);
+      }
+      try {
+        if (profileSubPage === 'main' && next !== 'main') {
+          window.history.pushState(
+            {
+              view: 'list',
+              tab: 'profile',
+              profileSubPage: next,
+              exploreCategory: exploreCategoryFilter,
+              myEventsSubTab,
+              fromInternalList: true,
+              scrollY: 0,
+            },
+            '',
+            '/'
+          );
+        } else {
+          const existingState =
+            window.history.state && typeof window.history.state === 'object'
+              ? (window.history.state as Record<string, unknown>)
+              : {};
+          window.history.replaceState(
+            {
+              ...existingState,
+              view: 'list',
+              tab: 'profile',
+              profileSubPage: next,
+            },
+            '',
+            window.location.pathname + window.location.search
+          );
+        }
+      } catch {
+        // Ignore history API errors
+      }
+      setProfileSubPage(next);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [
+      profileSubPage,
+      activityIndicator.currentKeys,
+      firebaseUser?.uid,
+      exploreCategoryFilter,
+      myEventsSubTab,
+    ]
+  );
+
+  const handleDismissContactPrivacyNotice = useCallback(() => {
+    markContactPrivacyNoticeSeen(firebaseUser?.uid);
+    setShowContactPrivacyNotice(false);
+  }, [firebaseUser?.uid]);
 
   const requestLeaveActiveForm = useCallback(
     (action: () => void) => {
@@ -1651,8 +2313,9 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     [exploreCategoryFilter]
   );
 
-  const handleRequireAuth = () => {
+  const handleRequireAuth = (mode?: 'login' | 'register' | unknown) => {
     setAuthError(null);
+    setAuthInitialMode(mode === 'register' ? 'register' : 'login');
     if (!firebaseUser) {
       setShowAuthModal(true);
       return;
@@ -1725,7 +2388,12 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const handleSignOut = async () => {
     await signOut(auth);
-    setProfileSubView('profile');
+    try {
+      localStorage.removeItem(STORAGE_AUTH_HINT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setGuestBypassWelcome(false);
     setActiveTab('home');
   };
 
@@ -1739,28 +2407,54 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
 
     const providerIds = currentUser.providerData.map((p) => p.providerId);
-    if (providerIds.includes('password')) {
-      if (!currentUser.email || !passwordForReauth) {
-        throw new Error('Please enter your password to confirm account deletion.');
-      }
-      await reauthenticateWithCredential(
-        currentUser,
-        EmailAuthProvider.credential(currentUser.email, passwordForReauth)
-      );
-    } else if (providerIds.includes('google.com')) {
-      await reauthenticateWithPopup(currentUser, googleProvider);
-    } else if (providerIds.includes('phone')) {
-      const lastSignInMs = Date.parse(currentUser.metadata.lastSignInTime || '');
-      if (!lastSignInMs || Date.now() - lastSignInMs > 4.5 * 60 * 1000) {
-        throw new Error(
-          'For security, please log out and sign back in with your mobile OTP right before deleting your account.'
+    try {
+      if (providerIds.includes('password')) {
+        if (!currentUser.email || !passwordForReauth) {
+          throw new Error('Apna current password darj karein.');
+        }
+        await reauthenticateWithCredential(
+          currentUser,
+          EmailAuthProvider.credential(currentUser.email, passwordForReauth)
         );
+      } else if (providerIds.includes('google.com')) {
+        await reauthenticateWithPopup(currentUser, googleProvider);
+      } else if (providerIds.includes('phone')) {
+        const lastSignInMs = Date.parse(currentUser.metadata.lastSignInTime || '');
+        if (!lastSignInMs || Date.now() - lastSignInMs > 4.5 * 60 * 1000) {
+          throw new Error(
+            'For security, please log out and sign back in with your mobile OTP right before deleting your account.'
+          );
+        }
       }
+
+      await deleteOwnUserAccountData(currentUser.uid);
+      await deleteUser(currentUser);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code || '')
+          : '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        throw new Error('Galat password. Kripya sahi password darj karein.');
+      }
+      if (code === 'auth/too-many-requests') {
+        throw new Error('Bahut zyada koshish ki gayi. Thodi der baad dobara try karein.');
+      }
+      if (code === 'auth/requires-recent-login') {
+        throw new Error('Security ke liye dubara login karke account delete karein.');
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        throw new Error('Google verification cancel kar di gayi.');
+      }
+      throw err;
     }
 
-    await deleteOwnUserAccountData(currentUser.uid);
-    await deleteUser(currentUser);
-    setProfileSubView('profile');
+    try {
+      localStorage.removeItem(STORAGE_AUTH_HINT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setGuestBypassWelcome(false);
     setActiveTab('home');
     setEventUpdateToast('Your account has been permanently deleted.');
   };
@@ -1783,7 +2477,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         city: data.city,
         preferredLanguage: data.language,
         gender: data.gender,
-        preferredAudience: audienceFilter,
+        preferredAudience: 'all',
       },
       {
         email: firebaseUser.email || '',
@@ -1821,7 +2515,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             preferredLanguage: nextLang,
             gender: userProfile.gender,
             dateOfBirth: userProfile.dateOfBirth,
-            preferredAudience: audienceFilter,
+            preferredAudience: userProfile.preferredAudience || 'all',
           },
           {
             email: userPrivateInfo?.email || firebaseUser.email || '',
@@ -1839,9 +2533,43 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
   };
 
-  const handleChangeCity = async (nextCity: string) => {
+  const handleChangeTextSize = (nextSize: TextSizePreference) => {
+    setTextSize(nextSize);
+    setUserProfile((prev) => (prev ? { ...prev, textSizePreference: nextSize } : prev));
+    if (firebaseUser && isFirebaseUserVerified(firebaseUser)) {
+      void updateUserDisplayPreferences(firebaseUser.uid, { textSizePreference: nextSize });
+    }
+  };
+
+  const handleChangeCalendarDigitMode = (nextMode: CalendarDigitMode) => {
+    setCalendarDigitMode(nextMode);
+    setUserProfile((prev) => (prev ? { ...prev, calendarDigitMode: nextMode } : prev));
+    if (firebaseUser && isFirebaseUserVerified(firebaseUser)) {
+      void updateUserDisplayPreferences(firebaseUser.uid, { calendarDigitMode: nextMode });
+    }
+  };
+
+  const handleChangeCalendarShowHijri = (nextShow: boolean) => {
+    setCalendarShowHijri(nextShow);
+    setUserProfile((prev) => (prev ? { ...prev, calendarShowHijri: nextShow } : prev));
+    if (firebaseUser && isFirebaseUserVerified(firebaseUser)) {
+      void updateUserDisplayPreferences(firebaseUser.uid, { calendarShowHijri: nextShow });
+    }
+  };
+
+  const handleChangeCity = async (
+    nextCity: string,
+    nextMode: 'city' | 'gps' = 'city'
+  ) => {
     setSelectedCity(nextCity);
-    setLocationMode('city');
+    setLocationMode(nextMode);
+    setUserProfile((prev) => (prev ? { ...prev, city: nextCity } : prev));
+    try {
+      localStorage.setItem(STORAGE_CITY_KEY, nextCity);
+      localStorage.setItem(STORAGE_LOCATION_MODE_KEY, nextMode);
+    } catch {
+      // Ignore storage errors
+    }
     if (firebaseUser && userProfile) {
       try {
         await createOrUpdateUserProfile(
@@ -1854,7 +2582,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             preferredLanguage: lang,
             gender: userProfile.gender,
             dateOfBirth: userProfile.dateOfBirth,
-            preferredAudience: audienceFilter,
+            preferredAudience: userProfile.preferredAudience || 'all',
           },
           {
             email: userPrivateInfo?.email || firebaseUser.email || '',
@@ -1948,7 +2676,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const openCreateEventPage = useCallback(
     (prefillDate?: string) => {
-      setShowMobileMenu(false);
       setShowAdminDashboard(false);
       setShowInteqalForm(false);
       setEditingInteqal(null);
@@ -2016,7 +2743,21 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         setSelectedBannerSnapshot(null);
       }
       isEventFormDirtyRef.current = false;
+      setPendingEventSwitchState((prev) => {
+        if (prev?.rawPhoto?.isObjectUrl && prev.rawPhoto.src) {
+          URL.revokeObjectURL(prev.rawPhoto.src);
+        }
+        return null;
+      });
+      setPendingInteqalStartStep(1);
+      setPendingInteqalRawPhoto((prev) => {
+        if (prev?.isObjectUrl && prev.src) {
+          URL.revokeObjectURL(prev.src);
+        }
+        return null;
+      });
       setEditingEvent(null);
+      setRepostSourceEvent(null);
       setCreateEventInitialDate(typeof prefillDate === 'string' ? prefillDate : undefined);
       setShowEventForm(true);
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -2072,7 +2813,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
 
     setPendingCreateEventAfterAuth(false);
-    setShowMobileMenu(false);
     setShowAdminDashboard(false);
     setShowInteqalForm(false);
     setEditingInteqal(null);
@@ -2133,6 +2873,61 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
     isEventFormDirtyRef.current = false;
     setEditingEvent(ev);
+    setRepostSourceEvent(null);
+    setCreateEventInitialDate(undefined);
+    setShowEventForm(true);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleRepostEvent = (ev: CommunityEvent) => {
+    if (!isVerifiedSignedIn || !firebaseUser) {
+      handleRequireAuth();
+      return;
+    }
+    const canManage =
+      isAdmin || ev.createdBy === firebaseUser.uid || ev.organizerId === firebaseUser.uid;
+    if (!canManage) {
+      setAuthError('Only the event organizer or an Admin can repost this event.');
+      return;
+    }
+
+    setPendingCreateEventAfterAuth(false);
+    setShowAdminDashboard(false);
+    setShowInteqalForm(false);
+    setEditingInteqal(null);
+    setPendingEditEventId(null);
+    isBusinessAdDirtyRef.current = false;
+    setShowBusinessAdPage(false);
+    isSupportCommunityDirtyRef.current = false;
+    setShowSupportCommunityPage(false);
+
+    if (detailRoute !== null) {
+      setDetailRoute(null);
+      setSelectedEventSnapshot(null);
+      setSelectedInteqalSnapshot(null);
+      setSelectedBannerSnapshot(null);
+    }
+
+    try {
+      window.history.pushState(
+        {
+          view: 'event_form',
+          mode: 'create',
+          tab: activeTab,
+          exploreCategory: exploreCategoryFilter,
+          myEventsSubTab,
+          fromInternalList: true,
+        },
+        '',
+        buildCreateEventPath()
+      );
+    } catch {
+      // Ignore history API restrictions
+    }
+
+    isEventFormDirtyRef.current = false;
+    setEditingEvent(null);
+    setRepostSourceEvent(ev);
     setCreateEventInitialDate(undefined);
     setShowEventForm(true);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -2148,8 +2943,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
     setShowEventForm(false);
     setEditingEvent(null);
+    setRepostSourceEvent(null);
     setCreateEventInitialDate(undefined);
     setPendingEditEventId(null);
+    setPendingEventSwitchState((prev) => {
+      if (prev?.rawPhoto?.isObjectUrl && prev.rawPhoto.src) {
+        URL.revokeObjectURL(prev.rawPhoto.src);
+      }
+      return null;
+    });
     try {
       window.history.replaceState(
         {
@@ -2169,13 +2971,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   }, [activeTab, exploreCategoryFilter, myEventsSubTab]);
 
   const openPromoteBusinessPage = useCallback(() => {
-    setShowMobileMenu(false);
     setShowAdminDashboard(false);
     setShowInteqalForm(false);
     setEditingInteqal(null);
     isEventFormDirtyRef.current = false;
     setShowEventForm(false);
     setEditingEvent(null);
+    setRepostSourceEvent(null);
     setCreateEventInitialDate(undefined);
     setPendingEditEventId(null);
     isSupportCommunityDirtyRef.current = false;
@@ -2250,7 +3052,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const handleOpenPromoteBusiness = useCallback(() => {
     if (showBusinessAdPage && isPromoteBusinessPath(window.location.pathname)) {
-      setShowMobileMenu(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -2287,13 +3088,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
   }, [activeTab, exploreCategoryFilter, myEventsSubTab]);
 
   const openSupportCommunityPage = useCallback(() => {
-    setShowMobileMenu(false);
     setShowAdminDashboard(false);
     setShowInteqalForm(false);
     setEditingInteqal(null);
     isEventFormDirtyRef.current = false;
     setShowEventForm(false);
     setEditingEvent(null);
+    setRepostSourceEvent(null);
     setCreateEventInitialDate(undefined);
     setPendingEditEventId(null);
     isBusinessAdDirtyRef.current = false;
@@ -2368,7 +3169,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const handleOpenSupportCommunity = useCallback(() => {
     if (showSupportCommunityPage && isSupportCommunityPath(window.location.pathname)) {
-      setShowMobileMenu(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -2449,45 +3249,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     setEventUpdateToast('Event has been deleted.');
   };
 
-  const handleOpenCreateInteqal = () => {
-    requestLeaveActiveForm(() => {
-      setShowMobileMenu(false);
-      setEditingInteqal(null);
-      isBusinessAdDirtyRef.current = false;
-      setShowBusinessAdPage(false);
-      isSupportCommunityDirtyRef.current = false;
-      setShowSupportCommunityPage(false);
-      isEventFormDirtyRef.current = false;
-      setShowEventForm(false);
-      setEditingEvent(null);
-      setCreateEventInitialDate(undefined);
-      setPendingEditEventId(null);
-      if (detailRoute !== null) {
-        setDetailRoute(null);
-        setSelectedEventSnapshot(null);
-        setSelectedInteqalSnapshot(null);
-        setSelectedBannerSnapshot(null);
-      }
-      try {
-        window.history.pushState(
-          {
-            view: 'inteqal_form',
-            tab: activeTab,
-            exploreCategory: exploreCategoryFilter,
-            myEventsSubTab,
-            fromInternalList: true,
-          },
-          '',
-          '/'
-        );
-      } catch {
-        // Ignore history errors
-      }
-      setShowInteqalForm(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  };
-
   const handleEditInteqal = (item: InteqalAnnouncement) => {
     if (!isVerifiedSignedIn || !firebaseUser) {
       handleRequireAuth();
@@ -2512,6 +3273,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     isEventFormDirtyRef.current = false;
     setShowEventForm(false);
     setEditingEvent(null);
+    setRepostSourceEvent(null);
     setCreateEventInitialDate(undefined);
     setPendingEditEventId(null);
     if (detailRoute !== null) {
@@ -2535,9 +3297,39 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       // Ignore history errors
     }
     setEditingInteqal(item);
+    setPendingInteqalStartStep(1);
+    setPendingEventSwitchState((prev) => {
+      if (prev?.rawPhoto?.isObjectUrl && prev.rawPhoto.src) {
+        URL.revokeObjectURL(prev.rawPhoto.src);
+      }
+      return null;
+    });
     setShowInteqalForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const clearPendingInteqalRawPhoto = useCallback((preserveObjectUrl?: string) => {
+    setPendingInteqalStartStep(1);
+    setPendingInteqalRawPhoto((prev) => {
+      if (prev?.isObjectUrl && prev.src && prev.src !== preserveObjectUrl) {
+        URL.revokeObjectURL(prev.src);
+      }
+      return null;
+    });
+  }, []);
+
+  const clearPendingEventSwitchState = useCallback((preserveObjectUrl?: string) => {
+    setPendingEventSwitchState((prev) => {
+      if (
+        prev?.rawPhoto?.isObjectUrl &&
+        prev.rawPhoto.src &&
+        prev.rawPhoto.src !== preserveObjectUrl
+      ) {
+        URL.revokeObjectURL(prev.rawPhoto.src);
+      }
+      return null;
+    });
+  }, []);
 
   const handleCloseInteqalForm = useCallback(() => {
     const state = window.history.state as { view?: string; fromInternalList?: boolean } | null;
@@ -2547,7 +3339,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
     setShowInteqalForm(false);
     setEditingInteqal(null);
-  }, []);
+    clearPendingInteqalRawPhoto();
+  }, [clearPendingInteqalRawPhoto]);
 
   const handleHeaderBack = useCallback(() => {
     if (showEventForm) {
@@ -2579,6 +3372,19 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       handleExploreCategoryChange('all');
       return;
     }
+    if (activeTab === 'profile' && profileSubPage !== 'main') {
+      const state = window.history.state as {
+        fromInternalList?: boolean;
+        profileSubPage?: ProfileSubPage;
+      } | null;
+      if (state?.fromInternalList && state?.profileSubPage && state.profileSubPage !== 'main') {
+        window.history.back();
+        return;
+      }
+      setProfileSubPage('main');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     if (activeTab !== 'home') {
       const state = window.history.state as { fromInternalList?: boolean } | null;
       if (state?.fromInternalList) {
@@ -2600,6 +3406,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     detailRoute,
     handleDetailBack,
     activeTab,
+    profileSubPage,
     exploreCategoryFilter,
     handleExploreCategoryChange,
     navigateToTab,
@@ -2611,7 +3418,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         activeTab,
         exploreCategoryFilter,
         myEventsSubTab,
-        profileSubView,
+        profileSubPage,
         detailRoute,
         activeSelectedEvent,
         activeSelectedInteqal,
@@ -2631,7 +3438,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       activeTab,
       exploreCategoryFilter,
       myEventsSubTab,
-      profileSubView,
+      profileSubPage,
       detailRoute,
       activeSelectedEvent,
       activeSelectedInteqal,
@@ -2653,12 +3460,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     document.title =
       showAdminDashboard && isAdmin ? `${t.admin.title} — ${t.appName}` : headerConfig.documentTitle;
   }, [headerConfig.documentTitle, showAdminDashboard, isAdmin, t.admin.title, t.appName]);
-
-  useEffect(() => {
-    if (!headerConfig.showHamburgerMenu && showMobileMenu) {
-      setShowMobileMenu(false);
-    }
-  }, [headerConfig.showHamburgerMenu, showMobileMenu]);
 
   const handleDeleteInteqal = async (item: InteqalAnnouncement) => {
     if (!isVerifiedSignedIn || !firebaseUser) {
@@ -2686,6 +3487,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     setEventUpdateToast('Inteqal listing has been deleted.');
   };
 
+  const isVerifiedOrganizerUser = Boolean(
+    userProfile?.isVerifiedOrganizer && userProfile?.isActive !== false
+  );
+  const resolvedDailySubmissionLimit =
+    typeof userProfile?.dailySubmissionLimit === 'number' &&
+    userProfile.dailySubmissionLimit >= 1
+      ? userProfile.dailySubmissionLimit
+      : 3;
+
   // Full-Screen Web Admin Dashboard View (rendered inside APIProvider so EventFormModal & Map can run seamlessly)
   const adminDashboardView =
     showAdminDashboard && isAdmin && firebaseUser ? (
@@ -2704,8 +3514,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         users={adminUsers}
         donations={adminDonations}
         inteqalAnnouncements={adminInteqalAnnouncements}
+        expiredListingStats={expiredListingStats}
+        listingReports={adminListingReports}
         moderationHistory={moderationHistory}
         hijriMonthStarts={hijriMonthStarts}
+        shiaOccasionOverrides={shiaOccasionOverrides}
         appSettings={appSettings}
         initialSection={adminInitialSection}
         organizers={adminOrganizers}
@@ -2737,7 +3550,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         }}
         onLogout={() => {
           setShowAdminDashboard(false);
-          void signOut(auth);
+          void handleSignOut();
         }}
         onCreateEvent={() => handleOpenCreateEvent()}
         onEditEvent={handleEditEvent}
@@ -2753,18 +3566,30 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         onSaveCity={adminSaveCity}
         onUpdateEventModeration={adminUpdateEventModeration}
         onDeleteEvent={adminDeleteEvent}
+        onCleanupExpired={cleanupExpiredListingsAndMedia}
         onUpdateBanner={adminUpdateBanner}
         onCreateCommunityBanner={(input) => submitBusinessAdRequest(input, true).then(() => undefined)}
         onDeleteBanner={adminDeleteBanner}
         onUpdateUserRole={adminUpdateUserRole}
+        onUpdateUserLimit={adminUpdateUserLimit}
+        onToggleVerifiedOrganizer={adminSetUserVerifiedOrganizer}
         onUpdateInteqalStatus={adminUpdateInteqalStatus}
+        onModerateInteqal={adminUpdateInteqalModeration}
         onDeleteInteqal={adminDeleteInteqalAnnouncement}
+        onResolveListingReport={adminResolveListingReport}
         onSaveHijriMonthStart={(input) => adminSaveHijriMonthStart(input, firebaseUser.uid)}
         onDeleteHijriMonthStart={adminDeleteHijriMonthStart}
+        onSaveShiaOccasion={(input) => adminSaveShiaOccasion(input, firebaseUser.uid)}
+        onDeleteShiaOccasion={(occasion, isBuiltInDefault) =>
+          adminDeleteShiaOccasion(occasion, firebaseUser.uid, isBuiltInDefault)
+        }
         onBroadcastNotification={publishCityNotification}
         onSaveSettings={adminSaveAppSettings}
         onSaveOrganizer={async (input) => {
           await saveOrganizerAdmin(input);
+        }}
+        onToggleOrganizerVerified={async (org, verified) => {
+          await adminSetOrganizerVerified(org, verified);
         }}
         onDeleteOrganizer={deleteOrganizerAdmin}
         onSavePreacher={async (input) => {
@@ -2837,365 +3662,196 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       />
     ) : null;
 
-  const appTree = (
-    <div className="min-h-screen bg-[#FAF7F0] text-[#263238] pb-24 lg:pb-12">
-      {mapsQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-      {firestoreQuotaExceeded && !dismissedFirestoreQuotaBanner && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2.5 text-xs md:text-sm flex items-center justify-center gap-3 sticky top-0 z-40 shadow-sm">
-          <span className="text-center">
-            Daily database read quota reached. Showing cached and preview listings until quota resets tomorrow.
-          </span>
-          <button
-            type="button"
-            onClick={() => setDismissedFirestoreQuotaBanner(true)}
-            aria-label={t.actions.close}
-            className="p-1 rounded-lg hover:bg-amber-200/60 text-amber-900 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-      {/* Top Bar (3-zone on Desktop, Compact App Bar + Hamburger Drawer on Mobile) */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F0]/95 backdrop-blur-md border-b border-[#BD984B]/35 shadow-[0_2px_10px_-6px_rgba(7,91,69,0.12)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-14 sm:min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Zone 1: Hamburger Toggle (Mobile) + Inner-Page Back Button + Context-Aware Title */}
-          <div className="min-h-[44px] min-w-0 flex-1 lg:flex-initial flex items-center gap-1.5 sm:gap-2">
-            {headerConfig.showHamburgerMenu && (
-              <button
-                type="button"
-                onClick={() => setShowMobileMenu(true)}
-                aria-label="Open navigation menu"
-                className="lg:hidden w-11 h-11 min-w-[44px] min-h-[44px] bg-transparent border-0 text-[#075B45] hover:text-[#054635] active:opacity-70 flex items-center justify-center cursor-pointer transition-colors shrink-0 -ml-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] rounded-full"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-            )}
+  const showHeaderSubBack = Boolean(pendingInviteToken) || !headerConfig.isHome;
+  const showHeaderLocationPill = Boolean(
+    !pendingInviteToken &&
+      !showEventForm &&
+      !showInteqalForm &&
+      !showBusinessAdPage &&
+      !showSupportCommunityPage &&
+      detailRoute === null &&
+      (activeTab === 'home' || activeTab === 'explore')
+  );
 
-            {headerConfig.showBackButton && (
+  const offlineBannerNode = !isOnline ? (
+    <div
+      role="status"
+      data-testid="offline-banner"
+      className="bg-slate-800 border-b border-slate-700 text-[#FAF7F0] px-3 py-1.5 text-xs font-medium flex items-center justify-center gap-2 text-center"
+    >
+      <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+      <span>Internet nahi hai, purana data dikh raha hai</span>
+    </div>
+  ) : null;
+
+  const appTree = (
+    <div className="min-h-screen bg-[#FAF7F0] text-[#263238] pb-24">
+      <div className="sticky top-0 z-40">
+        {offlineBannerNode}
+        {mapsQuotaExceeded && (
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center shadow-sm">
+            <span>
+              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold text-amber-950 hover:text-amber-800"
+              >
+                maps developer site
+              </a>{' '}
+              for instructions to update your account.
+            </span>
+          </div>
+        )}
+        {firestoreQuotaExceeded && !dismissedFirestoreQuotaBanner && (
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2.5 text-xs md:text-sm flex items-center justify-center gap-3 shadow-sm">
+            <span className="text-center">
+              Daily database read quota reached. Showing cached and preview listings until quota resets tomorrow.
+            </span>
+            <button
+              type="button"
+              onClick={() => setDismissedFirestoreQuotaBanner(true)}
+              aria-label={t.actions.close}
+              className="p-1 rounded-lg hover:bg-amber-200/60 text-amber-900 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        {/* Unified Top Bar (Logo on Home only; Back arrow + Page Title on other pages; City Pill on Home & Search only) */}
+        <header className="bg-[#FAF7F0]/95 backdrop-blur-md border-b border-[#BD984B]/35 shadow-[0_2px_10px_-6px_rgba(7,91,69,0.12)]">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 min-h-14 sm:min-h-16 py-2 flex items-center justify-between gap-3">
+          {/* Left: Home Logo OR Back Arrow + Dynamic Page Title */}
+          <div className="min-h-[44px] min-w-0 flex items-center gap-1.5 sm:gap-2.5">
+            {showHeaderSubBack && (
               <button
                 type="button"
-                onClick={handleHeaderBack}
+                onClick={
+                  pendingInviteToken
+                    ? () => {
+                        setPendingInviteToken(null);
+                        setInviteGateError(null);
+                        navigateToTab('home');
+                      }
+                    : handleHeaderBack
+                }
                 aria-label={t.actions.back}
                 title={t.actions.back}
-                className="w-11 h-11 min-w-[44px] min-h-[44px] bg-transparent border-0 text-[#075B45] hover:text-[#054635] active:opacity-70 flex items-center justify-center cursor-pointer transition-colors shrink-0 -ml-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] rounded-full"
+                className="w-10 h-10 min-w-[40px] min-h-[40px] bg-transparent border-0 text-[#075B45] hover:text-[#054635] active:opacity-70 flex items-center justify-center cursor-pointer transition-colors shrink-0 -ml-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] rounded-full"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                if (headerConfig.isHome) {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                } else {
-                  navigateToTab('home');
-                }
-              }}
-              title={headerConfig.title}
-              className="h-11 min-h-[44px] min-w-0 flex items-center gap-1.5 text-base sm:text-lg leading-none font-bold tracking-tight text-[#075B45] cursor-pointer"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="w-[15.5px] h-[15.5px] text-[#BD984B] shrink-0"
-                fill="currentColor"
-                aria-hidden="true"
+            {headerConfig.isHome && !pendingInviteToken ? (
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                title="Shia Updates"
+                className="min-h-[44px] min-w-0 flex items-center gap-2 text-base sm:text-lg leading-none font-bold tracking-tight text-[#075B45] cursor-pointer"
               >
-                <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-              </svg>
-              <span className="truncate">{headerConfig.title}</span>
-            </button>
+                <img
+                  src="/assets/shia-updates-logo-green.webp"
+                  alt="Shia Updates"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain shrink-0"
+                />
+                <span className="truncate">Shia Updates</span>
+              </button>
+            ) : (
+              <h1 className="text-base sm:text-lg leading-tight font-bold tracking-tight text-[#075B45] truncate">
+                {pendingInviteToken ? 'Khaas Dawat' : headerConfig.title}
+              </h1>
+            )}
           </div>
 
-          {/* Zone 2: Desktop Single-Line Nav Links */}
-          <nav className="hidden lg:flex min-h-[44px] items-center gap-7 text-sm font-medium text-[#4E5B61]">
-            {(
-              [
-                { id: 'home', label: t.nav.home },
-                { id: 'explore', label: t.nav.explore },
-                { id: 'calendar', label: t.nav.calendar },
-                { id: 'my-events', label: t.nav.myEvents },
-                { id: 'profile', label: t.nav.profile },
-              ] as const
-            ).map((navItem) => {
-              const isNavActive =
-                detailRoute === null &&
-                !showInteqalForm &&
-                !showEventForm &&
-                !showBusinessAdPage &&
-                !showSupportCommunityPage &&
-                activeTab === navItem.id;
-              return (
-                <button
-                  key={navItem.id}
-                  type="button"
-                  onClick={() => navigateToTab(navItem.id)}
-                  className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                    isNavActive
-                      ? 'border-[#075B45] text-[#075B45] font-semibold'
-                      : 'border-transparent text-[#263238]/80 hover:text-[#075B45]'
-                  }`}
-                >
-                  {isNavActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#BD984B] shrink-0" aria-hidden="true" />
-                  )}
-                  <span>{navItem.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Home Search + Notifications + Event Share */}
-          <div className="min-h-[44px] flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {headerConfig.isHome && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigateToTab('explore', { exploreCategory: 'all' });
-                  window.scrollTo({ top: 0, behavior: 'auto' });
+          {/* Right: Location & Radius Pill (Home & Search only) + Detail ⋮ Menu */}
+          <div className="min-h-[44px] flex items-center gap-2 shrink-0">
+            {detailRoute?.kind === 'event' && activeSelectedEvent && (
+              <EventHeaderMenu
+                event={activeSelectedEvent}
+                lang={lang}
+                isSignedIn={isVerifiedSignedIn}
+                onRequireSignIn={() => handleRequireAuth('login')}
+                onSubmitReport={async (reason, details) => {
+                  const res = await submitListingReport({
+                    targetType: 'event',
+                    targetId: activeSelectedEvent.id,
+                    targetTitle: activeSelectedEvent.title,
+                    targetCity: activeSelectedEvent.city,
+                    reason,
+                    details,
+                    reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
+                  });
+                  if (res.autoFlaggedForReview) {
+                    setEventUpdateToast(
+                      'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
+                    );
+                  }
+                  return {
+                    autoFlagged: res.autoFlaggedForReview,
+                    reportCount: res.reportCount,
+                  };
                 }}
-                aria-label={t.nav.explore}
-                title={t.nav.explore}
-                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl hover:bg-[#F2ECE0] flex items-center justify-center text-[#075B45] cursor-pointer shrink-0 transition-colors"
-              >
-                <Search className="w-5 h-5" />
-              </button>
+              />
             )}
 
-            {hasActiveAttendance && (
+            {detailRoute?.kind === 'inteqal' && activeSelectedInteqal && (
+              <InteqalHeaderMenu
+                item={activeSelectedInteqal}
+                lang={lang}
+                isPublisher={Boolean(
+                  isVerifiedSignedIn &&
+                    (isAdmin || firebaseUser?.uid === activeSelectedInteqal.submittedByUid)
+                )}
+                isAdmin={isAdmin}
+                isSignedIn={isVerifiedSignedIn}
+                onEdit={handleEditInteqal}
+                onDelete={handleDeleteInteqal}
+                onRequireSignIn={() => handleRequireAuth('login')}
+                onNotify={(msg) => setEventUpdateToast(msg)}
+                onSubmitReport={async (reason, details) => {
+                  const res = await submitListingReport({
+                    targetType: 'inteqal',
+                    targetId: activeSelectedInteqal.id,
+                    targetTitle: activeSelectedInteqal.deceasedName,
+                    targetCity: activeSelectedInteqal.city,
+                    reason,
+                    details,
+                    reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
+                  });
+                  if (res.autoFlaggedForReview) {
+                    setEventUpdateToast(
+                      'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
+                    );
+                  }
+                  return {
+                    autoFlagged: res.autoFlaggedForReview,
+                    reportCount: res.reportCount,
+                  };
+                }}
+              />
+            )}
+
+            {showHeaderLocationPill && (
               <button
                 type="button"
-                onClick={() => setShowNotificationsModal(true)}
-                aria-label="Notifications"
-                className="relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl hover:bg-[#F2ECE0] flex items-center justify-center text-[#075B45] cursor-pointer shrink-0 transition-colors"
+                onClick={() => setShowCityModal(true)}
+                aria-label={`Location: ${activeHeaderCityName}, ${radiusKm} km`}
+                className="min-h-[40px] max-w-[165px] sm:max-w-[220px] px-3 sm:px-3.5 py-1.5 rounded-full border border-[#BD984B]/50 bg-[#FFFDF8] hover:border-[#075B45] hover:bg-[#F4EFE2] text-xs sm:text-sm font-semibold text-[#075B45] inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-[0_1px_4px_-2px_rgba(7,91,69,0.12)] whitespace-nowrap"
               >
-                <Bell className="w-5 h-5" />
-                {unreadNotifCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#BD984B] text-[#043D2E] text-[10px] font-bold flex items-center justify-center tabular-nums">
-                    {unreadNotifCount}
-                  </span>
-                )}
+                <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#BD984B] shrink-0" />
+                <span className="truncate">{activeHeaderCityName}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#755718] shrink-0" />
               </button>
-            )}
-
-            {((detailRoute?.kind === 'event' &&
-              activeSelectedEvent &&
-              isEventWithinRadius(activeSelectedEvent, userLocation, MAX_EVENT_RADIUS_KM)) ||
-              (detailRoute?.kind === 'inteqal' && activeSelectedInteqal)) && (
-              <div className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleHeaderShareDetail()}
-                  aria-label={headerShareCopied ? t.actions.linkCopied : t.actions.share}
-                  title={headerShareCopied ? t.actions.linkCopied : t.actions.share}
-                  className={`min-w-[44px] min-h-[44px] h-11 ${
-                    headerShareCopied
-                      ? 'w-11 sm:w-auto sm:px-3 sm:gap-1.5 bg-[#075B45]/10 border border-[#075B45]/30 text-[#075B45]'
-                      : 'w-11 hover:bg-[#F2ECE0] text-[#075B45]'
-                  } rounded-xl flex items-center justify-center cursor-pointer shrink-0 transition-colors`}
-                >
-                  {headerShareCopied ? (
-                    <>
-                      <Check className="w-5 h-5 shrink-0" />
-                      <span className="hidden sm:inline text-xs font-medium whitespace-nowrap">
-                        {t.actions.linkCopied}
-                      </span>
-                    </>
-                  ) : (
-                    <Share2 className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
             )}
           </div>
         </div>
       </header>
-
-      {/* Mobile Hamburger Menu Drawer (Home screen only) */}
-      {headerConfig.showHamburgerMenu && showMobileMenu && (
-        <div
-          className="lg:hidden fixed inset-0 z-50 bg-[#043D2E]/55 backdrop-blur-xs flex"
-          onClick={() => setShowMobileMenu(false)}
-        >
-          <aside
-            aria-label="Mobile Navigation Menu"
-            className="w-72 max-w-[85vw] h-full bg-[#FFFDF8] border-r border-[#BD984B]/45 shadow-2xl flex flex-col justify-between overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 space-y-5">
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-[#BD984B]/30">
-                <div className="flex items-center gap-2">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[17.6px] h-[17.6px] text-[#BD984B] shrink-0"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-                  </svg>
-                  <div>
-                    <div className="text-base font-bold text-[#075B45] leading-tight">
-                      {t.appName}
-                    </div>
-                    <div className="text-[11px] font-medium text-[#755718]">
-                      {selectedCity}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowMobileMenu(false)}
-                  aria-label={t.actions.close}
-                  className="w-10 h-10 rounded-full hover:bg-[#F2ECE0] text-[#263238] flex items-center justify-center cursor-pointer transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Primary Navigation Destinations */}
-              <nav className="space-y-1.5" aria-label="Primary Drawer Links">
-                {(
-                  [
-                    { id: 'home', label: t.nav.home, icon: Home },
-                    { id: 'explore', label: t.nav.explore, icon: Search },
-                    { id: 'calendar', label: t.nav.calendar, icon: Calendar },
-                    { id: 'my-events', label: t.nav.myEvents, icon: CalendarPlus },
-                    { id: 'profile', label: t.nav.profile, icon: UserIcon },
-                  ] as const
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    detailRoute === null &&
-                    !showInteqalForm &&
-                    !showEventForm &&
-                    !showBusinessAdPage &&
-                    !showSupportCommunityPage &&
-                    activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => navigateToTab(item.id)}
-                      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#075B45] text-[#FAF7F0] font-semibold shadow-xs'
-                          : 'text-[#263238] hover:bg-[#F2ECE0] font-medium'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Icon
-                          className={`w-5 h-5 shrink-0 ${
-                            active ? 'text-[#BD984B]' : 'text-[#075B45]'
-                          }`}
-                        />
-                        <span>{item.label}</span>
-                      </span>
-                      {active && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#BD984B]" aria-hidden="true" />
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <div className="gold-hairline" />
-
-              {/* Community Actions */}
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileMenu(false);
-                    handleOpenCreateEvent();
-                  }}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] flex items-center gap-3 cursor-pointer transition-colors"
-                >
-                  <Plus className="w-5 h-5 text-[#075B45] shrink-0" />
-                  <span>{t.actions.createEvent}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileMenu(false);
-                    handleOpenCreateInteqal();
-                  }}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] flex items-center gap-3 cursor-pointer transition-colors"
-                >
-                  <CalendarPlus className="w-5 h-5 text-[#755718] shrink-0" />
-                  <span>{t.inteqal.menuTitle}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenSupportCommunity}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] flex items-center gap-3 cursor-pointer transition-colors"
-                >
-                  <HeartHandshake className="w-5 h-5 text-[#BD984B] shrink-0" />
-                  <span>{t.donation.title}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenPromoteBusiness}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] flex items-center gap-3 cursor-pointer transition-colors"
-                >
-                  <Building2 className="w-5 h-5 text-[#075B45] shrink-0" />
-                  <span>{t.ads.title}</span>
-                </button>
-
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMobileMenu(false);
-                      setShowAdminDashboard(true);
-                    }}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#FAF7F0] bg-[#075B45] hover:bg-[#054635] flex items-center gap-3 cursor-pointer transition-colors mt-2"
-                  >
-                    <ShieldCheck className="w-5 h-5 text-[#BD984B] shrink-0" />
-                    <span>{t.admin.title}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {!isVerifiedSignedIn && (
-              <div className="p-4 border-t border-[#BD984B]/30 bg-[#FAF7F0]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileMenu(false);
-                    handleRequireAuth();
-                  }}
-                  className="w-full min-h-[44px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
-                >
-                  {t.actions.loginOrSignup}
-                </button>
-              </div>
-            )}
-          </aside>
-        </div>
-      )}
+      </div>
 
       {firebaseUser && !isFirebaseUserVerified(firebaseUser) && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
           <div className="p-4 rounded-2xl bg-[#FFFDF8] border border-[#BD984B]/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
             <div className="flex items-start gap-3">
               <Mail className="w-5 h-5 text-[#BD984B] shrink-0 mt-0.5" />
@@ -3231,7 +3887,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       )}
 
       {authError && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between">
             <span>{authError}</span>
             <button type="button" onClick={() => setAuthError(null)} className="cursor-pointer">
@@ -3242,7 +3898,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       )}
 
       {eventUpdateToast && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
           <div
             role="status"
             className="p-3.5 rounded-xl bg-[#FFFDF8] border border-[#075B45]/35 text-sm font-medium text-[#075B45] flex items-center justify-between gap-3 shadow-xs"
@@ -3263,8 +3919,59 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         </div>
       )}
 
+      {isVerifiedSignedIn &&
+        showContactPrivacyNotice &&
+        !showEventForm &&
+        !showInteqalForm &&
+        !showAdminDashboard && (
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
+            <div
+              role="status"
+              className="p-3.5 sm:p-4 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/55 text-xs sm:text-sm text-[#263238] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="flex items-start gap-2.5">
+                <Lock className="w-4 h-4 shrink-0 text-[#075B45] mt-0.5" />
+                <div>
+                  <div className="font-bold text-[#075B45]">
+                    {lang === 'hi'
+                      ? 'कॉन्टैक्ट नंबर प्राइवेसी अपडेट'
+                      : 'Contact Number Privacy Update'}
+                  </div>
+                  <p className="text-xs text-[#4E5B61] leading-relaxed mt-0.5">
+                    {lang === 'hi'
+                      ? 'सुरक्षा के लिए आपकी पुरानी लिस्टिंग के नंबर अब डिफ़ॉल्ट रूप से "छुपा हुआ" कर दिए गए हैं। आप अपनी लिस्टिंग एडिट करके कभी भी इसे बदल सकते हैं।'
+                      : 'Hifazat ke liye aapki purani listings ke contact numbers ab default "Chhupa hua" kar diye gaye hain. Aap apni listing edit karke kabhi bhi ise badal sakte hain.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleDismissContactPrivacyNotice();
+                    requestLeaveActiveForm(() => {
+                      executeNavigateToTab('profile');
+                      setProfileSubPage('activity');
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#075B45] text-white text-xs font-semibold hover:bg-[#054635] cursor-pointer"
+                >
+                  {lang === 'hi' ? 'लिस्टिंग देखें' : 'Listings Dekhein'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissContactPrivacyNotice}
+                  className="px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-semibold text-[#263238] hover:bg-[#F2ECE0] cursor-pointer"
+                >
+                  {lang === 'hi' ? 'समझ गया' : 'Samajh gaya'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
       {/* Main Content Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 pb-6 sm:pt-5 sm:pb-8 overflow-x-clip">
+      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-6 sm:pt-5 sm:pb-8 overflow-x-clip">
         <div
           key={
             detailRoute
@@ -3281,12 +3988,94 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           }
           className="page-slide-in"
         >
-        {detailRoute?.kind === 'event' ? (
+        {pendingInviteToken ? (
+          !authReady || resolvingInvite ? (
+            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-10 sm:p-12 text-center space-y-3 shadow-xs">
+              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
+              <p className="text-sm font-medium text-[#263238]">Khaas Dawat verify ho rahi hai...</p>
+            </div>
+          ) : !isVerifiedSignedIn ? (
+            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/45 p-7 sm:p-10 text-center space-y-5 shadow-xs">
+              <div className="w-14 h-14 rounded-2xl bg-[#263238] text-[#FAF7F0] mx-auto flex items-center justify-center shadow-xs">
+                <Lock className="w-6 h-6 text-[#BD984B]" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EFE2] border border-[#BD984B]/40 text-xs font-bold text-[#755718]">
+                  <Lock className="w-3 h-3" />
+                  <span>Khaas Dawat (Private Event)</span>
+                </span>
+                <h1 className="text-xl sm:text-2xl font-bold text-[#075B45] pt-1">
+                  Link kholne ke liye login zaroori hai
+                </h1>
+                <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
+                  Yeh ek Khaas Dawat hai jo sirf invited mehmaano ke liye hai. Event ki tafseelat dekhne ke liye pehle apne account se login karein.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleRequireAuth('login')}
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{t.auth.loginButton}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRequireAuth('register')}
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl border border-[#BD984B]/55 bg-[#FAF7F0] hover:bg-[#F2ECE0] text-sm font-semibold text-[#263238] cursor-pointer transition-colors"
+                >
+                  {t.auth.registerButton}
+                </button>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingInviteToken(null);
+                    setInviteGateError(null);
+                    navigateToTab('home');
+                  }}
+                  className="text-xs font-semibold text-[#4E5B61] hover:text-[#075B45] underline cursor-pointer"
+                >
+                  Home par wapas jayein
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/45 p-7 sm:p-10 text-center space-y-4 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 text-red-700 mx-auto flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h1 className="text-lg sm:text-xl font-bold text-[#263238]">
+                Invite Link Kaam Nahi Kar Raha
+              </h1>
+              <p className="text-sm text-[#4E5B61]">
+                {inviteGateError || 'Ye Khaas Dawat link band kar diya gaya hai ya valid nahi hai.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingInviteToken(null);
+                  setInviteGateError(null);
+                  navigateToTab('home');
+                }}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Home par wapas jayein</span>
+              </button>
+            </div>
+          )
+        ) : detailRoute?.kind === 'event' ? (
           activeSelectedEvent ? (
             <EventDetailView
               event={activeSelectedEvent}
               category={categoryMap[activeSelectedEvent.categoryId]}
+              allEvents={radiusEvents}
+              categories={categories}
               lang={lang}
+              hijriMonthStarts={hijriMonthStarts}
               userLocation={userLocation}
               locatingGps={locatingGps}
               onUseCurrentGps={handleDetectUserGps}
@@ -3294,18 +4083,145 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               currentUid={firebaseUser?.uid}
               canManage={isAdmin}
               userRsvp={userAttendanceMap[activeSelectedEvent.id]}
+              userAttendanceMap={userAttendanceMap}
+              outgoingContactRequests={outgoingContactRequests}
+              onOpenContactRequest={setContactRequestTarget}
+              onSelectEvent={handleOpenEventDetail}
+              onViewSimilarAll={(catId) => {
+                setDetailRoute(null);
+                navigateToTab('explore', { exploreCategory: catId });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onEditEvent={handleEditEvent}
               onDeleteEvent={handleDeleteEvent}
+              onSelectInteqalById={handleSelectInteqalById}
+              onToggleInviteLinkActive={async (eventId, active) => {
+                const res = await setPrivateInviteLinkActive(eventId, active);
+                const patch = (prev: CommunityEvent | null) =>
+                  prev && prev.id === eventId
+                    ? { ...prev, privateToken: res.token, inviteLinkActive: res.active }
+                    : prev;
+                setSelectedEventSnapshot(patch);
+                setDirectFetchedEvent(patch);
+                setInvitedPrivateEvents((prev) =>
+                  prev[eventId]
+                    ? {
+                        ...prev,
+                        [eventId]: {
+                          ...prev[eventId],
+                          privateToken: res.token,
+                          inviteLinkActive: res.active,
+                        },
+                      }
+                    : prev
+                );
+              }}
+              onRegenerateInviteLink={async (eventId) => {
+                const nextToken = await regeneratePrivateInviteLink(eventId);
+                const patch = (prev: CommunityEvent | null) =>
+                  prev && prev.id === eventId
+                    ? { ...prev, privateToken: nextToken, inviteLinkActive: true }
+                    : prev;
+                setSelectedEventSnapshot(patch);
+                setDirectFetchedEvent(patch);
+                setInvitedPrivateEvents((prev) =>
+                  prev[eventId]
+                    ? {
+                        ...prev,
+                        [eventId]: {
+                          ...prev[eventId],
+                          privateToken: nextToken,
+                          inviteLinkActive: true,
+                        },
+                      }
+                    : prev
+                );
+                return nextToken;
+              }}
+              onSwitchVisibility={async (ev, nextVisibility) => {
+                const nextToken =
+                  nextVisibility === 'private'
+                    ? ev.privateToken && ev.privateToken.length >= 16
+                      ? ev.privateToken
+                      : generatePrivateInviteToken()
+                    : ev.privateToken;
+                await saveCommunityEvent(
+                  {
+                    ...ev,
+                    visibility: nextVisibility,
+                    privateToken: nextToken,
+                    inviteLinkActive: nextVisibility === 'private',
+                  },
+                  false
+                );
+                const nextModerationStatus: CommunityEvent['moderationStatus'] =
+                  nextVisibility === 'private' ? 'private_live' : 'pending';
+                const updated: CommunityEvent = {
+                  ...ev,
+                  visibility: nextVisibility,
+                  privateToken: nextToken,
+                  inviteLinkActive: nextVisibility === 'private',
+                  moderationStatus: nextModerationStatus,
+                };
+                setSelectedEventSnapshot(updated);
+                setDirectFetchedEvent(updated);
+                setEventUpdateToast(
+                  nextVisibility === 'public'
+                    ? 'Event ab Aam Dawat (Public) ke liye Pending approval mein bhej diya gaya hai.'
+                    : 'Event ab Khaas Dawat (Private) ban gaya hai aur live hai.'
+                );
+              }}
               onSubmitAttendance={async (eventId, status) => {
                 if (!firebaseUser || !isFirebaseUserVerified(firebaseUser)) return;
                 const target =
                   events.find((e) => e.id === eventId) ||
                   organizerEvents.find((e) => e.id === eventId) ||
+                  attendedPrivateEvents.find((e) => e.id === eventId) ||
+                  invitedPrivateEvents[eventId] ||
                   activeSelectedEvent;
-                if (!target || !isEventWithinRadius(target, userLocation, MAX_EVENT_RADIUS_KM)) {
+                if (!target) {
                   throw new Error(t.location.outsideRadiusTitle);
                 }
-                await submitEventAttendance(eventId, firebaseUser.uid, status);
+                if (!isPrivateEvent(target) && !isEventWithinRadius(target, userLocation, radiusKm)) {
+                  throw new Error(t.location.outsideRadiusTitle);
+                }
+                await submitEventAttendance(
+                  eventId,
+                  firebaseUser.uid,
+                  status,
+                  userProfile?.displayName || firebaseUser.displayName || undefined
+                );
+                syncReminderForAttendance(target, status, eventRemindersEnabled);
+                if (
+                  (status === 'yes' || status === 'maybe') &&
+                  eventRemindersEnabled &&
+                  typeof Notification !== 'undefined' &&
+                  Notification.permission === 'default'
+                ) {
+                  void Notification.requestPermission().catch(() => undefined);
+                }
+                setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled));
+                setScheduledReminderCount(getScheduledRemindersCount());
+              }}
+              onSubmitReport={async (reason, details) => {
+                const res = await submitListingReport({
+                  targetType: 'event',
+                  targetId: activeSelectedEvent.id,
+                  targetTitle: activeSelectedEvent.title,
+                  targetCity: activeSelectedEvent.city,
+                  reason,
+                  details,
+                  reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
+                });
+                if (res.autoFlaggedForReview) {
+                  setEventUpdateToast(
+                    'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
+                  );
+                }
+                return {
+                  autoFlagged: res.autoFlaggedForReview,
+                  reportCount: res.reportCount,
+                };
               }}
               onRequireSignIn={handleRequireAuth}
             />
@@ -3335,13 +4251,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             <InteqalDetailView
               item={activeSelectedInteqal}
               lang={lang}
+              hijriMonthStarts={hijriMonthStarts}
               isPublisher={Boolean(
                 isVerifiedSignedIn &&
                   (isAdmin || firebaseUser?.uid === activeSelectedInteqal.submittedByUid)
               )}
               isAdmin={isAdmin}
-              onEdit={handleEditInteqal}
-              onDelete={handleDeleteInteqal}
+              isSignedIn={isVerifiedSignedIn}
+              outgoingContactRequests={outgoingContactRequests}
+              onOpenContactRequest={setContactRequestTarget}
+              onRequireSignIn={() => handleRequireAuth('login')}
             />
           ) : !inteqalLoaded || !authReady || directLookupSettledKey !== activeLookupKey ? (
             <div className="max-w-3xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-12 text-center space-y-3 shadow-xs">
@@ -3399,7 +4318,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             </div>
           ) : (
             <EventFormModal
-              key={editingEvent ? `edit-${editingEvent.id}` : 'create'}
+              key={
+                editingEvent
+                  ? `edit-${editingEvent.id}`
+                  : repostSourceEvent
+                  ? `repost-${repostSourceEvent.id}`
+                  : pendingEventSwitchState
+                  ? `create-${pendingEventSwitchState.categoryId}`
+                  : 'create'
+              }
               lang={lang}
               uid={firebaseUser?.uid || ''}
               isSignedIn={isVerifiedSignedIn}
@@ -3408,21 +4335,60 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               categories={categories}
               cities={cities}
               appSettings={appSettings}
+              activeInteqalAnnouncements={activeInteqalAnnouncements}
               editingEvent={editingEvent}
+              repostSourceEvent={repostSourceEvent}
               initialEventDate={createEventInitialDate}
+              initialCategoryId={pendingEventSwitchState?.categoryId}
+              initialRawPhoto={pendingEventSwitchState?.rawPhoto ?? null}
               isPrivilegedManager={isAdmin}
+              isVerifiedOrganizer={isVerifiedOrganizerUser}
+              isBlockedUser={Boolean(userProfile && userProfile.isActive === false && !isAdmin)}
+              dailySubmissionCount={dailySubmissionCount}
+              maxDailySubmissions={resolvedDailySubmissionLimit}
               onRequireSignIn={handleRequireAuth}
               onDirtyChange={handleEventFormDirtyChange}
               onClose={() => requestLeaveActiveForm(handleCloseEventForm)}
-              onDeleteEvent={handleDeleteEvent}
-              onRedirectToInteqalForm={() => {
+              onViewMyListings={() => {
                 isEventFormDirtyRef.current = false;
-                    setShowEventForm(false);
+                setShowEventForm(false);
                 setEditingEvent(null);
+                setRepostSourceEvent(null);
                 setCreateEventInitialDate(undefined);
                 setPendingEditEventId(null);
+                clearPendingEventSwitchState();
+                executeNavigateToTab('my-events', { myEventsSubTab: 'pending' });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onBackToHome={() => {
+                isEventFormDirtyRef.current = false;
+                setShowEventForm(false);
+                setEditingEvent(null);
+                setRepostSourceEvent(null);
+                setCreateEventInitialDate(undefined);
+                setPendingEditEventId(null);
+                clearPendingEventSwitchState();
+                executeNavigateToTab('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onDeleteEvent={handleDeleteEvent}
+              onRedirectToInteqalForm={(rawPhoto) => {
+                isEventFormDirtyRef.current = false;
+                setShowEventForm(false);
+                setEditingEvent(null);
+                setRepostSourceEvent(null);
+                setCreateEventInitialDate(undefined);
+                setPendingEditEventId(null);
+                clearPendingEventSwitchState(rawPhoto?.src);
                 setShowAdminDashboard(false);
                 setDetailRoute(null);
+                setPendingInteqalStartStep(rawPhoto ? 2 : 1);
+                setPendingInteqalRawPhoto((prev) => {
+                  if (prev?.isObjectUrl && prev.src && prev.src !== rawPhoto?.src) {
+                    URL.revokeObjectURL(prev.src);
+                  }
+                  return rawPhoto || null;
+                });
                 try {
                   window.history.replaceState(
                     {
@@ -3457,10 +4423,28 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                     ? 'Event saved as Draft (Payment Pending).'
                     : 'Your event draft has been saved.';
 
+                const isPrivatePayload = payload.visibility === 'private';
+                const switchingPrivateToPublic = Boolean(
+                  !isNew && editingEvent?.visibility === 'private' && !isPrivatePayload
+                );
+                const staysLiveApprovedEdit = Boolean(
+                  !isNew &&
+                    editingEvent?.status !== 'draft' &&
+                    !switchingPrivateToPublic &&
+                    (editingEvent?.moderationStatus === 'approved' ||
+                      (editingEvent?.moderationStatus === 'private_live' && isPrivatePayload))
+                );
+
                 if (isNew) {
                   setEventUpdateToast(
                     payload.status === 'published'
-                      ? 'Your event has been published.'
+                      ? isPrivatePayload
+                        ? 'Khaas Dawat live ho gayi! Ab aap invite link share kar sakte hain.'
+                        : isAdmin
+                        ? 'Admin listing publish hokar live ho gayi!'
+                        : isVerifiedOrganizerUser
+                        ? 'Verified Organizer: Aapka event Pending approval mein bhej diya gaya hai.'
+                        : 'Your listing has been submitted for approval (Pending).'
                       : draftToastMessage
                   );
                 } else {
@@ -3476,33 +4460,38 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                       payload.deceasedName || relation
                         ? ` · Deceased: ${[payload.deceasedName, relation].filter(Boolean).join(' — ')}`
                         : '';
+                    const effectiveSubLabel = getEventSubcategoryLabel(payload);
                     void recordModerationHistory({
                       targetType: 'event',
                       targetId: savedId,
                       targetTitle: payload.title,
-                      categoryLabel: payload.subcategory
-                        ? `${payload.categoryName} · ${payload.subcategory}`
+                      categoryLabel: effectiveSubLabel
+                        ? `${payload.categoryName} · ${effectiveSubLabel}`
                         : payload.categoryName,
                       action: 'edited_details',
-                      changesSummary: `Admin updated event details (${payload.categoryName}${payload.subcategory ? ` / ${payload.subcategory}` : ''}${deceasedNote}).`,
+                      changesSummary: `Admin updated event details (${payload.categoryName}${effectiveSubLabel ? ` / ${effectiveSubLabel}` : ''}${deceasedNote}).`,
                       actorName: userProfile?.displayName || firebaseUser.displayName || undefined,
                     });
                   }
                   setEventUpdateToast(
                     payload.status === 'draft'
                       ? draftToastMessage
-                      : 'Your event has been updated successfully.'
+                      : staysLiveApprovedEdit
+                      ? 'Your changes have been saved and are live.'
+                      : 'Your listing has been updated and is pending approval.'
                   );
                 }
 
                 isEventFormDirtyRef.current = false;
-                    setShowEventForm(false);
-                setEditingEvent(null);
-                setCreateEventInitialDate(undefined);
-                setPendingEditEventId(null);
 
                 if (payload.status === 'draft') {
-                  setMyEventsSubTab('created');
+                  setShowEventForm(false);
+                  setEditingEvent(null);
+                  setRepostSourceEvent(null);
+                  setCreateEventInitialDate(undefined);
+                  setPendingEditEventId(null);
+                  clearPendingEventSwitchState();
+                  setMyEventsSubTab('draft');
                   setActiveTab('my-events');
                   setDetailRoute(null);
                   setSelectedEventSnapshot(null);
@@ -3513,7 +4502,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                         view: 'list',
                         tab: 'my-events',
                         exploreCategory: 'all',
-                        myEventsSubTab: 'created',
+                        myEventsSubTab: 'draft',
                         scrollY: 0,
                       },
                       '',
@@ -3526,6 +4515,19 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   return;
                 }
 
+                if (!staysLiveApprovedEdit) {
+                  // Keep EventFormModal mounted so it transitions cleanly to the Pending or Khaas Dawat Invite confirmation screen.
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  return;
+                }
+
+                setShowEventForm(false);
+                setEditingEvent(null);
+                setRepostSourceEvent(null);
+                setCreateEventInitialDate(undefined);
+                setPendingEditEventId(null);
+                clearPendingEventSwitchState();
+
                 const optimisticEvent: CommunityEvent = {
                   ...payload,
                   id: savedId,
@@ -3533,7 +4535,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   noCount: editingEvent?.noCount ?? 0,
                   maybeCount: editingEvent?.maybeCount ?? 0,
                   totalResponses: editingEvent?.totalResponses ?? 0,
-                  moderationStatus: editingEvent?.moderationStatus ?? 'approved',
+                  moderationStatus: isPrivatePayload ? 'private_live' : 'approved',
                 };
                 setSelectedEventSnapshot(optimisticEvent);
                 setDirectFetchedEvent(null);
@@ -3568,14 +4570,62 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             isSignedIn={isVerifiedSignedIn}
             uid={firebaseUser?.uid || ''}
             cities={cities}
+            categories={categories}
             defaultCity={selectedCity}
             defaultApplicantName={userProfile?.displayName || firebaseUser?.displayName || ''}
             defaultApplicantContact={userPrivateInfo?.mobileNumber || ''}
             editingAnnouncement={editingInteqal}
+            initialStartStep={pendingInteqalStartStep}
+            initialRawPhoto={pendingInteqalRawPhoto}
             canManageAll={isAdmin}
+            isVerifiedOrganizer={isVerifiedOrganizerUser}
+            dailySubmissionCount={dailySubmissionCount}
+            maxDailySubmissions={resolvedDailySubmissionLimit}
             onBack={handleCloseInteqalForm}
+            onSwitchToEventForm={(targetCategoryId, rawPhoto) => {
+              setEditingInteqal(null);
+              setShowInteqalForm(false);
+              clearPendingInteqalRawPhoto(rawPhoto?.src);
+              setPendingEditEventId(null);
+              setEditingEvent(null);
+              setRepostSourceEvent(null);
+              setCreateEventInitialDate(undefined);
+              setShowAdminDashboard(false);
+              setDetailRoute(null);
+              isEventFormDirtyRef.current = false;
+              setPendingEventSwitchState({
+                categoryId: targetCategoryId,
+                rawPhoto: rawPhoto || null,
+              });
+              try {
+                window.history.replaceState(
+                  {
+                    view: 'event_form',
+                    mode: 'create',
+                    tab: activeTab,
+                    exploreCategory: exploreCategoryFilter,
+                    myEventsSubTab,
+                    fromInternalList: true,
+                  },
+                  '',
+                  buildCreateEventPath()
+                );
+              } catch {
+                // Ignore history errors
+              }
+              setShowEventForm(true);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onBrowseInteqalSection={() => {
+              clearPendingInteqalRawPhoto();
               navigateToTab('explore', { exploreCategory: 'cat_intaqal' });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onViewMyListings={() => {
+              setEditingInteqal(null);
+              setShowInteqalForm(false);
+              clearPendingInteqalRawPhoto();
+              executeNavigateToTab('my-events', { myEventsSubTab: 'pending' });
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onRequireSignIn={handleRequireAuth}
@@ -3606,6 +4656,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               const wasEdit = Boolean(editingInteqal);
               setEditingInteqal(null);
               setShowInteqalForm(false);
+              clearPendingInteqalRawPhoto();
               if (wasEdit) {
                 setSelectedInteqalSnapshot(record);
                 setDirectFetchedInteqal(record);
@@ -3618,11 +4669,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   setEventUpdateToast(
                     'Inteqal updated. Because its funeral + 24h window has elapsed, it remains visible only in My Events.'
                   );
-                  setMyEventsSubTab('created');
+                  setMyEventsSubTab('my-events');
                   navigateToTab('my-events');
                 }
               } else {
                 setRecentPublishedInteqalRef(record.paymentReference);
+                if (record.moderationStatus === 'approved' && isVerifiedOrganizerUser && !isAdmin) {
+                  setEventUpdateToast(
+                    'Verified Organizer: Inteqal announcement auto-approve hokar live ho gaya!'
+                  );
+                }
                 navigateToTab('explore', { exploreCategory: 'cat_intaqal' });
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3667,18 +4723,24 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             events={radiusEvents}
             categories={categories}
             banners={banners}
+            businesses={activeCommunityBusinesses}
             inteqalAnnouncements={inteqalAnnouncements}
+            hijriMonthStarts={hijriMonthStarts}
             lang={lang}
             selectedCity={selectedCity}
             userLocation={userLocation}
+            radiusKm={radiusKm}
             locatingGps={locatingGps}
             onUseCurrentGps={handleDetectUserGps}
-            onOpenCitySelector={() => setShowCityModal(true)}
+            onOpenBusinessAd={handleOpenPromoteBusiness}
             audienceFilter={audienceFilter}
             userAttendanceMap={userAttendanceMap}
+            currentUid={firebaseUser?.uid}
+            onOpenContactRequest={setContactRequestTarget}
             onAudienceChange={setAudienceFilter}
             onSelectEvent={handleOpenEventDetail}
             onSelectInteqal={handleOpenInteqalDetail}
+            onSelectInteqalById={handleSelectInteqalById}
             onBannerClick={handleBannerAdClick}
             onBrowseCategory={(catId) => {
               navigateToTab('explore', { exploreCategory: catId });
@@ -3688,7 +4750,6 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               navigateToTab('explore', { exploreCategory: 'all' });
               window.scrollTo({ top: 0, behavior: 'auto' });
             }}
-            onOpenInteqalForm={handleOpenCreateInteqal}
           />
         ) : activeTab === 'explore' ? (
           <ExploreView
@@ -3696,6 +4757,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             categories={categories}
             cities={cities}
             inteqalAnnouncements={inteqalAnnouncements}
+            hijriMonthStarts={hijriMonthStarts}
             lang={lang}
             userLocation={userLocation}
             isLoadingEvents={!publicEventsLoaded}
@@ -3703,11 +4765,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             categoryFilter={exploreCategoryFilter}
             onCategoryFilterChange={handleExploreCategoryChange}
             userAttendanceMap={userAttendanceMap}
+            currentUid={firebaseUser?.uid}
+            onOpenContactRequest={setContactRequestTarget}
             recentPublishedInteqalRef={recentPublishedInteqalRef}
             onDismissPublishedBanner={() => setRecentPublishedInteqalRef(null)}
             onSelectEvent={handleOpenEventDetail}
             onSelectInteqal={handleOpenInteqalDetail}
-            onOpenInteqalForm={handleOpenCreateInteqal}
+            onSelectInteqalById={handleSelectInteqalById}
           />
         ) : activeTab === 'calendar' ? (
           <CalendarView
@@ -3715,20 +4779,28 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             categories={categories}
             inteqalAnnouncements={inteqalAnnouncements}
             hijriMonthStarts={hijriMonthStarts}
+            shiaOccasionOverrides={shiaOccasionOverrides}
             hijriCacheMeta={hijriCacheMeta}
             isAdmin={isAdmin}
             lang={lang}
             userLocation={userLocation}
+            radiusKm={radiusKm}
             userAttendanceMap={userAttendanceMap}
+            currentUid={firebaseUser?.uid}
+            onOpenContactRequest={setContactRequestTarget}
             viewDate={calendarViewDate}
             onViewDateChange={setCalendarViewDate}
             selectedDate={calendarSelectedDate}
             onSelectedDateChange={setCalendarSelectedDate}
             categoryFilter={calendarCategoryFilter}
             onCategoryFilterChange={setCalendarCategoryFilter}
+            digitMode={calendarDigitMode}
+            onDigitModeChange={handleChangeCalendarDigitMode}
+            showHijri={calendarShowHijri}
+            onShowHijriChange={handleChangeCalendarShowHijri}
             onSelectEvent={handleOpenEventDetail}
             onSelectInteqal={handleOpenInteqalDetail}
-            onCreateEventForDate={(dateStr) => handleOpenCreateEvent(dateStr)}
+            onSelectInteqalById={handleSelectInteqalById}
             onOpenAdminCalendar={() => {
               setAdminInitialSection('hijriCalendar');
               setShowAdminDashboard(true);
@@ -3736,27 +4808,25 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           />
         ) : activeTab === 'my-events' ? (
           <MyEventsView
-            events={events}
+            events={allUserActivityEvents}
             organizerEvents={organizerEvents}
             userInteqalAnnouncements={userInteqalAnnouncements}
+            userBanners={userBanners}
             categories={categories}
+            hijriMonthStarts={hijriMonthStarts}
             lang={lang}
             userLocation={userLocation}
             isSignedIn={isVerifiedSignedIn}
             currentUid={firebaseUser?.uid}
             isAdmin={isAdmin}
             userAttendanceMap={userAttendanceMap}
+            onOpenContactRequest={setContactRequestTarget}
             subTab={myEventsSubTab}
             onSubTabChange={handleMyEventsSubTabChange}
-            createdFilter={myEventsCreatedFilter}
-            onCreatedFilterChange={setMyEventsCreatedFilter}
             onSelectEvent={handleOpenEventDetail}
-            onEditEvent={handleEditEvent}
-            onDeleteEvent={handleDeleteEvent}
+            onRepostEvent={handleRepostEvent}
             onSelectInteqal={handleOpenInteqalDetail}
-            onEditInteqal={handleEditInteqal}
-            onDeleteInteqal={handleDeleteInteqal}
-            onCreateEvent={() => handleOpenCreateEvent()}
+            onSelectInteqalById={handleSelectInteqalById}
             onRequireSignIn={handleRequireAuth}
           />
         ) : (
@@ -3770,19 +4840,69 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             userPhoneNumber={firebaseUser?.phoneNumber || undefined}
             emailVerified={Boolean(firebaseUser?.emailVerified)}
             phoneVerified={Boolean(firebaseUser?.phoneNumber)}
-            accountCreatedAt={firebaseUser?.metadata?.creationTime}
             authProviderIds={firebaseUser?.providerData.map((p) => p.providerId) || []}
             userPhoto={firebaseUser?.photoURL || undefined}
             profile={userProfile}
             privateInfo={userPrivateInfo}
             cities={cities}
             selectedCity={selectedCity}
-            userLocation={userLocation}
-            categories={categories}
-            organizerEvents={organizerEvents}
+            subPage={profileSubPage}
+            onChangeSubPage={handleProfileSubPageChange}
+            activityIndicator={activityIndicator}
+            events={allUserActivityEvents}
+            userListings={organizerEvents}
             userInteqalAnnouncements={userInteqalAnnouncements}
             userBanners={userBanners}
-            onSubViewChange={setProfileSubView}
+            categories={categories}
+            hijriMonthStarts={hijriMonthStarts}
+            userLocation={userLocation}
+            userAttendanceMap={userAttendanceMap}
+            pendingApprovalCount={
+              isAdmin
+                ? adminEvents.filter(
+                    (e) => e.status !== 'draft' && e.moderationStatus === 'pending'
+                  ).length
+                : 0
+            }
+            notifications={eligibleNotifications}
+            readNotificationIds={mergedReadNotifIds}
+            incomingContactRequests={incomingContactRequests}
+            outgoingContactRequests={outgoingContactRequests}
+            onReplyContactRequest={replyToContactRequest}
+            showContactPrivacyNotice={showContactPrivacyNotice}
+            onDismissContactPrivacyNotice={handleDismissContactPrivacyNotice}
+            eventRemindersEnabled={eventRemindersEnabled}
+            scheduledReminderCount={scheduledReminderCount}
+            onToggleEventReminders={handleToggleEventReminders}
+            onMarkNotificationRead={(id) => {
+              if (id.startsWith('rem_')) {
+                markLocalReminderRead(id);
+                setLocalReadReminderIds(getStoredLocalReadReminderIds());
+                return;
+              }
+              if (isVerifiedSignedIn && firebaseUser) void markNotificationRead(firebaseUser.uid, id);
+            }}
+            onMarkAllNotificationsRead={() => {
+              let touchedLocal = false;
+              for (const n of eligibleNotifications) {
+                if (mergedReadNotifIds.has(n.id)) continue;
+                if (n.id.startsWith('rem_')) {
+                  markLocalReminderRead(n.id);
+                  touchedLocal = true;
+                } else if (isVerifiedSignedIn && firebaseUser) {
+                  void markNotificationRead(firebaseUser.uid, n.id);
+                }
+              }
+              if (touchedLocal) {
+                setLocalReadReminderIds(getStoredLocalReadReminderIds());
+              }
+              if (activityIndicator.currentKeys.length > 0) {
+                const nextSeen = markActivityKeysSeen(firebaseUser?.uid, activityIndicator.currentKeys);
+                setSeenActivityKeys(nextSeen);
+              }
+            }}
+            textSize={textSize}
+            onChangeTextSize={handleChangeTextSize}
             onChangeLanguage={handleChangeLanguage}
             onChangeCity={handleChangeCity}
             onSaveProfile={async (prof, priv) => {
@@ -3793,6 +4913,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               setUserPrivateInfo(refreshed.privateInfo);
               setLang(prof.preferredLanguage);
               setSelectedCity(prof.city);
+              setAudienceFilter(prof.preferredAudience || 'all');
             }}
             onResendVerification={handleResendVerification}
             onRefreshVerification={handleRefreshVerification}
@@ -3802,64 +4923,42 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             onDeleteAccount={handleDeleteAccount}
             onOpenDonation={handleOpenSupportCommunity}
             onOpenBusinessAd={handleOpenPromoteBusiness}
-            onOpenAdminPanel={() => setShowAdminDashboard(true)}
-            onOpenCalendar={() => {
-              navigateToTab('calendar');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+            onOpenAdminPanel={() => {
+              setAdminInitialSection('overview');
+              setShowAdminDashboard(true);
             }}
-            onCreateEvent={() => handleOpenCreateEvent()}
             onSelectEvent={handleOpenEventDetail}
-            onEditEvent={handleEditEvent}
-            onDeleteEvent={handleDeleteEvent}
+            onRepostEvent={handleRepostEvent}
             onSelectInteqal={handleOpenInteqalDetail}
-            onEditInteqal={handleEditInteqal}
-            onDeleteInteqal={handleDeleteInteqal}
-            onOpenMyEvents={() => {
-              navigateToTab('my-events');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onSelectInteqalById={handleSelectInteqalById}
+            supportEmail={adminPlatformSettings.supportEmail}
+            cmsPages={adminCmsPages}
           />
         )}
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation Bar (5 Tabs: Home, Calendar, Add Event, Search, Profile) */}
+      {/* Unified Fixed Bottom Navigation Bar (Mobile & Desktop: Home, Calendar, +, Search, Profile) */}
       <nav
-        aria-label="Primary Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F0]/95 backdrop-blur-md border-t border-[#BD984B]/40 shadow-[0_-4px_16px_-6px_rgba(7,91,69,0.14)]"
+        aria-label="Primary Navigation"
+        className="fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F0]/95 backdrop-blur-md border-t border-[#BD984B]/40 shadow-[0_-4px_16px_-6px_rgba(7,91,69,0.14)]"
       >
-        <div className="grid grid-cols-5 h-16 items-center">
-          {(
-            [
-              { id: 'home', label: t.nav.home, icon: Home, kind: 'tab' },
-              { id: 'calendar', label: t.nav.calendar, icon: Calendar, kind: 'tab' },
-              { id: 'add-event', label: t.nav.addEvent, icon: Plus, kind: 'action' },
-              { id: 'explore', label: t.nav.explore, icon: Search, kind: 'tab' },
-              { id: 'profile', label: t.nav.profile, icon: UserIcon, kind: 'tab' },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
+        <div className="max-w-[1200px] mx-auto px-1 sm:px-6 grid grid-cols-5 min-h-[4rem] items-stretch">
+          {/* 1. Home */}
+          {(() => {
             const active =
-              item.kind === 'action'
-                ? showEventForm && !editingEvent
-                : !showEventForm &&
-                  !showBusinessAdPage &&
-                  !showSupportCommunityPage &&
-                  detailRoute === null &&
-                  !showInteqalForm &&
-                  activeTab === item.id;
+              !showEventForm &&
+              !showBusinessAdPage &&
+              !showSupportCommunityPage &&
+              detailRoute === null &&
+              !showInteqalForm &&
+              activeTab === 'home';
             return (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  if (item.kind === 'action') {
-                    handleOpenCreateEvent();
-                  } else {
-                    navigateToTab(item.id);
-                  }
-                }}
-                className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                data-compact-icon="true"
+                onClick={() => navigateToTab('home')}
+                className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                   active
                     ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
                     : 'text-[#4E5B61] hover:text-[#263238] font-medium'
@@ -3871,42 +4970,180 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                     aria-hidden="true"
                   />
                 )}
-                <Icon
-                  className={`w-5 h-5 shrink-0 ${
-                    active ? 'text-[#075B45]' : 'text-[#4E5B61]'
-                  }`}
-                />
-                <span className="text-[10px] tracking-tight truncate max-w-[68px]">
-                  {item.label}
+                <Home className="w-[1.25rem] h-[1.25rem] shrink-0" />
+                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                  {t.nav.home}
                 </span>
               </button>
             );
-          })}
+          })()}
+
+          {/* 2. Calendar */}
+          {(() => {
+            const active =
+              !showEventForm &&
+              !showBusinessAdPage &&
+              !showSupportCommunityPage &&
+              detailRoute === null &&
+              !showInteqalForm &&
+              activeTab === 'calendar';
+            return (
+              <button
+                type="button"
+                data-compact-icon="true"
+                onClick={() => navigateToTab('calendar')}
+                className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  active
+                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
+                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                }`}
+              >
+                {active && (
+                  <span
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    aria-hidden="true"
+                  />
+                )}
+                <Calendar className="w-[1.25rem] h-[1.25rem] shrink-0" />
+                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                  {t.nav.calendar}
+                </span>
+              </button>
+            );
+          })()}
+
+          {/* 3. Center Raised "+" Add Event Button */}
+          <div className="flex flex-col items-center justify-center pb-1">
+            <button
+              type="button"
+              data-compact-icon="true"
+              aria-label="Add Event"
+              title="Add Event"
+              onClick={() => {
+                if (showEventForm && !editingEvent) return;
+                handleOpenCreateEvent();
+              }}
+              className="group flex flex-col items-center justify-center cursor-pointer focus:outline-none"
+            >
+              <span
+                className={`-mt-4 w-12 h-12 sm:w-[3.25rem] sm:h-[3.25rem] rounded-[16px] bg-[#075B45] group-hover:bg-[#054635] border-2 border-[#BD984B] text-white shadow-[0_6px_16px_-4px_rgba(7,91,69,0.45)] flex items-center justify-center transition-transform group-active:scale-95 ${
+                  showEventForm ? 'ring-2 ring-[#BD984B]/45' : ''
+                }`}
+              >
+                <Plus className="w-6 h-6 stroke-[2.5]" />
+              </span>
+              <span className="mt-0.5 text-[0.72rem] leading-tight font-semibold text-[#075B45] tracking-tight">
+                Add
+              </span>
+            </button>
+          </div>
+
+          {/* 4. Search */}
+          {(() => {
+            const active =
+              !showEventForm &&
+              !showBusinessAdPage &&
+              !showSupportCommunityPage &&
+              detailRoute === null &&
+              !showInteqalForm &&
+              activeTab === 'explore';
+            return (
+              <button
+                type="button"
+                data-compact-icon="true"
+                onClick={() => navigateToTab('explore')}
+                className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  active
+                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
+                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                }`}
+              >
+                {active && (
+                  <span
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    aria-hidden="true"
+                  />
+                )}
+                <Search className="w-[1.25rem] h-[1.25rem] shrink-0" />
+                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                  {t.nav.explore}
+                </span>
+              </button>
+            );
+          })()}
+
+          {/* 5. Profile (with Color-Coded Activity Dot: Green Approved / Red Rejected / Maroon Reminder) */}
+          {(() => {
+            const active =
+              !showEventForm &&
+              !showBusinessAdPage &&
+              !showSupportCommunityPage &&
+              detailRoute === null &&
+              !showInteqalForm &&
+              activeTab === 'profile';
+            const dotColorClass =
+              activityIndicator.color === 'red'
+                ? 'bg-red-500'
+                : activityIndicator.color === 'maroon'
+                ? 'bg-[#800020]'
+                : activityIndicator.color === 'green'
+                ? 'bg-emerald-600'
+                : null;
+            return (
+              <button
+                type="button"
+                data-compact-icon="true"
+                aria-label={
+                  activityIndicator.color !== null
+                    ? `${t.nav.profile} (${unreadNotifCount > 0 ? `${unreadNotifCount} ` : ''}new activity)`
+                    : t.nav.profile
+                }
+                onClick={() => navigateToTab('profile')}
+                className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  active
+                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
+                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                }`}
+              >
+                {active && (
+                  <span
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="relative inline-flex items-center justify-center">
+                  <UserIcon className="w-[1.25rem] h-[1.25rem] shrink-0" />
+                  {dotColorClass && (
+                    <span
+                      data-testid="profile-unread-dot"
+                      className={`absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full ${dotColorClass} ring-2 ring-[#FAF7F0]`}
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                  {t.nav.profile}
+                </span>
+              </button>
+            );
+          })()}
         </div>
       </nav>
 
+      <PWAInstallPrompt
+        hidden={Boolean(
+          showEventForm ||
+            showInteqalForm ||
+            showBusinessAdPage ||
+            showSupportCommunityPage ||
+            showOnboarding ||
+            showAuthModal ||
+            showCityModal ||
+            contactRequestTarget
+        )}
+      />
+
       {/* Modals */}
-      {showAuthModal && (
-        <AuthModal
-          lang={lang}
-          defaultCity={selectedCity}
-          onScreenChange={setAuthScreenMode}
-          onClose={() => {
-            setShowAuthModal(false);
-            setAuthScreenMode('login');
-            setPendingCreateEventAfterAuth(false);
-          }}
-          onAuthenticated={() => {
-            if (auth.currentUser && isFirebaseUserVerified(auth.currentUser)) {
-              setFirebaseUser(auth.currentUser);
-              void loadVerifiedUserProfile(auth.currentUser);
-            }
-          }}
-        />
-      )}
-
-
-
       {showOnboarding && isVerifiedSignedIn && firebaseUser && (
         <OnboardingModal
           initialName={pendingManualProfile?.displayName || firebaseUser.displayName || ''}
@@ -3924,21 +5161,24 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         <CitySelectorModal
           cities={cities}
           selectedCity={selectedCity}
+          locationMode={locationMode}
+          gpsCityName={gpsNearestCity}
+          radiusKm={radiusKm}
           lang={lang}
-          onSelectCity={(city) => void handleChangeCity(city)}
-          onClose={() => setShowCityModal(false)}
-        />
-      )}
-
-      {showNotificationsModal && hasActiveAttendance && (
-        <NotificationsModal
-          notifications={eligibleNotifications}
-          readIds={readNotifIds}
-          selectedCity={selectedCity}
-          onMarkRead={(id) => {
-            if (isVerifiedSignedIn && firebaseUser) void markNotificationRead(firebaseUser.uid, id);
+          onSelectCity={(city) => void handleChangeCity(city, 'city')}
+          onApplyLocation={({ city, useGps, gpsCoords: detectedCoords, radiusKm: nextRadius }) => {
+            const clampedRadius = Math.min(200, Math.max(10, Math.round(nextRadius)));
+            setRadiusKm(clampedRadius);
+            if (useGps) {
+              if (detectedCoords) {
+                setGpsCoords(detectedCoords);
+              }
+              void handleChangeCity(city, 'gps');
+            } else {
+              void handleChangeCity(city, 'city');
+            }
           }}
-          onClose={() => setShowNotificationsModal(false)}
+          onClose={() => setShowCityModal(false)}
         />
       )}
       {pendingLeaveAction && (
@@ -3987,10 +5227,83 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           </div>
         </div>
       )}
+
+      <ContactRequestModal
+        isOpen={Boolean(contactRequestTarget)}
+        target={contactRequestTarget}
+        isSignedIn={isVerifiedSignedIn}
+        defaultSenderName={userProfile?.displayName || firebaseUser?.displayName || ''}
+        existingRequests={outgoingContactRequests}
+        onRequireSignIn={() => {
+          setContactRequestTarget(null);
+          handleRequireAuth('login');
+        }}
+        onClose={() => setContactRequestTarget(null)}
+        lang={lang}
+      />
     </div>
   );
 
-  const mainContent = adminDashboardView || appTree;
+  const showWelcomeScreen =
+    !firebaseUser &&
+    !guestBypassWelcome &&
+    !pendingInviteToken &&
+    detailRoute === null &&
+    !showEventForm &&
+    !showBusinessAdPage &&
+    !showSupportCommunityPage &&
+    !showInteqalForm &&
+    (authReady || !authHintLoggedIn);
+
+  const welcomeView = showWelcomeScreen ? (
+    <WelcomeScreen
+      onLogin={() => handleRequireAuth('login')}
+      onSignUp={() => handleRequireAuth('register')}
+      onBrowseAsGuest={() => {
+        setGuestBypassWelcome(true);
+        setActiveTab('home');
+      }}
+    />
+  ) : null;
+
+  const authModalOverlay = showAuthModal ? (
+    <AuthModal
+      key={authInitialMode}
+      lang={lang}
+      defaultCity={selectedCity}
+      cities={cities}
+      initialMode={authInitialMode}
+      onScreenChange={setAuthScreenMode}
+      onBrowseAsGuest={() => {
+        setShowAuthModal(false);
+        setAuthScreenMode('login');
+        setPendingCreateEventAfterAuth(false);
+        setGuestBypassWelcome(true);
+        setActiveTab('home');
+      }}
+      onClose={() => {
+        setShowAuthModal(false);
+        setAuthScreenMode('login');
+        setPendingCreateEventAfterAuth(false);
+      }}
+      onAuthenticated={() => {
+        if (auth.currentUser && isFirebaseUserVerified(auth.currentUser)) {
+          setFirebaseUser(auth.currentUser);
+          void loadVerifiedUserProfile(auth.currentUser);
+        }
+      }}
+    />
+  ) : null;
+
+  const mainContent = (
+    <>
+      {(adminDashboardView || welcomeView) && offlineBannerNode && (
+        <div className="sticky top-0 z-50">{offlineBannerNode}</div>
+      )}
+      {adminDashboardView || welcomeView || appTree}
+      {authModalOverlay}
+    </>
+  );
 
   const hasMapsKey = Boolean(initialMapsApiKey.trim());
 

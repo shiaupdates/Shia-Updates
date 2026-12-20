@@ -109,6 +109,7 @@ export function ResilientImage({
   fallbackTitle,
   loading = 'lazy',
   decoding = 'async',
+  soberFallback = false,
 }: {
   src?: string;
   alt: string;
@@ -116,6 +117,7 @@ export function ResilientImage({
   fallbackTitle?: string;
   loading?: 'lazy' | 'eager';
   decoding?: 'async' | 'sync' | 'auto';
+  soberFallback?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -124,6 +126,18 @@ export function ResilientImage({
   }, [src]);
 
   if (!src || failed) {
+    if (soberFallback) {
+      return (
+        <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-3 text-center">
+          <Landmark className="w-6 h-6 text-slate-400 mb-1" />
+          {fallbackTitle && (
+            <span className="text-[11px] font-medium text-slate-600 line-clamp-2 max-w-[180px]">
+              {fallbackTitle}
+            </span>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
         <Landmark className="w-7 h-7 text-[#BD984B] mb-1.5" />

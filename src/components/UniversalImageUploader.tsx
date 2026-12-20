@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CheckCircle2, Crop, ImagePlus, Loader2, Trash2, Upload } from 'lucide-react';
 import { BLUEPRINT_LIMITS } from '../types';
+import { normalizeImageExifOrientation } from '../utils/exifOrientation';
 import {
   formatAspectRatioLabel,
   ImageCropperModal,
   type CropAspectOption,
+  type CroppedImageOrientationType,
   type CroppedImageResult,
   type SupportedOutputImageFormat,
 } from './ImageCropperModal';
@@ -63,6 +65,8 @@ export type ImageUploadPresetKey =
   | 'eventBanner'
   | 'businessAdBanner'
   | 'adminBanner'
+  | 'homeBannerMobile'
+  | 'homeBannerDesktop'
   | 'inteqalPortrait'
   | 'userAvatar'
   | 'businessLogo'
@@ -73,7 +77,13 @@ export interface ImageUploadPresetConfig {
   targetHeight: number;
   aspectRatio: number;
   maxDataUrlLength: number;
+  maxByteSize?: number;
   maxFileSizeMb: number;
+  minSourceWidth?: number;
+  thumbnailWidth?: number;
+  showFaceGuide?: boolean;
+  soberTheme?: boolean;
+  imageType: CroppedImageOrientationType;
   outputFormat: SupportedOutputImageFormat;
   compressionQuality: number;
   cropShape: 'rect' | 'round';
@@ -83,49 +93,109 @@ export interface ImageUploadPresetConfig {
 
 export const IMAGE_UPLOAD_PRESETS: Record<ImageUploadPresetKey, ImageUploadPresetConfig> = {
   eventBanner: {
-    targetWidth: 1200,
-    targetHeight: 675,
+    targetWidth: 1280,
+    targetHeight: 720,
     aspectRatio: 16 / 9,
     maxDataUrlLength: BLUEPRINT_LIMITS.eventPosterMax,
+    maxByteSize: 200 * 1024,
     maxFileSizeMb: 25,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 640,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.88,
     cropShape: 'rect',
     previewVariant: 'banner',
     aspectLabel: '16:9',
   },
   businessAdBanner: {
-    targetWidth: 1200,
-    targetHeight: 675,
+    targetWidth: 1080,
+    targetHeight: 1080,
+    aspectRatio: 1,
+    maxDataUrlLength: BLUEPRINT_LIMITS.bannerImageMax,
+    maxByteSize: 148 * 1024,
+    maxFileSizeMb: 25,
+    minSourceWidth: 400,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.86,
+    cropShape: 'rect',
+    previewVariant: 'portrait',
+    aspectLabel: '1:1',
+  },
+  adminBanner: {
+    targetWidth: 1280,
+    targetHeight: 720,
     aspectRatio: 16 / 9,
     maxDataUrlLength: BLUEPRINT_LIMITS.bannerImageMax,
+    maxByteSize: 200 * 1024,
     maxFileSizeMb: 25,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 640,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.88,
     cropShape: 'rect',
     previewVariant: 'banner',
     aspectLabel: '16:9',
   },
-  adminBanner: {
-    targetWidth: 1200,
-    targetHeight: 675,
-    aspectRatio: 16 / 9,
+  homeBannerMobile: {
+    targetWidth: 1080,
+    targetHeight: 1080,
+    aspectRatio: 1,
     maxDataUrlLength: BLUEPRINT_LIMITS.bannerImageMax,
+    maxByteSize: 148 * 1024,
     maxFileSizeMb: 25,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 400,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.86,
+    cropShape: 'rect',
+    previewVariant: 'portrait',
+    aspectLabel: '1:1',
+  },
+  homeBannerDesktop: {
+    targetWidth: 1200,
+    targetHeight: 600,
+    aspectRatio: 2,
+    maxDataUrlLength: BLUEPRINT_LIMITS.bannerImageMax,
+    maxByteSize: 148 * 1024,
+    maxFileSizeMb: 25,
+    minSourceWidth: 600,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.86,
     cropShape: 'rect',
     previewVariant: 'banner',
-    aspectLabel: '16:9',
+    aspectLabel: '2:1',
   },
   inteqalPortrait: {
     targetWidth: 600,
     targetHeight: 800,
     aspectRatio: 3 / 4,
     maxDataUrlLength: BLUEPRINT_LIMITS.inteqalPhotoMax,
+    maxByteSize: 150 * 1024,
     maxFileSizeMb: 25,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 300,
+    thumbnailWidth: 300,
+    showFaceGuide: true,
+    soberTheme: true,
+    imageType: 'portrait',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.88,
     cropShape: 'rect',
     previewVariant: 'portrait',
     aspectLabel: '3:4',
@@ -135,9 +205,15 @@ export const IMAGE_UPLOAD_PRESETS: Record<ImageUploadPresetKey, ImageUploadPrese
     targetHeight: 400,
     aspectRatio: 1,
     maxDataUrlLength: BLUEPRINT_LIMITS.userAvatarMax,
+    maxByteSize: 100 * 1024,
     maxFileSizeMb: 15,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.88,
+    minSourceWidth: 160,
+    thumbnailWidth: 180,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'portrait',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.86,
     cropShape: 'round',
     previewVariant: 'avatar',
     aspectLabel: '1:1',
@@ -147,9 +223,15 @@ export const IMAGE_UPLOAD_PRESETS: Record<ImageUploadPresetKey, ImageUploadPrese
     targetHeight: 512,
     aspectRatio: 1,
     maxDataUrlLength: 180000,
+    maxByteSize: 140 * 1024,
     maxFileSizeMb: 15,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 200,
+    thumbnailWidth: 256,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.88,
     cropShape: 'rect',
     previewVariant: 'portrait',
     aspectLabel: '1:1',
@@ -159,9 +241,15 @@ export const IMAGE_UPLOAD_PRESETS: Record<ImageUploadPresetKey, ImageUploadPrese
     targetHeight: 800,
     aspectRatio: 1,
     maxDataUrlLength: 240000,
+    maxByteSize: 180 * 1024,
     maxFileSizeMb: 20,
-    outputFormat: 'image/jpeg',
-    compressionQuality: 0.9,
+    minSourceWidth: 240,
+    thumbnailWidth: 300,
+    showFaceGuide: false,
+    soberTheme: false,
+    imageType: 'landscape',
+    outputFormat: 'image/webp',
+    compressionQuality: 0.88,
     cropShape: 'rect',
     previewVariant: 'portrait',
     aspectLabel: '1:1',
@@ -173,6 +261,11 @@ export interface UploadedImageMeta {
   height: number;
   fileName: string;
   byteSize: number;
+  thumbnailDataUrl?: string;
+  thumbnailWidth?: number;
+  thumbnailHeight?: number;
+  thumbnailByteSize?: number;
+  imageType?: CroppedImageOrientationType;
   mimeType?: SupportedOutputImageFormat;
   file?: File;
   blob?: Blob;
@@ -201,6 +294,11 @@ export interface UniversalImageUploaderProps {
   maxZoom?: number;
   allowCropResize?: boolean;
   maxDataUrlLength?: number;
+  maxByteSize?: number;
+  minSourceWidth?: number;
+  showFaceGuide?: boolean;
+  faceGuideText?: string;
+  soberTheme?: boolean;
   maxFileSizeMb?: number;
   maxSourceFileMb?: number;
   label: string;
@@ -212,6 +310,11 @@ export interface UniversalImageUploaderProps {
   externalError?: string | null;
   disabled?: boolean;
   quickPresets?: UniversalImageQuickPreset[];
+  deferCrop?: boolean;
+  onRawSelected?: (src: string, fileName: string, isObjectUrl?: boolean) => void;
+  externalCropRequest?: { requestId: number; src: string; fileName: string; notice?: string } | null;
+  cropNoticeBanner?: string | null;
+  onCropCancel?: () => void;
 }
 
 const DEFAULT_SUPPORTED_FORMATS: Array<'image/png' | 'image/jpeg' | 'image/webp'> = [
@@ -286,6 +389,11 @@ export function UniversalImageUploader({
   maxZoom = 4,
   allowCropResize = true,
   maxDataUrlLength,
+  maxByteSize,
+  minSourceWidth,
+  showFaceGuide,
+  faceGuideText,
+  soberTheme,
   maxFileSizeMb,
   maxSourceFileMb,
   label,
@@ -297,6 +405,11 @@ export function UniversalImageUploader({
   externalError,
   disabled = false,
   quickPresets,
+  deferCrop = false,
+  onRawSelected,
+  externalCropRequest,
+  cropNoticeBanner = null,
+  onCropCancel,
 }: UniversalImageUploaderProps) {
   const presetConfig = IMAGE_UPLOAD_PRESETS[preset];
   const dims = resolveDestinationCanvasDimensions({
@@ -314,6 +427,11 @@ export function UniversalImageUploader({
   const resolvedShape = cropShape ?? presetConfig.cropShape;
   const resolvedVariant = previewVariant ?? presetConfig.previewVariant;
   const resolvedMaxBytes = maxDataUrlLength ?? presetConfig.maxDataUrlLength;
+  const resolvedMaxByteSize = maxByteSize ?? presetConfig.maxByteSize;
+  const resolvedMinSourceWidth = minSourceWidth ?? presetConfig.minSourceWidth ?? 0;
+  const resolvedShowFaceGuide = showFaceGuide ?? presetConfig.showFaceGuide ?? false;
+  const resolvedSoberTheme = soberTheme ?? presetConfig.soberTheme ?? false;
+  const resolvedThumbWidth = presetConfig.thumbnailWidth ?? 300;
   const resolvedMaxFileMb = maxFileSizeMb ?? maxSourceFileMb ?? presetConfig.maxFileSizeMb;
   const resolvedOutputFormat = outputFormat ?? presetConfig.outputFormat;
   const resolvedQuality = compressionQuality ?? presetConfig.compressionQuality;
@@ -323,6 +441,7 @@ export function UniversalImageUploader({
   const activeObjectUrlsRef = useRef<Set<string>>(new Set());
 
   const [internalFileName, setInternalFileName] = useState('');
+  const [thumbnailPreviewUrl, setThumbnailPreviewUrl] = useState<string | null>(null);
   const [imageDims, setImageDims] = useState<{ width: number; height: number } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -330,7 +449,12 @@ export function UniversalImageUploader({
   const [dragOver, setDragOver] = useState(false);
 
   const [cropSource, setCropSource] = useState<{ src: string; fileName: string } | null>(null);
-  const [pendingCrop, setPendingCrop] = useState<{ src: string; fileName: string } | null>(null);
+  const [pendingCrop, setPendingCrop] = useState<{
+    src: string;
+    fileName: string;
+    notice?: string;
+  } | null>(null);
+  const handledExternalCropIdRef = useRef<number>(0);
 
   useEffect(() => {
     const urls = activeObjectUrlsRef.current;
@@ -341,10 +465,22 @@ export function UniversalImageUploader({
   }, []);
 
   useEffect(() => {
+    if (!externalCropRequest || !externalCropRequest.requestId) return;
+    if (handledExternalCropIdRef.current === externalCropRequest.requestId) return;
+    handledExternalCropIdRef.current = externalCropRequest.requestId;
+    setPendingCrop({
+      src: externalCropRequest.src,
+      fileName: externalCropRequest.fileName,
+      notice: externalCropRequest.notice,
+    });
+  }, [externalCropRequest]);
+
+  useEffect(() => {
     if (!value) {
       setImageDims(null);
       setStatusNotice(null);
       setInternalFileName('');
+      setThumbnailPreviewUrl(null);
     }
   }, [value]);
 
@@ -355,7 +491,7 @@ export function UniversalImageUploader({
     }
   };
 
-  const openFileInCropper = (file: File) => {
+  const openFileInCropper = async (file: File) => {
     if (disabled) return;
 
     if (!acceptedFormats.includes(file.type as 'image/png' | 'image/jpeg' | 'image/webp')) {
@@ -377,29 +513,40 @@ export function UniversalImageUploader({
     setLocalError(null);
     setStatusNotice(null);
 
-    const objectUrl = URL.createObjectURL(file);
-    activeObjectUrlsRef.current.add(objectUrl);
+    try {
+      const normalized = await normalizeImageExifOrientation(file);
+      if (normalized.objectUrlToRevoke && !onRawSelected) {
+        activeObjectUrlsRef.current.add(normalized.objectUrlToRevoke);
+      }
 
-    const probeImg = new Image();
-    probeImg.onload = () => {
+      if (resolvedMinSourceWidth > 0 && normalized.width < resolvedMinSourceWidth) {
+        if (normalized.objectUrlToRevoke) {
+          URL.revokeObjectURL(normalized.objectUrlToRevoke);
+          activeObjectUrlsRef.current.delete(normalized.objectUrlToRevoke);
+        }
+        setLocalError('Saaf, badi photo upload karein');
+        setLoadingFile(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+
       setLoadingFile(false);
-      // Never reject source images based on original width, height, or aspect ratio
-      setPendingCrop({ src: objectUrl, fileName: file.name });
+      onRawSelected?.(normalized.src, file.name, Boolean(normalized.objectUrlToRevoke));
+      if (!deferCrop) {
+        setPendingCrop({ src: normalized.src, fileName: file.name });
+      }
       if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-    probeImg.onerror = () => {
-      revokeObjectUrlIfTracked(objectUrl);
+    } catch {
       setLocalError('Unable to read this image file. Please try another PNG, JPG, or WebP file.');
       setLoadingFile(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    };
-    probeImg.src = objectUrl;
+    }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    openFileInCropper(file);
+    void openFileInCropper(file);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLLabelElement>) => {
@@ -408,7 +555,7 @@ export function UniversalImageUploader({
     if (disabled) return;
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      openFileInCropper(file);
+      void openFileInCropper(file);
     }
   };
 
@@ -417,10 +564,11 @@ export function UniversalImageUploader({
       revokeObjectUrlIfTracked(pendingCrop.src);
     }
     setPendingCrop(null);
+    onCropCancel?.();
   };
 
   const handleApplyCrop = (result: CroppedImageResult) => {
-    const chosenName = result.file.name || pendingCrop?.fileName || controlledFileName || 'cropped-image.jpg';
+    const chosenName = result.file.name || pendingCrop?.fileName || controlledFileName || 'cropped-image.webp';
     if (pendingCrop) {
       if (cropSource && cropSource.src !== pendingCrop.src) {
         revokeObjectUrlIfTracked(cropSource.src);
@@ -429,10 +577,11 @@ export function UniversalImageUploader({
       setInternalFileName(chosenName);
     }
     const byteSize = result.byteSize || estimateDataUrlBytes(result.dataUrl);
+    setThumbnailPreviewUrl(result.thumbnailDataUrl || null);
     setImageDims({ width: result.width, height: result.height });
     setLocalError(null);
     setStatusNotice(
-      `Ready · ${result.width} × ${result.height} px (${Math.max(1, Math.round(byteSize / 1024))} KB)`
+      `Ready · ${result.width} × ${result.height} px (${Math.max(1, Math.round(byteSize / 1024))} KB WebP)`
     );
     setPendingCrop(null);
     onChange(result.dataUrl, {
@@ -440,6 +589,11 @@ export function UniversalImageUploader({
       height: result.height,
       fileName: chosenName,
       byteSize,
+      thumbnailDataUrl: result.thumbnailDataUrl,
+      thumbnailWidth: result.thumbnailWidth,
+      thumbnailHeight: result.thumbnailHeight,
+      thumbnailByteSize: result.thumbnailByteSize,
+      imageType: result.imageType,
       mimeType: result.mimeType,
       file: result.file,
       blob: result.blob,
@@ -475,6 +629,7 @@ export function UniversalImageUploader({
       setPendingCrop(null);
     }
     setInternalFileName('');
+    setThumbnailPreviewUrl(null);
     setImageDims(null);
     setLocalError(null);
     setStatusNotice(null);
@@ -495,7 +650,12 @@ export function UniversalImageUploader({
   const combinedError = localError || externalError;
   const resolvedHint =
     hint ||
-    `Any dimension accepted · Built-in ${aspectLabel} crop to ${resolvedWidth} × ${resolvedHeight} px · PNG, JPG or WebP`;
+    (resolvedMinSourceWidth > 0
+      ? `Min width ${resolvedMinSourceWidth} px · Locked ${aspectLabel} crop (${resolvedWidth} × ${resolvedHeight} px WebP)`
+      : `Locked ${aspectLabel} crop (${resolvedWidth} × ${resolvedHeight} px WebP)`);
+
+  const cardBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-[#BD984B]/40';
+  const controlBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-[#BD984B]/45';
 
   return (
     <div className="space-y-2">
@@ -520,124 +680,70 @@ export function UniversalImageUploader({
       />
 
       {value ? (
-        <div className="rounded-2xl border border-[#BD984B]/40 bg-[#FAF7F0] p-3 space-y-2.5">
-          {resolvedVariant === 'banner' ? (
-            <>
-              <div
-                className="relative w-full rounded-xl overflow-hidden border border-[#BD984B]/35 bg-[#F2ECE0]"
-                style={{ aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }}
-              >
-                <img
-                  src={value}
-                  alt={displayName}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[#263238] font-medium truncate max-w-[260px]">
-                    {displayName} · {displayedDims}
-                  </div>
-                  {statusNotice && (
-                    <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#075B45]">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>{statusNotice}</span>
-                    </div>
-                  )}
+        <div className={`rounded-2xl border bg-[#FAF7F0] p-3 ${cardBorderClass}`}>
+          <div className="flex flex-wrap items-center gap-4">
+            <img
+              src={thumbnailPreviewUrl || value}
+              alt={displayName}
+              loading="lazy"
+              style={
+                resolvedVariant === 'avatar'
+                  ? undefined
+                  : { aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }
+              }
+              className={`object-cover border bg-[#FFFDF8] shrink-0 ${controlBorderClass} ${
+                resolvedVariant === 'avatar'
+                  ? 'w-20 h-20 rounded-full'
+                  : resolvedVariant === 'banner'
+                  ? 'w-28 rounded-xl'
+                  : 'w-20 rounded-xl'
+              }`}
+            />
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-medium text-[#263238] truncate">
+                  {displayName} · {displayedDims}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {canAdjustExistingCrop && (
-                    <button
-                      type="button"
-                      onClick={handleReopenCropper}
-                      disabled={disabled}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FFFDF8] font-medium text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Crop className="w-3.5 h-3.5 text-[#BD984B]" />
-                      <span>Adjust Crop</span>
-                    </button>
-                  )}
-                  <label
-                    htmlFor={inputId}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FFFDF8] font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 ${
-                      disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{changeLabel}</span>
-                  </label>
+                {statusNotice && (
+                  <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#075B45]">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{statusNotice}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {canAdjustExistingCrop && (
                   <button
                     type="button"
-                    onClick={handleRemove}
+                    onClick={handleReopenCropper}
                     disabled={disabled}
-                    aria-label="Remove uploaded image"
-                    className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg border border-red-200 bg-[#FFFDF8] text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border bg-[#FFFDF8] font-medium text-[#263238] hover:bg-slate-100 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${controlBorderClass}`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Crop className={`w-3.5 h-3.5 ${resolvedSoberTheme ? 'text-[#075B45]' : 'text-[#BD984B]'}`} />
+                    <span>Adjust Crop</span>
                   </button>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="flex flex-wrap items-center gap-4">
-              <img
-                src={value}
-                alt={displayName}
-                style={
-                  resolvedVariant === 'avatar'
-                    ? undefined
-                    : { aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }
-                }
-                className={`w-20 object-cover border border-[#BD984B]/45 bg-[#FFFDF8] shrink-0 ${
-                  resolvedVariant === 'avatar' ? 'h-20 rounded-full' : 'rounded-xl'
-                }`}
-              />
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-medium text-[#263238] truncate">
-                    {displayName} · {displayedDims}
-                  </div>
-                  {statusNotice && (
-                    <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#075B45]">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>{statusNotice}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {canAdjustExistingCrop && (
-                    <button
-                      type="button"
-                      onClick={handleReopenCropper}
-                      disabled={disabled}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FFFDF8] font-medium text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Crop className="w-3.5 h-3.5 text-[#BD984B]" />
-                      <span>Adjust Crop</span>
-                    </button>
-                  )}
-                  <label
-                    htmlFor={inputId}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FFFDF8] font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 ${
-                      disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{changeLabel}</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleRemove}
-                    disabled={disabled}
-                    aria-label="Remove uploaded image"
-                    className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg border border-red-200 bg-[#FFFDF8] text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                )}
+                <label
+                  htmlFor={inputId}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg border bg-[#FFFDF8] font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 ${controlBorderClass} ${
+                    disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{changeLabel}</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleRemove}
+                  disabled={disabled}
+                  aria-label="Remove uploaded image"
+                  className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg border border-red-200 bg-[#FFFDF8] text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
             </div>
-          )}
+          </div>
         </div>
       ) : (
         <label
@@ -655,10 +761,12 @@ export function UniversalImageUploader({
           } rounded-2xl border-2 border-dashed transition-colors ${
             dragOver
               ? 'border-[#075B45] bg-[#075B45]/10'
+              : resolvedSoberTheme
+              ? 'border-slate-300 bg-[#FAF7F0] hover:border-[#075B45] hover:bg-[#075B45]/5'
               : 'border-[#BD984B]/55 bg-[#FAF7F0] hover:border-[#075B45] hover:bg-[#075B45]/5'
           } ${disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}
         >
-          <div className="w-10 h-10 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/40 flex items-center justify-center text-[#075B45] shrink-0">
+          <div className={`w-10 h-10 rounded-xl bg-[#FFFDF8] border flex items-center justify-center text-[#075B45] shrink-0 ${controlBorderClass}`}>
             {loadingFile ? (
               <Loader2 className="w-5 h-5 animate-spin" />
             ) : (
@@ -692,6 +800,8 @@ export function UniversalImageUploader({
                   onChange(qp.url, {
                     width: resolvedWidth,
                     height: resolvedHeight,
+                    thumbnailDataUrl: qp.url,
+                    imageType: resolvedWidth >= resolvedHeight ? 'landscape' : 'portrait',
                     fileName: qp.label,
                     byteSize: qp.url.length,
                   });
@@ -699,7 +809,7 @@ export function UniversalImageUploader({
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                    : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
+                    : `bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 ${controlBorderClass}`
                 }`}
               >
                 {qp.label}
@@ -730,7 +840,13 @@ export function UniversalImageUploader({
           maxZoom={maxZoom}
           allowCropResize={allowCropResize}
           maxDataUrlLength={resolvedMaxBytes}
+          maxByteSize={resolvedMaxByteSize}
+          thumbnailWidth={resolvedThumbWidth}
+          showFaceGuide={resolvedShowFaceGuide}
+          faceGuideText={faceGuideText}
+          soberTheme={resolvedSoberTheme}
           title={`Crop & Resize ${label} (${aspectLabel})`}
+          noticeBanner={pendingCrop.notice ?? cropNoticeBanner}
           onCancel={handleCancelCrop}
           onApply={handleApplyCrop}
         />

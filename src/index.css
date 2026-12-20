@@ -15,8 +15,10 @@
 
 @layer base {
   :root {
-    --font-display: 'Outfit', 'Noto Sans Devanagari', 'Noto Naskh Arabic', sans-serif;
-    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Naskh Arabic', sans-serif;
+    --font-display: 'Outfit', 'Noto Sans Devanagari', 'Noto Kufi Arabic', 'Noto Naskh Arabic', sans-serif;
+    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Kufi Arabic', 'Noto Naskh Arabic', sans-serif;
+    --font-arabic: 'Noto Kufi Arabic', 'Noto Naskh Arabic', sans-serif;
+    --font-urdu: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif;
     --font-mono: 'JetBrains Mono', monospace;
 
     /* Official Shia Updates Design Tokens */
@@ -36,10 +38,23 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
     background-color: var(--su-ivory);
     color: var(--su-charcoal);
     scroll-behavior: smooth;
     overflow-x: hidden;
+  }
+
+  html[data-text-scale="normal"] {
+    font-size: 16px;
+  }
+
+  html[data-text-scale="large"] {
+    font-size: 18.4px;
+  }
+
+  html[data-text-scale="xlarge"] {
+    font-size: 20.8px;
   }
 
   body {
@@ -49,7 +64,7 @@
   }
 
   html[lang="ur"] {
-    font-family: 'Noto Naskh Arabic', 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', 'Plus Jakarta Sans', sans-serif;
   }
 
   h1, h2, h3, .font-display {
@@ -71,6 +86,143 @@
   textarea:focus-visible {
     outline: 2px solid #075B45;
     outline-offset: 2px;
+  }
+}
+
+html[data-text-scale="large"] button:not([data-compact-icon]),
+html[data-text-scale="xlarge"] button:not([data-compact-icon]),
+html[data-text-scale="large"] a[role="button"],
+html[data-text-scale="xlarge"] a[role="button"] {
+  min-height: 48px !important;
+}
+
+.font-urdu {
+  font-family: var(--font-urdu);
+  line-height: 2;
+}
+
+@layer components {
+  .font-arabic,
+  [lang="ar"] {
+    font-family: var(--font-arabic);
+    font-size: 1rem;
+    line-height: 1.8;
+    font-weight: 500;
+    overflow: visible;
+  }
+
+  /* Compact Dua inside reusable InteqalStrip (20% shorter on mobile, scales with text setting) */
+  .inteqal-strip-dua {
+    font-size: 0.66rem;
+    line-height: 1.55;
+  }
+
+  @media (min-width: 640px) {
+    .inteqal-strip-dua {
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+  }
+
+  /* Unified 8px-grid app design primitives */
+  .su-card {
+    border-radius: 16px;
+    border: 1px solid rgba(189, 152, 75, 0.32);
+    background-color: #FFFDF8;
+    padding: 16px;
+    box-shadow: 0 1px 3px 0 rgba(7, 91, 69, 0.06);
+  }
+
+  .su-card-sober {
+    border-radius: 16px;
+    border: 1px solid #CBD5E1;
+    background-color: #FFFFFF;
+    padding: 16px;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  }
+
+  .su-section-title {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+
+  .su-info-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #64748B;
+    line-height: 1.35;
+  }
+
+  .su-info-value {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+
+  .su-info-sub {
+    font-size: 0.75rem;
+    color: #64748B;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+
+  .su-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+
+  .su-btn-primary {
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background-color: #075B45;
+    color: #FAF7F0;
+    font-size: 0.875rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 150ms ease;
+    cursor: pointer;
+  }
+
+  .su-btn-primary:hover {
+    background-color: #054635;
+  }
+
+  .su-btn-secondary {
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(7, 91, 69, 0.35);
+    background-color: #FFFDF8;
+    color: #075B45;
+    font-size: 0.875rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 150ms ease, border-color 150ms ease;
+    cursor: pointer;
+  }
+
+  .su-btn-secondary:hover {
+    background-color: #F4EFE2;
+    border-color: #075B45;
+  }
+
+  /* Two equal columns that gracefully stack to 1 column when space or text scale is tight */
+  .su-two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+    gap: 12px;
   }
 }
 
@@ -104,6 +256,34 @@
   scrollbar-width: none;
 }
 
+/* Unified PeekCarousel sizing & accessibility text-scale rules (92% on Bada / Sabse Bada) */
+@layer components {
+  .peek-carousel-track {
+    gap: var(--peek-gap, 12px);
+  }
+
+  .peek-carousel-slide {
+    width: var(--peek-card-width, 86%);
+  }
+
+  @media (max-width: 767px) {
+    html[data-text-scale="large"] .peek-carousel-slide--scalable,
+    html[data-text-scale="xlarge"] .peek-carousel-slide--scalable {
+      width: 92%;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .peek-carousel-track {
+      gap: var(--peek-desktop-gap, 20px);
+    }
+
+    .peek-carousel-slide {
+      width: var(--peek-desktop-card-width, var(--peek-card-width, 86%));
+    }
+  }
+}
+
 /* Subtle app-like page transition animation */
 @keyframes pageSlideInLtr {
   from {
@@ -133,6 +313,19 @@
 
 [dir="rtl"] .page-slide-in {
   animation-name: pageSlideInRtl;
+}
+
+@keyframes welcomeFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.welcome-fade-in {
+  animation: welcomeFadeIn 260ms ease-out;
 }
 
 /* Accessibility: honor user reduced-motion preferences */

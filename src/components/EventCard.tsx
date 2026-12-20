@@ -1,84 +1,166 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Calendar,
-  ChevronLeft,
-  ChevronRight,
+  Check,
   Clock,
+  Landmark,
+  Link2,
+  Lock,
   MapPin,
-  Pencil,
-  Trash2,
+  MessageSquare,
+  Navigation,
+  RotateCcw,
+  Share2,
   User,
   Users,
   Utensils,
 } from 'lucide-react';
-import type { AttendanceStatus, CommunityEvent, EventCategory, LanguageCode } from '../types';
+import type {
+  AttendanceStatus,
+  CommunityEvent,
+  EventCategory,
+  HijriMonthStartRecord,
+  LanguageCode,
+} from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { formatDistanceLabel, formatReadableDate, formatTime12h, getEventCategoryLabel } from '../utils/formatters';
-import { getFatehaVisibilityInfo } from '../utils/fatehaPackages';
-import { extractEventDeceasedInfo, isFatehaCategoryEvent } from '../utils/deceasedPerson';
+import {
+  buildGoogleMapsDirectionsUrl,
+  formatDistanceLabel,
+  formatReadableDate,
+  formatTime12h,
+  getEventCategoryLabel,
+} from '../utils/formatters';
+import {
+  extractEventDeceasedInfo,
+  isFatehaCategoryEvent,
+  resolveEventCardImage,
+} from '../utils/deceasedPerson';
+import { formatIndianHijriDateLabel } from '../utils/indianShiaHijri';
+import {
+  buildEventSharePayload,
+  shareListingWithPhoto,
+} from '../utils/shareListing';
+import { isPrivateEvent } from '../utils/privateInvite';
+import { getEventSubcategoryLabel } from '../utils/categoryMigration';
+import { normalizeContactVisibility } from '../utils/contactPrivacy';
+import type { ContactRequestTarget } from './ContactRequestModal';
 import { CategoryIcon, LazyCarouselImage, ResilientImage } from './CategoryIcon';
-import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
+import { InteqalStrip } from './InteqalStrip';
+import { PeekCarousel } from './PeekCarousel';
+import { VerifiedOrganizerBadge } from './VerifiedOrganizerBadge';
 
 interface EventCardProps {
   event: CommunityEvent;
   category?: EventCategory;
   lang: LanguageCode;
+  hijriMonthStarts?: HijriMonthStartRecord[];
   userRsvp?: AttendanceStatus;
   distanceKm?: number | null;
   onSelect: (event: CommunityEvent) => void;
-  onEdit?: (event: CommunityEvent) => void;
-  onDelete?: (event: CommunityEvent) => Promise<void> | void;
+  onSelectInteqalById?: (inteqalId: string) => void;
+  onRepost?: (event: CommunityEvent) => void;
   statusLabel?: string;
   compact?: boolean;
   homeFatehaCard?: boolean;
   homeEventCard?: boolean;
   showResponseCount?: boolean;
+  canShare?: boolean;
   eagerImage?: boolean;
-  carouselTrackRef?: React.RefObject<HTMLDivElement | null>;
+  carouselTrackRef?: React.RefObject<HTMLElement | null>;
   shouldSuppressClick?: () => boolean;
+  currentUid?: string | null;
+  onOpenContactRequest?: (target: ContactRequestTarget) => void;
+}
+
+function SoberFatehaPortraitPlaceholder() {
+  return (
+    <div className="w-full h-full bg-slate-100 flex items-center justify-center p-2">
+      <User className="w-7 h-7 text-slate-400" />
+    </div>
+  );
 }
 
 export function EventCard({
   event,
   category,
   lang,
+  hijriMonthStarts = [],
   userRsvp,
   distanceKm,
   onSelect,
-  onEdit,
-  onDelete,
+  onSelectInteqalById,
+  onRepost,
   statusLabel,
   compact = false,
   homeFatehaCard = false,
   homeEventCard = false,
   showResponseCount = false,
+  canShare,
   eagerImage = false,
   carouselTrackRef,
   shouldSuppressClick,
+  currentUid,
+  onOpenContactRequest,
 }: EventCardProps) {
   const t = TRANSLATIONS[lang];
   const distText = formatDistanceLabel(distanceKm ?? null);
   const [fatehaPhotoFailed, setFatehaPhotoFailed] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  const imgInfo = resolveEventCardImage(event);
+  const cardImageSrc = imgInfo.cardSrc;
 
   useEffect(() => {
     setFatehaPhotoFailed(false);
-  }, [event.posterUrl, event.deceasedPhoto]);
+  }, [cardImageSrc]);
 
+  useEffect(() => {
+    if (!copiedShare) return;
+    const timer = window.setTimeout(() => setCopiedShare(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedShare]);
+
+  const showAudienceBadge =
+    event.audienceType === 'men' || event.audienceType === 'women';
   const audienceLabel =
     event.audienceType === 'women'
-      ? t.audience.womenOnly
+      ? t.audience.women
       : event.audienceType === 'men'
-      ? t.audience.menOnly
-      : t.audience.forBoth;
+      ? t.audience.men
+      : t.audience.both;
 
   const categoryText = getEventCategoryLabel(category, event, lang);
   const isFateha = isFatehaCategoryEvent(event);
+  const subTypeLabel = getEventSubcategoryLabel(event);
+  const isPrivate = isPrivateEvent(event);
+  const allowShare = isPrivate ? Boolean(canShare) : canShare !== false;
+  const organizerUid = event.organizerId || event.createdBy || event.userId || '';
+  const isOwner = Boolean(currentUid && organizerUid && currentUid === organizerUid);
+  const contactVisibility = normalizeContactVisibility(event);
+  const showSamparkButton = Boolean(
+    onOpenContactRequest &&
+      organizerUid &&
+      !isOwner &&
+      (contactVisibility === 'hidden' ||
+        (isFateha && contactVisibility === 'yes_attendees' && userRsvp !== 'yes'))
+  );
   const deceasedInfo = extractEventDeceasedInfo(event, lang);
   const deceasedSubline =
     deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel;
+
+  const handleOpenContactModal = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onOpenContactRequest || !organizerUid) return;
+    onOpenContactRequest({
+      targetType: 'event',
+      targetId: event.id,
+      targetTitle: isFateha ? deceasedInfo.name || event.title : event.title,
+      targetCity: event.city,
+      organizerUid,
+      organizerName: event.organizerName,
+      sober: isFateha,
+    });
+  };
 
   const rsvpLabel =
     userRsvp === 'yes'
@@ -89,10 +171,17 @@ export function EventCard({
       ? t.details.noShort
       : null;
 
-  if (isFateha && homeFatehaCard) {
-    const fatehaPhotoSrc = deceasedInfo.photoUrl || event.posterUrl;
-    const showFatehaPhoto = Boolean(fatehaPhotoSrc?.trim() && !fatehaPhotoFailed);
-    const primaryLocation = event.venueName?.trim() || event.city;
+  if (isFateha) {
+    const showFatehaPhoto = Boolean(cardImageSrc?.trim() && !fatehaPhotoFailed);
+    const primaryLocation = [event.venueName?.trim(), event.city?.trim()]
+      .filter(Boolean)
+      .join(', ');
+    const targetDate = event.expiredDate || event.eventDate;
+    const formattedDate = formatReadableDate(targetDate, lang);
+    const hijriDateLabel = formatIndianHijriDateLabel(targetDate, hijriMonthStarts, lang);
+    const formattedTime = event.startTime ? formatTime12h(event.startTime) : '';
+    const subTypeBadge = subTypeLabel || 'Esal E Sawab';
+    const sharePayload = buildEventSharePayload(event, lang, hijriMonthStarts);
 
     const handleActivate = () => {
       if (shouldSuppressClick?.()) return;
@@ -110,108 +199,204 @@ export function EventCard({
             onSelect(event);
           }
         }}
-        className="group relative h-full rounded-2xl border border-[#BD984B]/65 hover:border-[#BD984B] bg-gradient-to-br from-[#FCF9F1] via-[#FAF7F0] to-[#F3E9D0] shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col justify-between select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+        className={`group relative w-full h-full rounded-2xl border border-slate-300 hover:border-slate-500 ${
+          homeFatehaCard ? 'bg-[#FFFDF8]' : 'bg-white'
+        } shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col justify-between select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]`}
       >
-        {/* Subtle Islamic Architectural / Mosque Silhouette in Bottom-Right Background */}
-        <svg
-          viewBox="0 0 220 140"
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute bottom-0 right-2 w-36 h-24 sm:w-44 sm:h-28 text-[#075B45]/[0.075]"
-          fill="currentColor"
-        >
-          <path d="M26 140V68h10v72H26zm2-76l3-10 3 10h-6z" />
-          <path d="M184 140V60h11v80h-11zm2.5-84l3-11 3 11h-6z" />
-          <path d="M52 140V92c0-11 9-20 20-20s20 9 20 20v48H52z" />
-          <path d="M142 140V94c0-10 8-18 18-18s18 8 18 18v46h-36z" />
-          <path d="M110 18l2.2 8h-4.4L110 18z" />
-          <circle cx="110" cy="29" r="2.2" />
-          <path d="M76 140V84c0-20 15-42 34-52 19 10 34 32 34 52v56H76z" />
-          <path
-            d="M99 140v-26c0-8 5-15 11-19 6 4 11 11 11 19v26H99z"
-            fill="#FAF7F0"
-            fillOpacity="0.45"
-          />
-        </svg>
-
-        <div className="relative z-10 p-3.5 sm:p-5 flex flex-col min-[340px]:flex-row items-stretch min-[340px]:items-start gap-3 sm:gap-4">
-          {/* Left Section: Rounded Portrait Photo with Gold Border */}
-          {!compact && (
-            <div className="w-[156px] mx-auto min-[340px]:mx-0 min-[340px]:w-[120px] sm:w-[147px] md:w-[153px] shrink-0">
-              <div className="relative w-full aspect-[3/4] rounded-xl border-[1.5px] border-[#BD984B] bg-[#F4ECD7] overflow-hidden shadow-xs">
+        <div className="p-4 flex-1 flex flex-col justify-center space-y-3">
+          {/* Left 3:4 Portrait + Right Identity & 3 Compact Lines */}
+          <div className="flex flex-row items-start gap-3">
+            <div className="w-[104px] sm:w-[116px] shrink-0 self-start">
+              <div className="relative w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden">
                 {showFatehaPhoto ? (
-                  <LazyCarouselImage
-                    src={fatehaPhotoSrc}
-                    alt={deceasedInfo.name || event.title}
-                    eager={eagerImage}
-                    scrollRootRef={carouselTrackRef}
-                    placeholderClassName="bg-[#F4ECD7]"
-                    onError={() => setFatehaPhotoFailed(true)}
-                    className="w-full h-full object-cover object-top block transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex items-center justify-center p-2.5 text-center">
-                    <CategoryIcon
-                      iconName={category?.iconName || 'prayer_hands'}
-                      className="w-7 h-7 sm:w-8 sm:h-8 text-[#BD984B]"
+                  carouselTrackRef ? (
+                    <LazyCarouselImage
+                      src={cardImageSrc}
+                      alt={deceasedInfo.name || event.title}
+                      eager={eagerImage}
+                      scrollRootRef={carouselTrackRef}
+                      placeholderClassName="bg-slate-100"
+                      onError={() => setFatehaPhotoFailed(true)}
+                      className="w-full h-full object-cover object-top block"
                     />
-                  </div>
+                  ) : (
+                    <ResilientImage
+                      src={cardImageSrc}
+                      alt={deceasedInfo.name || event.title}
+                      fallbackTitle={deceasedInfo.name || event.title}
+                      soberFallback
+                      loading="lazy"
+                      className="w-full h-full object-cover object-top block"
+                    />
+                  )
+                ) : (
+                  <SoberFatehaPortraitPlaceholder />
                 )}
                 {event.status === 'cancelled' && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                    <span className="text-xs font-semibold text-white tracking-wide">
+                    <span className="text-[11px] font-semibold text-white tracking-wide">
                       {t.statusLabels.cancelled}
                     </span>
                   </div>
                 )}
               </div>
             </div>
-          )}
 
-          {/* Right Section: Structured Fateha Details */}
-          <div className="flex-1 min-w-0 space-y-2">
-            <div className="space-y-1">
-              <h3 className="text-[15px] sm:text-lg font-bold text-[#075B45] leading-snug break-words group-hover:text-[#054635] transition-colors">
-                {deceasedInfo.name || event.title}
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-[11px] font-semibold text-[#1F2937] whitespace-nowrap">
+                  {subTypeBadge}
+                </span>
+                {isPrivate && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-900 whitespace-nowrap">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>Khaas Dawat</span>
+                  </span>
+                )}
+                {statusLabel && (
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap border ${
+                      event.moderationStatus === 'rejected'
+                        ? 'bg-red-50 text-red-800 border-red-200'
+                        : event.status !== 'draft' && event.moderationStatus === 'pending'
+                        ? 'bg-amber-50 text-amber-900 border-amber-200'
+                        : (event.moderationStatus === 'approved' || event.moderationStatus === 'private_live') && event.status === 'published'
+                        ? 'bg-emerald-50 text-[#075B45] border-emerald-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                )}
+              </div>
+
+              <h3 className="text-[15px] sm:text-base font-bold text-[#111827] leading-snug break-words group-hover:text-black transition-colors flex items-center gap-1.5 flex-wrap">
+                <span>{deceasedInfo.name || event.title}</span>
+                {event.isVerifiedOrganizer && (
+                  <VerifiedOrganizerBadge size="xs" className="shrink-0" />
+                )}
               </h3>
+
               {deceasedSubline && (
-                <p className="text-xs sm:text-sm font-medium text-[#263238] leading-snug break-words">
+                <p className="text-xs font-medium text-slate-700 leading-snug break-words">
                   {deceasedSubline}
                 </p>
               )}
-            </div>
 
-            {/* Thin Gold Horizontal Separator */}
-            <div
-              aria-hidden="true"
-              className="h-[1px] w-full bg-gradient-to-r from-[#BD984B]/85 via-[#BD984B]/45 to-transparent"
-            />
-
-            <div className="space-y-1.5 text-xs sm:text-sm text-[#263238]">
-              <div className="flex items-start gap-2 min-w-0">
-                <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#BD984B] mt-0.5 shrink-0" />
-                <span className="font-medium tabular-nums break-words">
-                  {event.expiredDate
-                    ? `${t.details.expiredDate}: ${formatReadableDate(event.expiredDate, lang)}`
-                    : formatReadableDate(event.eventDate, lang)}
-                </span>
-              </div>
-
-              {primaryLocation && (
-                <div className="flex items-start gap-2 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#BD984B] mt-0.5 shrink-0" />
-                  <div className="min-w-0 font-semibold text-[#263238] leading-snug break-words">
-                    {primaryLocation}
+              <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1 text-xs text-slate-700">
+                <div className="flex items-start gap-1.5 min-w-0 leading-snug">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                  <div className="min-w-0 tabular-nums break-words">
+                    <span className="font-semibold text-[#263238]">{formattedDate}</span>
+                    {hijriDateLabel && (
+                      <span className="text-[11px] text-slate-500 font-normal">
+                        {' '}· {hijriDateLabel}
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
+
+                {formattedTime && (
+                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
+                    <Clock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                    <span className="min-w-0 tabular-nums break-words font-medium text-[#263238]">
+                      {formattedTime}
+                    </span>
+                  </div>
+                )}
+
+                {primaryLocation && (
+                  <a
+                    href={buildGoogleMapsDirectionsUrl(event)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    aria-label={`Directions to ${primaryLocation}`}
+                    className="flex items-start justify-between gap-1.5 min-w-0 rounded-lg -mx-1 px-1 py-0.5 hover:bg-slate-100/80 transition-colors group/loc"
+                  >
+                    <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                      <span className="min-w-0 flex-1 font-medium text-[#263238] leading-snug line-clamp-2 break-words group-hover/loc:underline">
+                        {primaryLocation}
+                        {distText ? (
+                          <span className="text-slate-500 font-normal tabular-nums">
+                            {' '}· {distText}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <Navigation className="w-3.5 h-3.5 text-slate-500 group-hover/loc:text-[#111827] mt-0.5 shrink-0" />
+                  </a>
+                )}
+              </div>
             </div>
           </div>
+
+          {statusLabel && event.moderationStatus === 'rejected' && event.rejectionReason && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+              <span className="font-semibold">Reason: </span>
+              <span>{event.rejectionReason}</span>
+            </div>
+          )}
+
+          {(showSamparkButton || onRepost || (event.linkedInteqalId && onSelectInteqalById)) && (
+            <div
+              className="pt-2 border-t border-slate-200/75 flex flex-wrap items-center justify-between gap-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {showSamparkButton && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleOpenContactModal}
+                    className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#1F2937] hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sampark karein</span>
+                  </button>
+                )}
+                {event.linkedInteqalId && onSelectInteqalById && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectInteqalById(event.linkedInteqalId!);
+                    }}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#1F2937] cursor-pointer transition-colors max-w-full"
+                  >
+                    <Link2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate max-w-[180px]">
+                      {event.linkedInteqalTitle || 'View Linked Inteqal'}
+                    </span>
+                  </button>
+                )}
+              </div>
+              {onRepost && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRepost(event);
+                  }}
+                  className="min-h-[34px] px-3 py-1 rounded-xl border border-[#075B45]/35 bg-[#075B45]/8 text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-white hover:border-[#075B45] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Dobara post karein</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        <InteqalStrip payload={sharePayload} lang={lang} showShare={allowShare} />
       </article>
     );
   }
 
-  if (homeEventCard && !isFateha) {
+  if (homeEventCard) {
     const dateText = `${formatReadableDate(event.eventDate, lang)}${
       event.endDate && event.endDate !== event.eventDate
         ? ` – ${formatReadableDate(event.endDate, lang)}`
@@ -223,10 +408,16 @@ export function EventCard({
         : event.startTime
         ? formatTime12h(event.startTime)
         : '';
+    const sharePayload = buildEventSharePayload(event, lang, hijriMonthStarts);
+
+    const handleHomeEventActivate = () => {
+      if (shouldSuppressClick?.()) return;
+      onSelect(event);
+    };
 
     return (
       <article
-        onClick={() => onSelect(event)}
+        onClick={handleHomeEventActivate}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -235,17 +426,60 @@ export function EventCard({
             onSelect(event);
           }
         }}
-        className="group bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 overflow-hidden hover:border-[#075B45]/50 hover:shadow-md transition-all cursor-pointer flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+        className="group w-full h-full bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/35 shadow-[0_2px_10px_-4px_rgba(7,91,69,0.08)] overflow-hidden hover:border-[#075B45]/45 hover:shadow-[0_6px_18px_-6px_rgba(7,91,69,0.14)] transition-all cursor-pointer flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
       >
-        {/* 1. Image */}
+        {/* 1. Image (16:9 thumbnail) */}
         {!compact && (
-          <div className="relative aspect-[16/9] bg-[#F4EFE2] overflow-hidden">
-            <ResilientImage
-              src={event.posterUrl}
-              alt={event.title}
-              fallbackTitle={event.title}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
+          <div className="relative aspect-[16/9] shrink-0 bg-[#F4EFE2] overflow-hidden">
+            {carouselTrackRef ? (
+              <LazyCarouselImage
+                src={cardImageSrc}
+                alt={event.title}
+                eager={eagerImage}
+                scrollRootRef={carouselTrackRef}
+                placeholderClassName="bg-[#F4EFE2]"
+                fallback={
+                  <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
+                    <Landmark className="w-7 h-7 text-[#BD984B] mb-1.5" />
+                    <span className="text-xs font-medium text-[#FAF7F0]/95 line-clamp-2 max-w-[200px]">
+                      {event.title}
+                    </span>
+                  </div>
+                }
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+            ) : (
+              <ResilientImage
+                src={cardImageSrc}
+                alt={event.title}
+                fallbackTitle={event.title}
+                loading="lazy"
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+            )}
+            {allowShare && (
+              <button
+                type="button"
+                data-compact-icon="true"
+                aria-label={copiedShare ? t.actions.linkCopied : t.actions.share}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void shareListingWithPhoto({
+                    payload: sharePayload,
+                    onCopied: () => setCopiedShare(true),
+                  });
+                }}
+                className="absolute top-2.5 right-2.5 z-10 min-h-[30px] px-2.5 py-1 rounded-full bg-[#FFFDF8]/95 hover:bg-white border border-[#BD984B]/55 text-[#075B45] shadow-sm text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                {copiedShare ? (
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
+              </button>
+            )}
             {event.status === 'cancelled' && (
               <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                 <span className="text-sm font-semibold text-white tracking-wide">
@@ -258,8 +492,40 @@ export function EventCard({
 
         <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
           <div className="space-y-3">
-            {/* 2. Title of the event (+ Deceased tribute when applicable) */}
             <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                {isPrivate ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#075B45]/10 border border-[#075B45]/30 text-[11px] font-semibold text-[#075B45]">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>Khaas Dawat</span>
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {compact && allowShare && (
+                  <button
+                    type="button"
+                    data-compact-icon="true"
+                    aria-label={copiedShare ? t.actions.linkCopied : t.actions.share}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void shareListingWithPhoto({
+                        payload: sharePayload,
+                        onCopied: () => setCopiedShare(true),
+                      });
+                    }}
+                    className="min-h-[30px] px-2.5 py-1 rounded-full bg-[#FAF7F0] hover:bg-[#F3EDE0] border border-[#BD984B]/45 text-[#075B45] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    {copiedShare ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
+                  </button>
+                )}
+              </div>
               <h3 className="text-base sm:text-lg font-semibold text-[#263238] leading-snug line-clamp-2 group-hover:text-[#075B45] transition-colors">
                 {event.title}
               </h3>
@@ -282,7 +548,7 @@ export function EventCard({
                       </div>
                     )}
                     {deceasedSubline && (
-                      <div className="text-[11px] sm:text-xs font-medium text-[#4E5B61] leading-snug truncate">
+                      <div className="text-[0.6875rem] sm:text-xs font-medium text-[#4E5B61] leading-snug truncate">
                         {deceasedSubline}
                       </div>
                     )}
@@ -291,11 +557,10 @@ export function EventCard({
               )}
             </div>
 
-            {/* 3. Date and Time next to each other */}
-            <div className="flex items-center justify-between gap-2.5 text-xs sm:text-sm min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-xs sm:text-sm min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[#263238] font-medium min-w-0">
                 <Calendar className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                <span className="tabular-nums truncate">{dateText}</span>
+                <span className="tabular-nums break-words">{dateText}</span>
               </div>
               {timeText && (
                 <div className="inline-flex items-center gap-1.5 text-[#4E5B61] min-w-0 shrink-0">
@@ -305,140 +570,206 @@ export function EventCard({
               )}
             </div>
 
-            {/* 4. Event Category and Type of event next to each other */}
-            <div className="flex items-center justify-between gap-2.5 text-xs font-medium min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-[#075B45] min-w-0 flex-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-xs font-medium min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[#075B45] min-w-0">
                 <CategoryIcon
                   iconName={category?.iconName || 'calendar'}
                   className="w-3.5 h-3.5 text-[#BD984B] shrink-0"
                 />
-                <span className="truncate">
+                <span className="break-words">
                   {categoryText}
-                  {event.subcategory ? ` · ${event.subcategory}` : ''}
+                  {subTypeLabel ? ` · ${subTypeLabel}` : ''}
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1 text-[#4E5B61] shrink-0 whitespace-nowrap">
-                <Users className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                <span>{audienceLabel}</span>
-              </div>
+              {showAudienceBadge && (
+                <div className="inline-flex items-center gap-1 text-[#4E5B61] shrink-0 whitespace-nowrap">
+                  <Users className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                  <span>{audienceLabel}</span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* 5. Location */}
-          {(event.venueName || event.city || distText) && (
-            <div className="pt-2.5 border-t border-[#BD984B]/20 flex items-center gap-1.5 min-w-0 text-xs sm:text-sm text-[#4E5B61]">
-              <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-              <span className="truncate">
-                {[event.venueName, event.city].filter(Boolean).join(', ')}
-              </span>
-              {distText && (
-                <>
-                  {(event.venueName || event.city) && (
-                    <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
+          <div className="space-y-2.5 mt-auto">
+            {(event.organizerName || event.isVerifiedOrganizer || showSamparkButton) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 text-xs text-[#263238]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {event.organizerName && (
+                    <span className="truncate font-medium">{event.organizerName}</span>
                   )}
-                  <span className="text-xs font-medium text-[#075B45] whitespace-nowrap shrink-0 tabular-nums">
-                    {distText}
+                  {event.isVerifiedOrganizer && (
+                    <VerifiedOrganizerBadge size="xs" showLabel={!event.organizerName} />
+                  )}
+                </div>
+                {showSamparkButton && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleOpenContactModal}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#075B45]/35 bg-[#075B45]/8 text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sampark karein</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {(event.venueName || event.city || distText) && (
+              <a
+                href={buildGoogleMapsDirectionsUrl(event)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                aria-label={`Directions to ${[event.venueName, event.city].filter(Boolean).join(', ')}`}
+                className="pt-2.5 border-t border-[#BD984B]/20 flex items-center justify-between gap-2 min-w-0 text-xs sm:text-sm text-[#4E5B61] hover:text-[#075B45] transition-colors group/loc"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                  <span className="truncate group-hover/loc:underline">
+                    {[event.venueName, event.city].filter(Boolean).join(', ')}
                   </span>
-                </>
-              )}
-            </div>
-          )}
+                  {distText && (
+                    <>
+                      {(event.venueName || event.city) && (
+                        <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
+                      )}
+                      <span className="text-xs font-medium text-[#075B45] whitespace-nowrap shrink-0 tabular-nums">
+                        {distText}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <Navigation className="w-3.5 h-3.5 text-[#075B45] shrink-0" />
+              </a>
+            )}
+          </div>
         </div>
       </article>
     );
   }
 
+  const defaultSharePayload = buildEventSharePayload(event, lang, hijriMonthStarts);
+
   return (
-    <>
     <article
-      onClick={() => onSelect(event)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(event);
-        }
-      }}
-      className="group bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 overflow-hidden hover:border-[#075B45]/50 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
-    >
-      <div>
-        {!compact && (
-          <div className="relative aspect-[16/9] bg-[#F4EFE2] overflow-hidden">
-            <ResilientImage
-              src={isFateha ? deceasedInfo.photoUrl || event.posterUrl : event.posterUrl}
-              alt={event.title}
-              fallbackTitle={event.title}
-              className={`w-full h-full object-cover ${
-                isFateha ? 'object-top ' : ''
-              }transition-transform duration-300 group-hover:scale-[1.03]`}
-            />
-            {event.status === 'cancelled' && (
-              <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                <span className="text-sm font-semibold text-white tracking-wide">
-                  {t.statusLabels.cancelled}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="p-4 sm:p-5 space-y-3">
-          {/* Quiet unboxed metadata line */}
-          <div className="flex items-center justify-between gap-2 text-xs text-[#4E5B61]">
-            <div className="flex items-center gap-1.5 font-medium text-[#075B45] min-w-0">
-              <CategoryIcon iconName={category?.iconName || 'calendar'} className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-              <span className="truncate">
-                {categoryText}
-                {event.subcategory ? ` · ${event.subcategory}` : ''}
-              </span>
-              {!isFateha && (
-                <>
-                  <span aria-hidden="true" className="text-[#BD984B]">·</span>
-                  <span className="text-[#4E5B61] truncate">{audienceLabel}</span>
-                </>
+        onClick={() => onSelect(event)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(event);
+          }
+        }}
+        className="group w-full h-full bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/35 shadow-[0_2px_10px_-4px_rgba(7,91,69,0.08)] overflow-hidden hover:border-[#075B45]/45 hover:shadow-[0_6px_18px_-6px_rgba(7,91,69,0.14)] transition-all cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+      >
+        <div>
+          {!compact && (
+            <div className="relative aspect-[16/9] bg-[#F4EFE2] overflow-hidden">
+              <ResilientImage
+                src={cardImageSrc}
+                alt={event.title}
+                fallbackTitle={event.title}
+                loading="lazy"
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {allowShare && (
+                <button
+                  type="button"
+                  data-compact-icon="true"
+                  aria-label={copiedShare ? t.actions.linkCopied : t.actions.share}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void shareListingWithPhoto({
+                      payload: defaultSharePayload,
+                      onCopied: () => setCopiedShare(true),
+                    });
+                  }}
+                  className="absolute top-2.5 right-2.5 z-10 min-h-[30px] px-2.5 py-1 rounded-full bg-[#FFFDF8]/95 hover:bg-white border border-[#BD984B]/55 text-[#075B45] shadow-sm text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  {copiedShare ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
+                </button>
               )}
-            </div>
-            {!isFateha && userRsvp && (
-              <span
-                className={`text-xs font-semibold shrink-0 ${
-                  userRsvp === 'yes'
-                    ? 'text-[#075B45]'
-                    : userRsvp === 'maybe'
-                    ? 'text-[#755718]'
-                    : 'text-[#4E5B61]'
-                }`}
-              >
-                {rsvpLabel}
-              </span>
-            )}
-          </div>
-
-          {isFateha ? (
-            <div className="flex items-start gap-2.5">
-              {compact && deceasedInfo.photoUrl && (
-                <div className="w-10 h-12 rounded-lg border border-[#BD984B]/60 bg-[#F4ECD7] overflow-hidden shrink-0">
-                  <img
-                    src={deceasedInfo.photoUrl}
-                    alt={deceasedInfo.name || event.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover object-top block"
-                  />
+              {event.status === 'cancelled' && (
+                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                  <span className="text-sm font-semibold text-white tracking-wide">
+                    {t.statusLabels.cancelled}
+                  </span>
                 </div>
               )}
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <h3 className="text-base sm:text-lg font-semibold text-[#263238] leading-snug line-clamp-2 group-hover:text-[#075B45] transition-colors">
-                  {deceasedInfo.name || event.title}
-                </h3>
-                {deceasedSubline && (
-                  <p className="text-xs sm:text-sm font-medium text-[#4E5B61] leading-snug break-words">
-                    {deceasedSubline}
-                  </p>
+            </div>
+          )}
+
+          <div className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#4E5B61]">
+              <div className="flex items-center gap-1.5 font-medium text-[#075B45] min-w-0">
+                <CategoryIcon iconName={category?.iconName || 'calendar'} className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                <span className="truncate">
+                  {categoryText}
+                  {subTypeLabel ? ` · ${subTypeLabel}` : ''}
+                </span>
+                {showAudienceBadge && (
+                  <>
+                    <span aria-hidden="true" className="text-[#BD984B]">·</span>
+                    <span className="text-[#4E5B61] truncate">{audienceLabel}</span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {userRsvp && (
+                  <span
+                    className={`text-xs font-semibold shrink-0 ${
+                      userRsvp === 'yes'
+                        ? 'text-[#075B45]'
+                        : userRsvp === 'maybe'
+                        ? 'text-[#755718]'
+                        : 'text-[#4E5B61]'
+                    }`}
+                  >
+                    {rsvpLabel}
+                  </span>
+                )}
+                {compact && allowShare && (
+                  <button
+                    type="button"
+                    data-compact-icon="true"
+                    aria-label={copiedShare ? t.actions.linkCopied : t.actions.share}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void shareListingWithPhoto({
+                        payload: defaultSharePayload,
+                        onCopied: () => setCopiedShare(true),
+                      });
+                    }}
+                    className="min-h-[30px] px-2.5 py-1 rounded-full bg-[#FAF7F0] hover:bg-[#F3EDE0] border border-[#BD984B]/45 text-[#075B45] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    {copiedShare ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
+                  </button>
                 )}
               </div>
             </div>
-          ) : (
+
             <div className="space-y-2">
+              {isPrivate && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#075B45]/10 border border-[#075B45]/30 text-[11px] font-semibold text-[#075B45]">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>Khaas Dawat</span>
+                </span>
+              )}
               <h3 className="text-base sm:text-lg font-semibold text-[#263238] leading-snug line-clamp-2 group-hover:text-[#075B45] transition-colors">
                 {event.title}
               </h3>
@@ -461,7 +792,7 @@ export function EventCard({
                       </div>
                     )}
                     {deceasedSubline && (
-                      <div className="text-[11px] sm:text-xs font-medium text-[#4E5B61] leading-snug truncate">
+                      <div className="text-[0.6875rem] sm:text-xs font-medium text-[#4E5B61] leading-snug truncate">
                         {deceasedSubline}
                       </div>
                     )}
@@ -469,23 +800,19 @@ export function EventCard({
                 </div>
               )}
             </div>
-          )}
 
-          <div className="space-y-1.5 text-xs sm:text-sm text-[#4E5B61]">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-              <span className="tabular-nums truncate text-[#263238]">
-                {isFateha && event.expiredDate
-                  ? `${t.details.expiredDate}: ${formatReadableDate(event.expiredDate, lang)}`
-                  : `${formatReadableDate(event.eventDate, lang)}${
-                      event.endDate && event.endDate !== event.eventDate
-                        ? ` – ${formatReadableDate(event.endDate, lang)}`
-                        : ''
-                    }`}
-              </span>
-            </div>
-            {isFateha ? null : (
-              event.startTime && (
+            <div className="space-y-1.5 text-xs sm:text-sm text-[#4E5B61]">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                <span className="tabular-nums truncate text-[#263238]">
+                  {`${formatReadableDate(event.eventDate, lang)}${
+                    event.endDate && event.endDate !== event.eventDate
+                      ? ` – ${formatReadableDate(event.endDate, lang)}`
+                      : ''
+                  }`}
+                </span>
+              </div>
+              {event.startTime && (
                 <div className="flex items-center gap-2">
                   <Clock className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
                   <span className="tabular-nums">
@@ -494,325 +821,242 @@ export function EventCard({
                       : formatTime12h(event.startTime)}
                   </span>
                 </div>
-              )
-            )}
-            {event.preacherName && (
-              <div className="flex items-center gap-2">
-                <User className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                <span className="truncate">{event.preacherName}</span>
-              </div>
-            )}
-            {(event.venueName || event.city || (!isFateha && distText)) && (
-              <div className="flex items-center gap-2 min-w-0">
-                <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                <span className="truncate">
-                  {isFateha
-                    ? event.venueName || event.city
-                    : [event.venueName, event.city].filter(Boolean).join(', ')}
-                </span>
-                {!isFateha && distText && (
-                  <>
-                    {(event.venueName || event.city) && (
-                      <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
-                    )}
-                    <span className="text-xs font-medium text-[#075B45] whitespace-nowrap shrink-0 tabular-nums">
-                      {distText}
+              )}
+              {event.preacherName && (
+                <div className="flex items-center gap-2">
+                  <User className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                  <span className="truncate">{event.preacherName}</span>
+                </div>
+              )}
+              {(event.venueName || event.city || distText) && (
+                <a
+                  href={buildGoogleMapsDirectionsUrl(event)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  aria-label={`Directions to ${[event.venueName, event.city].filter(Boolean).join(', ')}`}
+                  className="flex items-center justify-between gap-2 min-w-0 rounded-lg -mx-1.5 px-1.5 py-1 hover:bg-[#F4EFE2]/70 transition-colors group/loc"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                    <span className="truncate group-hover/loc:underline">
+                      {[event.venueName, event.city].filter(Boolean).join(', ')}
                     </span>
-                  </>
+                    {distText && (
+                      <>
+                        {(event.venueName || event.city) && (
+                          <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
+                        )}
+                        <span className="text-xs font-medium text-[#075B45] whitespace-nowrap shrink-0 tabular-nums">
+                          {distText}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <Navigation className="w-3.5 h-3.5 text-[#075B45] shrink-0" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {showResponseCount && (!isPrivate || allowShare) && (
+          <div className="mx-4 sm:mx-5 mb-3 px-3 py-2.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 space-y-2 tabular-nums">
+            <div className="flex items-center justify-between text-[0.6875rem] font-semibold text-[#075B45]">
+              <span>{t.organizer.attendanceReports}</span>
+              <span className="text-[#4E5B61]">
+                {t.details.totalResponses}:{' '}
+                <strong className="text-[#263238]">{event.totalResponses}</strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center pt-1.5 border-t border-[#BD984B]/20">
+              <div>
+                <div className="text-[0.625rem] font-medium text-[#4E5B61] truncate">
+                  {t.myEvents.attendingYes}
+                </div>
+                <div className="text-sm font-bold text-[#075B45]">{event.yesCount}</div>
+              </div>
+              <div>
+                <div className="text-[0.625rem] font-medium text-[#4E5B61] truncate">
+                  {t.details.maybeShort}
+                </div>
+                <div className="text-sm font-bold text-[#755718]">{event.maybeCount}</div>
+              </div>
+              <div>
+                <div className="text-[0.625rem] font-medium text-[#4E5B61] truncate">
+                  {t.details.noShort}
+                </div>
+                <div className="text-sm font-bold text-[#4E5B61]">{event.noCount}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {statusLabel && event.moderationStatus === 'rejected' && event.rejectionReason && (
+          <div className="px-4 sm:px-5 pb-3">
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+              <span className="font-semibold">Reason: </span>
+              <span>{event.rejectionReason}</span>
+            </div>
+          </div>
+        )}
+
+        {(event.organizerName ||
+          event.isVerifiedOrganizer ||
+          statusLabel ||
+          event.repeatWeekly ||
+          event.foodAvailable ||
+          showSamparkButton ||
+          onRepost) && (
+          <div className="px-4 sm:px-5 py-3 border-t border-[#BD984B]/25 bg-[#FAF7F0]/55 flex flex-wrap items-center justify-between gap-2.5 text-xs text-[#4E5B61]">
+            <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+              {event.organizerName && (
+                <span className="truncate font-medium text-[#263238]">{event.organizerName}</span>
+              )}
+              {event.isVerifiedOrganizer && (
+                <VerifiedOrganizerBadge size="xs" showLabel={!event.organizerName} />
+              )}
+              {statusLabel && (
+                <>
+                  {(event.organizerName || event.isVerifiedOrganizer) && (
+                    <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[0.6875rem] font-semibold shrink-0 whitespace-nowrap border ${
+                      event.moderationStatus === 'rejected'
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : event.status !== 'draft' && event.moderationStatus === 'pending'
+                        ? 'bg-amber-50 text-amber-800 border-amber-300'
+                        : (event.moderationStatus === 'approved' || event.moderationStatus === 'private_live') && event.status === 'published'
+                        ? 'bg-emerald-50 text-[#075B45] border-[#075B45]/25'
+                        : 'bg-[#FAF7F0] text-[#755718] border-[#BD984B]/35'
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                </>
+              )}
+              {event.repeatWeekly && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.6875rem] font-semibold bg-[#075B45]/10 text-[#075B45] border border-[#075B45]/20 shrink-0 whitespace-nowrap">
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>Weekly</span>
+                </span>
+              )}
+            </div>
+            {(event.foodAvailable || showSamparkButton || onRepost) && (
+              <div
+                className="flex flex-wrap items-center gap-1.5 shrink-0 tabular-nums"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                {event.foodAvailable && (
+                  <span
+                    className="inline-flex items-center gap-1 text-[#075B45]"
+                    title={`${t.details.foodAndNiyaz}: ${
+                      (event.foodDetails || '').toLowerCase().includes('take away') ||
+                      (event.foodDetails || '').toLowerCase().includes('packet') ||
+                      (event.foodDetails || '').toLowerCase().includes('box')
+                        ? t.details.niyazTakeAway
+                        : t.details.niyazDineIn
+                    }`}
+                  >
+                    <Utensils className="w-3.5 h-3.5" />
+                  </span>
+                )}
+                {showSamparkButton && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleOpenContactModal}
+                    className="min-h-[34px] px-3 py-1 rounded-xl border border-[#075B45]/35 bg-[#075B45]/10 text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-[#FAF7F0] hover:border-[#075B45] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <span>Sampark karein</span>
+                  </button>
+                )}
+                {onRepost && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRepost(event);
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#075B45]/35 bg-[#075B45]/10 text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-[#FAF7F0] hover:border-[#075B45] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Dobara post karein</span>
+                  </button>
                 )}
               </div>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Organizer / Publisher Response Breakdown (Published Event Section only) */}
-      {showResponseCount && !isFateha && (
-        <div className="mx-4 sm:mx-5 mb-3 px-3 py-2.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 space-y-2 tabular-nums">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-[#075B45]">
-            <span>{t.organizer.attendanceReports}</span>
-            <span className="text-[#4E5B61]">
-              {t.details.totalResponses}:{' '}
-              <strong className="text-[#263238]">{event.totalResponses}</strong>
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2 text-center pt-1.5 border-t border-[#BD984B]/20">
-            <div>
-              <div className="text-[10px] font-medium text-[#4E5B61] truncate">
-                {t.myEvents.attendingYes}
-              </div>
-              <div className="text-sm font-bold text-[#075B45]">{event.yesCount}</div>
-            </div>
-            <div>
-              <div className="text-[10px] font-medium text-[#4E5B61] truncate">
-                {t.details.maybeShort}
-              </div>
-              <div className="text-sm font-bold text-[#755718]">{event.maybeCount}</div>
-            </div>
-            <div>
-              <div className="text-[10px] font-medium text-[#4E5B61] truncate">
-                {t.details.noShort}
-              </div>
-              <div className="text-sm font-bold text-[#4E5B61]">{event.noCount}</div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Footer summary line */}
-      <div className="px-4 sm:px-5 py-3 border-t border-[#BD984B]/25 bg-[#FAF7F0]/55 flex items-center justify-between gap-3 text-xs text-[#4E5B61]">
-        <div className="min-w-0 flex items-center gap-2">
-          {event.organizerName && (
-            <span className="truncate font-medium text-[#263238]">{event.organizerName}</span>
-          )}
-          {statusLabel && (
-            <>
-              {event.organizerName && (
-                <span aria-hidden="true" className="text-[#BD984B] shrink-0">·</span>
-              )}
-              <span className="font-semibold text-[#755718] shrink-0 whitespace-nowrap">
-                {statusLabel}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
-          {event.foodAvailable && (
-            <span
-              className="inline-flex items-center gap-1 text-[#075B45]"
-              title={`${t.details.foodAndNiyaz}: ${
-                (event.foodDetails || '').toLowerCase().includes('take away') ||
-                (event.foodDetails || '').toLowerCase().includes('packet') ||
-                (event.foodDetails || '').toLowerCase().includes('box')
-                  ? t.details.niyazTakeAway
-                  : t.details.niyazDineIn
-              }`}
-            >
-              <Utensils className="w-3.5 h-3.5" />
-            </span>
-          )}
-          {onEdit && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(event);
-              }}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-[#FAF7F0] hover:border-[#075B45] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Pencil className="w-3 h-3" />
-              <span>{t.actions.edit}</span>
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteError(null);
-                setConfirmingDelete(true);
-              }}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-700 hover:text-white hover:border-red-700 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>{t.actions.delete}</span>
-            </button>
-          )}
-        </div>
-      </div>
-    </article>
-
-    {onDelete && (
-      <DeleteConfirmationDialog
-        isOpen={confirmingDelete}
-        itemTitle={event.title}
-        confirmLabel={t.actions.delete}
-        cancelLabel={t.actions.cancel}
-        isDeleting={deleting}
-        errorMessage={deleteError}
-        onCancel={() => {
-          setConfirmingDelete(false);
-          setDeleteError(null);
-        }}
-        onConfirm={async () => {
-          setDeleting(true);
-          setDeleteError(null);
-          try {
-            await onDelete(event);
-            setConfirmingDelete(false);
-          } catch (err) {
-            setDeleteError(
-              err instanceof Error && err.message
-                ? err.message
-                : 'Could not delete this event. Please verify your permissions and try again.'
-            );
-          } finally {
-            setDeleting(false);
-          }
-        }}
-      />
-    )}
-    </>
+        )}
+      </article>
   );
 }
 
 /**
- * Homepage-Exclusive Horizontal Swipeable Fateha Carousel.
- * Mirrors HomeInteqalCarousel: native touch swipe, mouse drag-to-scroll, snap, and prev/next arrows.
+ * Homepage-Exclusive Horizontal Swipeable Sober Fateha Carousel.
  */
 export function HomeFatehaCarousel({
   events,
   categoryMap,
   lang,
+  hijriMonthStarts = [],
   getDistanceKm,
   onSelect,
+  onSelectInteqalById,
+  title,
+  viewAllLabel,
+  onViewAll,
+  currentUid,
+  onOpenContactRequest,
 }: {
   events: CommunityEvent[];
   categoryMap: Record<string, EventCategory>;
   lang: LanguageCode;
+  hijriMonthStarts?: HijriMonthStartRecord[];
   getDistanceKm: (ev: CommunityEvent) => number | null;
   onSelect: (event: CommunityEvent) => void;
+  onSelectInteqalById?: (inteqalId: string) => void;
+  title?: string;
+  viewAllLabel?: string;
+  onViewAll?: () => void;
+  currentUid?: string | null;
+  onOpenContactRequest?: (target: ContactRequestTarget) => void;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const suppressClickUntilRef = useRef<number>(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(events.length > 1);
-
-  const updateScrollArrows = useCallback(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    const isRtl =
-      typeof window !== 'undefined' && window.getComputedStyle(el).direction === 'rtl';
-    if (isRtl) {
-      const absLeft = Math.abs(el.scrollLeft);
-      setCanScrollRight(absLeft > 8);
-      setCanScrollLeft(maxScroll - absLeft > 8);
-    } else {
-      setCanScrollLeft(el.scrollLeft > 8);
-      setCanScrollRight(maxScroll - el.scrollLeft > 8);
-    }
-  }, []);
-
-  useEffect(() => {
-    updateScrollArrows();
-    window.addEventListener('resize', updateScrollArrows);
-    return () => window.removeEventListener('resize', updateScrollArrows);
-  }, [events.length, updateScrollArrows]);
-
-  const scrollByCard = (direction: -1 | 1) => {
-    const el = trackRef.current;
-    if (!el) return;
-    const firstSlide = el.firstElementChild as HTMLElement | null;
-    const step = firstSlide
-      ? firstSlide.getBoundingClientRect().width + 16
-      : Math.max(280, Math.round(el.clientWidth * 0.8));
-    el.scrollBy({ left: direction * step, behavior: 'smooth' });
-  };
-
-  const handleMousePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || events.length <= 1) return;
-    const el = trackRef.current;
-    if (!el) return;
-
-    const startX = e.clientX;
-    const startScrollLeft = el.scrollLeft;
-    let moved = false;
-
-    const prevSnap = el.style.scrollSnapType;
-    const prevBehavior = el.style.scrollBehavior;
-
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      const dx = moveEvent.clientX - startX;
-      if (!moved && Math.abs(dx) > 6) {
-        moved = true;
-        setIsDragging(true);
-        el.style.scrollSnapType = 'none';
-        el.style.scrollBehavior = 'auto';
-      }
-      if (moved) {
-        el.scrollLeft = startScrollLeft - dx;
-      }
-    };
-
-    const cleanup = () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', cleanup);
-      window.removeEventListener('pointercancel', cleanup);
-      if (moved) {
-        suppressClickUntilRef.current = Date.now() + 260;
-        el.style.scrollSnapType = prevSnap;
-        el.style.scrollBehavior = prevBehavior;
-        setIsDragging(false);
-        updateScrollArrows();
-      }
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', cleanup);
-    window.addEventListener('pointercancel', cleanup);
-  };
-
-  const isSingle = events.length === 1;
-
   return (
-    <div className="relative group/carousel">
-      {!isSingle && canScrollLeft && (
-        <button
-          type="button"
-          onClick={() => scrollByCard(-1)}
-          aria-label="Previous Fateha card"
-          className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-[#FFFDF8]/95 border border-[#BD984B]/60 text-[#075B45] shadow-md hover:bg-[#075B45] hover:text-[#FAF7F0] transition-colors absolute left-2 top-1/2 -translate-y-1/2 z-20 cursor-pointer"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
+    <PeekCarousel
+      items={events}
+      title={title}
+      ariaLabel="Esal E Sawab carousel"
+      previousLabel="Previous Esal E Sawab card"
+      nextLabel="Next Esal E Sawab card"
+      cardWidth="86%"
+      gap={12}
+      sober
+      singleFullWidth
+      showViewAll={Boolean(onViewAll)}
+      viewAllLabel={viewAllLabel}
+      onViewAll={onViewAll}
+      renderItem={(ev, _idx, { trackRef, eagerImage, shouldSuppressClick }) => (
+        <EventCard
+          event={ev}
+          category={categoryMap[ev.categoryId]}
+          lang={lang}
+          hijriMonthStarts={hijriMonthStarts}
+          distanceKm={getDistanceKm(ev)}
+          onSelect={onSelect}
+          onSelectInteqalById={onSelectInteqalById}
+          homeFatehaCard
+          eagerImage={eagerImage}
+          carouselTrackRef={trackRef}
+          shouldSuppressClick={shouldSuppressClick}
+          currentUid={currentUid}
+          onOpenContactRequest={onOpenContactRequest}
+        />
       )}
-
-      {!isSingle && canScrollRight && (
-        <button
-          type="button"
-          onClick={() => scrollByCard(1)}
-          aria-label="Next Fateha card"
-          className="hidden sm:flex items-center justify-center w-10 h-10 rounded-full bg-[#FFFDF8]/95 border border-[#BD984B]/60 text-[#075B45] shadow-md hover:bg-[#075B45] hover:text-[#FAF7F0] transition-colors absolute right-2 top-1/2 -translate-y-1/2 z-20 cursor-pointer"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
-      )}
-
-      <div
-        ref={trackRef}
-        onScroll={updateScrollArrows}
-        onPointerDown={handleMousePointerDown}
-        role="region"
-        aria-label="Fateha horizontal carousel"
-        className={`flex items-stretch gap-3.5 sm:gap-5 overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-smooth no-scrollbar pb-1 ${
-          isDragging ? 'cursor-grabbing' : events.length > 1 ? 'sm:cursor-grab' : ''
-        }`}
-      >
-        {events.map((ev, idx) => (
-          <div
-            key={ev.id}
-            className={
-              isSingle
-                ? 'w-full max-w-2xl shrink-0 snap-start'
-                : 'w-[88%] sm:w-[400px] md:w-[440px] lg:w-[475px] shrink-0 snap-start'
-            }
-          >
-            <EventCard
-              event={ev}
-              category={categoryMap[ev.categoryId]}
-              lang={lang}
-              distanceKm={getDistanceKm(ev)}
-              onSelect={onSelect}
-              homeFatehaCard
-              eagerImage={idx < 2}
-              carouselTrackRef={trackRef}
-              shouldSuppressClick={() => Date.now() < suppressClickUntilRef.current}
-            />
-          </div>
-        ))}
-      </div>
-    </div>
+    />
   );
 }

@@ -7,6 +7,7 @@ import type {
   ResolvedHijriMonth,
   ResolvedShiaOccasion,
   ShiaOccasionCategory,
+  ShiaOccasionItem,
 } from '../types';
 import { SHIA_RELIGIOUS_OCCASIONS } from '../data/shiaOccasions';
 
@@ -32,6 +33,56 @@ export const HIJRI_MONTHS: HijriMonthMeta[] = [
   { number: 11, name: 'Dhul-Qadah', short: 'DhuQ', nameHi: 'ज़िलक़ाद', nameUr: 'ذوالقعدہ' },
   { number: 12, name: 'Dhul-Hijjah', short: 'DhuH', nameHi: 'ज़िलहिज्जा', nameUr: 'ذوالحجہ' },
 ];
+
+export const URDU_SCRIPT_MONTH_NAMES: Record<number, string> = {
+  1: 'محرم الحرام',
+  2: 'صفر المظفر',
+  3: 'ربیع الاول',
+  4: 'ربیع الثانی',
+  5: 'جمادی الاول',
+  6: 'جمادی الثانی',
+  7: 'رجب المرجب',
+  8: 'شعبان المعظم',
+  9: 'رمضان المبارک',
+  10: 'شوال المکرم',
+  11: 'ذیقعدہ',
+  12: 'ذی الحجہ',
+};
+
+const URDU_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'] as const;
+
+export function toUrduDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (digit) => URDU_DIGITS[Number(digit)] ?? digit);
+}
+
+export function getUrduScriptHijriMonthYear(
+  hijriMonth: number,
+  hijriYear: number,
+  useUrduDigits = true
+): string {
+  const monthName = URDU_SCRIPT_MONTH_NAMES[hijriMonth] || getHijriMonthMeta(hijriMonth).nameUr;
+  const yearStr = useUrduDigits ? toUrduDigits(hijriYear) : String(hijriYear);
+  return `${monthName} ${yearStr}`;
+}
+
+export function mergeShiaOccasions(overrides?: ShiaOccasionItem[]): ShiaOccasionItem[] {
+  const map = new Map<string, ShiaOccasionItem>();
+  for (const item of SHIA_RELIGIOUS_OCCASIONS) {
+    map.set(item.id, { ...item, isActive: item.isActive ?? true });
+  }
+  if (Array.isArray(overrides)) {
+    for (const item of overrides) {
+      map.set(item.id, { ...item, isActive: item.isActive ?? true });
+    }
+  }
+  return Array.from(map.values())
+    .filter((item) => item.isActive !== false)
+    .sort((a, b) => {
+      if (a.hijriMonth !== b.hijriMonth) return a.hijriMonth - b.hijriMonth;
+      if (a.hijriDay !== b.hijriDay) return a.hijriDay - b.hijriDay;
+      return a.title.localeCompare(b.title);
+    });
+}
 
 export interface IndianShiaAuthorityOption {
   id: IndianShiaAuthorityId;
@@ -155,6 +206,36 @@ export const OCCASION_CATEGORY_STYLES: Record<ShiaOccasionCategory, OccasionStyl
     markerSymbol: '●',
   },
 };
+
+export type OccasionGroup = 'mourning' | 'celebration';
+
+const MOURNING_OCCASION_IDS = new Set<string>([
+  'occ_1_1_muharram_new_year',
+  'occ_1_1_ashra_majalis',
+  'occ_1_2_karbala_arrival',
+  'occ_1_7_water_ban',
+  'occ_1_9_tasua',
+  'occ_1_11_sham_e_ghariban',
+  'occ_1_12_soyem',
+  'occ_2_20_arbaeen',
+  'occ_9_19_zarbat_qadr_1',
+  'occ_9_21_qadr_2',
+  'occ_10_8_yawm_e_gham',
+]);
+
+const MOURNING_KEYWORD_REGEX =
+  /\b(shahadat|wafat|ashura|arbaeen|chehlum|tasu['’]?a|azadari|ashra-e-majalis|karbala|sham-e-ghariban|soyem|zarbat|yawm-e-gham|inteqal|martyrdom|mourning|gham)\b/i;
+
+export function getOccasionGroup(
+  occ: Pick<ShiaOccasionItem, 'id' | 'category' | 'title'>
+): OccasionGroup {
+  if (occ.category === 'shahadat' || occ.category === 'wafat') return 'mourning';
+  if (occ.category === 'eid' || occ.category === 'wiladat') return 'celebration';
+  if (MOURNING_OCCASION_IDS.has(occ.id) || MOURNING_KEYWORD_REGEX.test(occ.title)) {
+    return 'mourning';
+  }
+  return 'celebration';
+}
 
 // Pure UTC-midnight Gregorian date helpers (immune to local DST shifts)
 const MS_PER_DAY = 86_400_000;
@@ -443,6 +524,7 @@ export function buildIndianShiaTimeline(
           ? fallbackAuthority.name
           : 'Estimated (Indian Lunar Calculation · Pending Hilal Sighting)'),
       confirmationDate: stored?.confirmationDate,
+      adjustmentDays: stored?.adjustmentDays,
       notes: stored?.notes,
       recordId: stored?.id,
     });
@@ -482,6 +564,7 @@ export function gregorianToIndianHijri(
         authorityName: m.authorityName,
         sourceLabel: m.sourceLabel,
         confirmationDate: m.confirmationDate,
+        adjustmentDays: m.adjustmentDays,
         notes: m.notes,
         gregorianDate,
       };
@@ -489,6 +572,20 @@ export function gregorianToIndianHijri(
   }
 
   return null;
+}
+
+export function formatIndianHijriDateLabel(
+  gregorianDate: string | undefined,
+  hijriMonthStarts: HijriMonthStartRecord[] = [],
+  lang: LanguageCode = 'en'
+): string {
+  const clean = (gregorianDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return '';
+  const timeline = buildIndianShiaTimeline(hijriMonthStarts, 'primary_india');
+  const h = gregorianToIndianHijri(clean, timeline);
+  if (!h) return '';
+  const monthLabel = getHijriMonthLabel(h.hijriMonth, lang);
+  return `${h.hijriDay} ${monthLabel} ${h.hijriYear} AH`;
 }
 
 export function indianHijriToGregorian(
@@ -517,9 +614,25 @@ export function indianHijriToGregorian(
     authorityName: monthEntry.authorityName,
     sourceLabel: monthEntry.sourceLabel,
     confirmationDate: monthEntry.confirmationDate,
+    adjustmentDays: monthEntry.adjustmentDays,
     notes: monthEntry.notes,
     gregorianDate,
   };
+}
+
+function matchesShiaOccasionOnHijriDate(
+  occ: ShiaOccasionItem,
+  hijriDate: ResolvedHijriDate
+): boolean {
+  if (occ.isActive === false) return false;
+  if (occ.hijriMonth !== hijriDate.hijriMonth) return false;
+  if (typeof occ.endDay === 'number' && occ.endDay >= occ.hijriDay) {
+    return hijriDate.hijriDay >= occ.hijriDay && hijriDate.hijriDay <= occ.endDay;
+  }
+  if (occ.hijriDay === 30 && hijriDate.monthLengthDays === 29) {
+    return hijriDate.hijriDay === 29;
+  }
+  return occ.hijriDay === hijriDate.hijriDay;
 }
 
 /**
@@ -528,18 +641,19 @@ export function indianHijriToGregorian(
  */
 export function getOccasionsForGregorianDate(
   gregorianDate: string,
-  timeline: ResolvedHijriMonth[]
+  timeline: ResolvedHijriMonth[],
+  occasionsList: ShiaOccasionItem[] = SHIA_RELIGIOUS_OCCASIONS
 ): ResolvedShiaOccasion[] {
   const hijriDate = gregorianToIndianHijri(gregorianDate, timeline);
   if (!hijriDate) return [];
 
-  return SHIA_RELIGIOUS_OCCASIONS.filter(
-    (occ) => occ.hijriMonth === hijriDate.hijriMonth && occ.hijriDay === hijriDate.hijriDay
-  ).map((occ) => ({
-    ...occ,
-    gregorianDate,
-    hijriDateInfo: hijriDate,
-  }));
+  return occasionsList
+    .filter((occ) => matchesShiaOccasionOnHijriDate(occ, hijriDate))
+    .map((occ) => ({
+      ...occ,
+      gregorianDate,
+      hijriDateInfo: hijriDate,
+    }));
 }
 
 /**
@@ -548,14 +662,15 @@ export function getOccasionsForGregorianDate(
 export function getOccasionMapForGregorianMonth(
   year: number,
   monthZeroIndexed: number,
-  timeline: ResolvedHijriMonth[]
+  timeline: ResolvedHijriMonth[],
+  occasionsList: ShiaOccasionItem[] = SHIA_RELIGIOUS_OCCASIONS
 ): Record<string, ResolvedShiaOccasion[]> {
   const daysInMonth = new Date(year, monthZeroIndexed + 1, 0).getDate();
   const map: Record<string, ResolvedShiaOccasion[]> = {};
   const mStr = String(monthZeroIndexed + 1).padStart(2, '0');
   for (let d = 1; d <= daysInMonth; d += 1) {
     const dateStr = `${year}-${mStr}-${String(d).padStart(2, '0')}`;
-    const list = getOccasionsForGregorianDate(dateStr, timeline);
+    const list = getOccasionsForGregorianDate(dateStr, timeline, occasionsList);
     if (list.length > 0) {
       map[dateStr] = list;
     }
@@ -570,12 +685,13 @@ export function getUpcomingShiaOccasions(
   fromDateStr: string,
   timeline: ResolvedHijriMonth[],
   limit = 8,
-  horizonDays = 180
+  horizonDays = 180,
+  occasionsList: ShiaOccasionItem[] = SHIA_RELIGIOUS_OCCASIONS
 ): ResolvedShiaOccasion[] {
   const results: ResolvedShiaOccasion[] = [];
   for (let offset = 0; offset <= horizonDays && results.length < limit; offset += 1) {
     const dateStr = addDaysIso(fromDateStr, offset);
-    const list = getOccasionsForGregorianDate(dateStr, timeline);
+    const list = getOccasionsForGregorianDate(dateStr, timeline, occasionsList);
     for (const item of list) {
       results.push(item);
       if (results.length >= limit) break;

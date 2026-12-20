@@ -3,10 +3,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  Copy,
-  FileText,
   Globe,
-  Info,
   Loader2,
   LocateFixed,
   LogOut,
@@ -14,19 +11,15 @@ import {
   MapPin,
   Phone,
   RefreshCw,
-  ShieldCheck,
   User as UserIcon,
   X,
 } from 'lucide-react';
 import type {
-  AdminCmsPageRecord,
   CityItem,
   LanguageCode,
   UserGender,
 } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
-import { DEFAULT_PLATFORM_SETTINGS, INITIAL_CMS_PAGES } from '../data/adminSeedData';
-import { fetchPublishedCmsPage } from '../services/firestoreService';
 import { getTodayDateStr } from '../utils/formatters';
 import { UniversalImageUploader } from './UniversalImageUploader';
 
@@ -39,9 +32,6 @@ export type ProfileModalType =
   | 'email'
   | 'language'
   | 'city'
-  | 'about'
-  | 'contact'
-  | 'terms'
   | 'logout';
 
 interface ProfileActionModalsProps {
@@ -97,19 +87,6 @@ function calculateAgeFromYyyyMmDd(dob: string): number | null {
   return age >= 0 && age <= 130 ? age : null;
 }
 
-function getInitialCmsFallback(slug: 'about' | 'contact' | 'terms' | 'privacy'): AdminCmsPageRecord {
-  return (
-    INITIAL_CMS_PAGES.find((p) => p.id === slug) || {
-      id: slug,
-      title: slug,
-      summary: '',
-      content: '',
-      isPublished: true,
-      updatedAt: new Date().toISOString(),
-    }
-  );
-}
-
 export function ProfileActionModals({
   activeModal,
   lang,
@@ -154,13 +131,6 @@ export function ProfileActionModals({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const [cmsLoading, setCmsLoading] = useState(false);
-  const [aboutPage, setAboutPage] = useState<AdminCmsPageRecord>(() => getInitialCmsFallback('about'));
-  const [contactPage, setContactPage] = useState<AdminCmsPageRecord>(() => getInitialCmsFallback('contact'));
-  const [termsPage, setTermsPage] = useState<AdminCmsPageRecord>(() => getInitialCmsFallback('terms'));
-  const [privacyPage, setPrivacyPage] = useState<AdminCmsPageRecord>(() => getInitialCmsFallback('privacy'));
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
   useEffect(() => {
     if (!activeModal) return;
     setErrorMsg(null);
@@ -199,52 +169,11 @@ export function ProfileActionModals({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeModal, submitting, onClose]);
 
-  useEffect(() => {
-    let active = true;
-    if (activeModal === 'about') {
-      setCmsLoading(true);
-      void fetchPublishedCmsPage('about').then((res) => {
-        if (active && res) setAboutPage(res);
-        if (active) setCmsLoading(false);
-      });
-    } else if (activeModal === 'contact') {
-      setCmsLoading(true);
-      void fetchPublishedCmsPage('contact').then((res) => {
-        if (active && res) setContactPage(res);
-        if (active) setCmsLoading(false);
-      });
-    } else if (activeModal === 'terms') {
-      setCmsLoading(true);
-      void Promise.all([fetchPublishedCmsPage('terms'), fetchPublishedCmsPage('privacy')]).then(
-        ([termsRes, privacyRes]) => {
-          if (active && termsRes) setTermsPage(termsRes);
-          if (active && privacyRes) setPrivacyPage(privacyRes);
-          if (active) setCmsLoading(false);
-        }
-      );
-    }
-    return () => {
-      active = false;
-    };
-  }, [activeModal]);
-
   if (!activeModal) return null;
 
   const isPasswordAccount = authProviderIds.includes('password');
   const isGoogleAccount = authProviderIds.includes('google.com');
   const isPhoneOnlyAccount = authProviderIds.includes('phone') && !isPasswordAccount && !isGoogleAccount;
-
-  const handleCopyText = async (key: string, value: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      }
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 2200);
-    } catch {
-      // Ignore clipboard failures in restricted browser frames
-    }
-  };
 
   const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -464,9 +393,6 @@ export function ProfileActionModals({
     email: t.profile.editEmail,
     language: t.profile.selectLanguage,
     city: `${t.profile.city} & ${t.profile.location}`,
-    about: aboutPage.title || t.profile.about,
-    contact: contactPage.title || t.profile.contact,
-    terms: termsPage.title || t.profile.termsAndConditions,
     logout: t.profile.confirmLogoutTitle,
   };
 
@@ -496,9 +422,6 @@ export function ProfileActionModals({
               {activeModal === 'email' && <Mail className="w-4 h-4" />}
               {activeModal === 'language' && <Globe className="w-4 h-4" />}
               {activeModal === 'city' && <MapPin className="w-4 h-4" />}
-              {activeModal === 'about' && <Info className="w-4 h-4" />}
-              {activeModal === 'contact' && <Phone className="w-4 h-4" />}
-              {activeModal === 'terms' && <FileText className="w-4 h-4" />}
               {activeModal === 'logout' && <LogOut className="w-4 h-4" />}
             </span>
             <h2
@@ -912,8 +835,8 @@ export function ProfileActionModals({
               {(
                 [
                   { code: 'en', label: 'English', nativeSub: 'Global English interface' },
-                  { code: 'hi', label: 'हिन्दी', nativeSub: 'Hindi (Devanagari)' },
                   { code: 'ur', label: 'اردو', nativeSub: 'Urdu (Nastaliq / RTL)' },
+                  { code: 'hinglish', label: 'Hinglish', nativeSub: 'Hindi in Roman script' },
                 ] as const
               ).map((opt) => {
                 const selected = lang === opt.code;
@@ -1021,175 +944,7 @@ export function ProfileActionModals({
           </form>
         )}
 
-        {/* 9. About Modal */}
-        {activeModal === 'about' && (
-          <div className="space-y-4">
-            {cmsLoading && (
-              <div className="flex items-center gap-2 text-xs text-[#4E5B61]">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B45]" />
-                <span>Refreshing latest platform information...</span>
-              </div>
-            )}
-            <div className="space-y-3 text-sm text-[#263238] leading-relaxed">
-              {aboutPage.summary && (
-                <p className="font-semibold text-[#075B45]">{aboutPage.summary}</p>
-              )}
-              <p className="whitespace-pre-line text-[#4E5B61]">{aboutPage.content}</p>
-            </div>
-            <div className="pt-3 border-t border-[#BD984B]/20 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#4E5B61]">
-              <div>
-                <div className="font-semibold text-[#075B45]">Platform Coverage</div>
-                <div>India, Iraq, Iran, Pakistan, UK, USA &amp; Canada</div>
-              </div>
-              <div>
-                <div className="font-semibold text-[#075B45]">Supported Categories</div>
-                <div>Majlis, Mahfil, Juloos, Shabbedari, Amaal, Fateha &amp; Inteqal</div>
-              </div>
-            </div>
-            <div className="flex justify-end pt-2 border-t border-[#BD984B]/20">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
-              >
-                {t.actions.close}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 10. Contact Modal */}
-        {activeModal === 'contact' && (
-          <div className="space-y-4">
-            {cmsLoading && (
-              <div className="flex items-center gap-2 text-xs text-[#4E5B61]">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B45]" />
-                <span>Refreshing support details...</span>
-              </div>
-            )}
-            {contactPage.summary && (
-              <p className="text-sm font-medium text-[#075B45]">{contactPage.summary}</p>
-            )}
-
-            <div className="rounded-2xl border border-[#BD984B]/35 bg-[#FAF7F0] divide-y divide-[#BD984B]/20">
-              <div className="p-3.5 flex items-center justify-between gap-3">
-                <a
-                  href={`mailto:${DEFAULT_PLATFORM_SETTINGS.supportEmail}`}
-                  className="flex items-center gap-3 min-w-0 hover:underline"
-                >
-                  <Mail className="w-4 h-4 text-[#075B45] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#755718]">
-                      {t.profile.supportEmail}
-                    </div>
-                    <div className="text-sm font-semibold text-[#263238] truncate">
-                      {DEFAULT_PLATFORM_SETTINGS.supportEmail}
-                    </div>
-                  </div>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyText('email', DEFAULT_PLATFORM_SETTINGS.supportEmail)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs font-semibold text-[#075B45] hover:bg-[#F4EFE2] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  {copiedKey === 'email' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey === 'email' ? t.profile.copied : 'Copy'}</span>
-                </button>
-              </div>
-
-              <div className="p-3.5 flex items-center justify-between gap-3">
-                <a
-                  href={`tel:${DEFAULT_PLATFORM_SETTINGS.supportPhone.replace(/\s+/g, '')}`}
-                  className="flex items-center gap-3 min-w-0 hover:underline"
-                >
-                  <Phone className="w-4 h-4 text-[#075B45] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#755718]">
-                      {t.profile.supportPhone}
-                    </div>
-                    <div className="text-sm font-semibold text-[#263238] truncate">
-                      {DEFAULT_PLATFORM_SETTINGS.supportPhone}
-                    </div>
-                  </div>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyText('phone', DEFAULT_PLATFORM_SETTINGS.supportPhone)}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs font-semibold text-[#075B45] hover:bg-[#F4EFE2] inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  {copiedKey === 'phone' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedKey === 'phone' ? t.profile.copied : 'Copy'}</span>
-                </button>
-              </div>
-            </div>
-
-            {contactPage.content && (
-              <p className="text-xs sm:text-sm text-[#4E5B61] whitespace-pre-line leading-relaxed">
-                {contactPage.content}
-              </p>
-            )}
-
-            <div className="flex justify-end pt-2 border-t border-[#BD984B]/20">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
-              >
-                {t.actions.close}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 11. Terms and Conditions Modal */}
-        {activeModal === 'terms' && (
-          <div className="space-y-4">
-            {cmsLoading && (
-              <div className="flex items-center gap-2 text-xs text-[#4E5B61]">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B45]" />
-                <span>Refreshing latest policy documents...</span>
-              </div>
-            )}
-            <div className="space-y-4 text-sm text-[#263238] leading-relaxed">
-              <div className="space-y-1.5">
-                <h3 className="font-bold text-[#075B45] flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#BD984B]" />
-                  <span>{termsPage.title}</span>
-                </h3>
-                {termsPage.summary && (
-                  <p className="text-xs font-medium text-[#755718]">{termsPage.summary}</p>
-                )}
-                <p className="text-xs sm:text-sm text-[#4E5B61] whitespace-pre-line">
-                  {termsPage.content}
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-[#BD984B]/20 space-y-1.5">
-                <h3 className="font-bold text-[#075B45] flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#BD984B]" />
-                  <span>{privacyPage.title || t.profile.privacyPolicy}</span>
-                </h3>
-                {privacyPage.summary && (
-                  <p className="text-xs font-medium text-[#755718]">{privacyPage.summary}</p>
-                )}
-                <p className="text-xs sm:text-sm text-[#4E5B61] whitespace-pre-line">
-                  {privacyPage.content}
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end pt-2 border-t border-[#BD984B]/20">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
-              >
-                {t.actions.close}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 12. Logout Confirmation Modal */}
+        {/* 9. Logout Confirmation Modal */}
         {activeModal === 'logout' && (
           <div className="space-y-4">
             <p className="text-sm text-[#4E5B61] leading-relaxed">

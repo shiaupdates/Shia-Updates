@@ -50,9 +50,33 @@ service cloud.firestore {
 
     function isEventCreator(data) {
       return isSignedIn() && (
-        data.organizerId == request.auth.uid ||
+        (('userId' in data) && data.userId == request.auth.uid) ||
+        (('organizerId' in data) && data.organizerId == request.auth.uid) ||
         (('createdBy' in data) && data.createdBy == request.auth.uid)
       );
+    }
+
+    function isNotBlockedUser() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || !('isActive' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true;
+    }
+
+    function isVerifiedOrganizerUser() {
+      return isVerified()
+        && isNotBlockedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ('isVerifiedOrganizer' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isVerifiedOrganizer == true;
+    }
+
+    function userDailyLimit(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && ('dailySubmissionLimit' in get(/databases/$(database)/documents/users/$(userId)).data)
+        && get(/databases/$(database)/documents/users/$(userId)).data.dailySubmissionLimit is int
+        && get(/databases/$(database)/documents/users/$(userId)).data.dailySubmissionLimit >= 1
+        ? get(/databases/$(database)/documents/users/$(userId)).data.dailySubmissionLimit
+        : 3;
     }
 
     function isValidId(id) {
@@ -104,8 +128,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'city', 'location', 'preferredLanguage',
-          'gender', 'dateOfBirth', 'preferredAudience', 'role', 'isActive', 'country', 'email', 'mobileNumber',
-          'createdAt', 'updatedAt'
+          'gender', 'dateOfBirth', 'preferredAudience', 'role', 'isActive', 'dailySubmissionLimit',
+          'isVerifiedOrganizer', 'textSizePreference', 'calendarDigitMode', 'calendarShowHijri',
+          'country', 'email', 'mobileNumber', 'createdAt', 'updatedAt'
         ])
         && data.uid == userId
         && isValidId(data.uid)
@@ -117,11 +142,16 @@ service cloud.firestore {
         && (!('country' in data) || (data.country is string && data.country.size() <= 80))
         && (!('email' in data) || (data.email is string && data.email.size() <= 160))
         && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24))
-        && data.preferredLanguage in ['en', 'hi', 'ur']
+        && data.preferredLanguage in ['en', 'hi', 'ur', 'hinglish']
         && data.gender in ['male', 'female', 'prefer_not_to_say']
         && data.preferredAudience in ['all', 'women', 'men', 'both']
         && data.role in ['member', 'organizer', 'admin', 'owner']
         && data.isActive is bool
+        && (!('dailySubmissionLimit' in data) || (data.dailySubmissionLimit is int && data.dailySubmissionLimit >= 1 && data.dailySubmissionLimit <= 100))
+        && (!('isVerifiedOrganizer' in data) || data.isVerifiedOrganizer is bool)
+        && (!('textSizePreference' in data) || data.textSizePreference in ['normal', 'large', 'xlarge'])
+        && (!('calendarDigitMode' in data) || data.calendarDigitMode in ['urdu', 'english'])
+        && (!('calendarShowHijri' in data) || data.calendarShowHijri is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -205,23 +235,28 @@ service cloud.firestore {
     }
 
     function isValidEvent(data, eventId) {
-      return data.keys().hasAll([
+      return (
+        data.keys().hasAll([
           'id', 'title', 'categoryId', 'categoryName', 'description', 'audienceType',
-          'eventDate', 'organizerId', 'contactNumber',
+          'eventDate', 'organizerId',
           'foodAvailable', 'status', 'moderationStatus',
           'yesCount', 'noCount', 'maybeCount', 'totalResponses', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'id', 'title', 'fatherName', 'deceasedPhoto', 'deceasedGender', 'deceasedName', 'deceasedFatherName',
-          'categoryId', 'categoryName', 'subcategory', 'description', 'posterUrl', 'audienceType',
-          'eventDate', 'expiredDate', 'endDate', 'fatehaDays', 'startTime', 'endTime', 'preacherName', 'madhkhwanNames', 'nauhakhwanNames',
-          'anjumanGroups', 'createdBy', 'organizerId', 'organizerName', 'contactNumber', 'city', 'venueName', 'address', 'mapQuery',
+          'categoryId', 'categoryName', 'category', 'subcategory', 'subcategoryCustomName', 'description', 'posterUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
+          'linkedInteqalId', 'linkedInteqalTitle', 'showContactPublicly', 'contactVisibility', 'isUrgent', 'audienceType',
+          'eventDate', 'hijriDate', 'expiredDate', 'endDate', 'fatehaDays', 'startTime', 'endTime', 'preacherName', 'madhkhwanNames', 'nauhakhwanNames',
+          'anjumanGroups', 'userId', 'createdBy', 'organizerId', 'organizerName', 'contactNumber', 'city', 'venueName', 'address', 'mapQuery',
           'latitude', 'longitude', 'foodAvailable', 'foodDetails', 'parkingAvailability', 'additionalInfo',
           'paymentAmountInr', 'paymentSubtotalInr', 'paymentTaxInr', 'paymentTaxRatePercent',
           'paymentMethod', 'paymentReference', 'paymentGateway', 'paymentFailureReason', 'paymentStatus',
-          'status', 'moderationStatus', 'yesCount', 'noCount', 'maybeCount', 'totalResponses',
+          'status', 'moderationStatus', 'visibility', 'privateToken', 'inviteLinkActive',
+          'rejectionReason', 'yesCount', 'noCount', 'maybeCount', 'totalResponses',
           'country', 'state', 'area', 'purpose', 'durationDays', 'listingExpiresAt', 'preacherIds',
           'seatingDetails', 'viewsCount', 'sharesCount', 'attendanceEnabled', 'suspendedReason',
+          'submissionQuotaCounted', 'isVerifiedOrganizer', 'reportCount',
+          'endDateTime', 'expireAt', 'repeatWeekly', 'repeatParentId', 'repeatNextCreated',
           'createdAt', 'updatedAt'
         ])
         && data.id == eventId
@@ -234,20 +269,31 @@ service cloud.firestore {
         && (!('deceasedFatherName' in data) || (data.deceasedFatherName is string && data.deceasedFatherName.size() <= 120))
         && isValidId(data.categoryId)
         && data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 60
+        && (!('category' in data) || (data.category is string && data.category.size() >= 2 && data.category.size() <= 60))
         && (!('subcategory' in data) || (data.subcategory is string && data.subcategory.size() <= 60))
+        && (!('subcategoryCustomName' in data) || (data.subcategoryCustomName is string && data.subcategoryCustomName.size() <= 60))
         && data.description is string && data.description.size() >= 10 && data.description.size() <= 3000
-        && (!('posterUrl' in data) || isValidImageUrlOrDataUri(data.posterUrl, 350000))
+      ) && (
+        (!('posterUrl' in data) || isValidImageUrlOrDataUri(data.posterUrl, 350000))
+        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
+        && (!('thumbnailUrl' in data) || isValidImageUrlOrDataUri(data.thumbnailUrl, 90000))
+        && (!('imageType' in data) || data.imageType in ['landscape', 'portrait'])
+        && (!('linkedInteqalId' in data) || isValidId(data.linkedInteqalId))
+        && (!('linkedInteqalTitle' in data) || (data.linkedInteqalTitle is string && data.linkedInteqalTitle.size() <= 160))
+        && (!('showContactPublicly' in data) || data.showContactPublicly is bool)
+        && (!('contactVisibility' in data) || data.contactVisibility in ['public', 'yes_attendees', 'hidden'])
+        && (!('isUrgent' in data) || data.isUrgent is bool)
         && data.audienceType in ['women', 'men', 'both']
         && data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && (data.categoryId != 'cat_fateha' || ('expiredDate' in data))
+        && (!('hijriDate' in data) || (data.hijriDate is string && data.hijriDate.size() <= 80))
         && (!('expiredDate' in data) || (data.expiredDate is string && data.expiredDate.size() == 10 && data.expiredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 10))
         && (!('fatehaDays' in data) || (data.fatehaDays is int && data.fatehaDays >= 1 && data.fatehaDays <= 365))
-        && (data.categoryId == 'cat_fateha' || ('startTime' in data))
         && (!('startTime' in data) || (data.startTime is string && data.startTime.size() == 5))
         && (!('endTime' in data) || (data.endTime is string && data.endTime.size() == 5))
         && (!('preacherName' in data) || (data.preacherName is string && data.preacherName.size() <= 120))
-        && (!('madhkhwanNames' in data) || (
+      ) && (
+        (!('madhkhwanNames' in data) || (
           data.madhkhwanNames is list &&
           data.madhkhwanNames.size() > 0 &&
           data.madhkhwanNames.size() <= 20 &&
@@ -284,15 +330,13 @@ service cloud.firestore {
             )
           )
         ))
+      ) && (
+        (!('userId' in data) || isValidId(data.userId))
         && (!('createdBy' in data) || isValidId(data.createdBy))
         && isValidId(data.organizerId)
         && (!('organizerName' in data) || (data.organizerName is string && data.organizerName.size() <= 120))
-        && data.contactNumber is string && data.contactNumber.size() >= 6 && data.contactNumber.size() <= 24
-        && (
-          data.categoryId == 'cat_fateha'
-            ? (!('city' in data) || (data.city is string && data.city.size() <= 80))
-            : (('city' in data) && data.city is string && data.city.size() >= 2 && data.city.size() <= 80)
-        )
+        && (!('contactNumber' in data) || (data.contactNumber is string && data.contactNumber.size() <= 24))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
         && (!('venueName' in data) || (data.venueName is string && data.venueName.size() <= 140))
         && (!('address' in data) || (data.address is string && data.address.size() <= 300))
         && (!('mapQuery' in data) || (data.mapQuery is string && data.mapQuery.size() <= 300))
@@ -302,17 +346,24 @@ service cloud.firestore {
         && (!('foodDetails' in data) || (data.foodDetails is string && data.foodDetails.size() <= 240))
         && (!('parkingAvailability' in data) || data.parkingAvailability in ['two_wheeler', 'two_and_four_wheeler', 'not_available'])
         && (!('additionalInfo' in data) || (data.additionalInfo is string && data.additionalInfo.size() <= 3000))
-        && (!('paymentAmountInr' in data) || (data.paymentAmountInr is int && data.paymentAmountInr >= 0 && data.paymentAmountInr <= 100000))
+      ) && (
+        (!('paymentAmountInr' in data) || (data.paymentAmountInr is int && data.paymentAmountInr >= 0 && data.paymentAmountInr <= 100000))
         && (!('paymentSubtotalInr' in data) || (data.paymentSubtotalInr is int && data.paymentSubtotalInr >= 0 && data.paymentSubtotalInr <= 100000))
         && (!('paymentTaxInr' in data) || (data.paymentTaxInr is int && data.paymentTaxInr >= 0 && data.paymentTaxInr <= 50000))
         && (!('paymentTaxRatePercent' in data) || (data.paymentTaxRatePercent is number && data.paymentTaxRatePercent >= 0 && data.paymentTaxRatePercent <= 30))
         && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'card', 'netbanking'])
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() >= 6 && data.paymentReference.size() <= 64))
-        && (!('paymentGateway' in data) || data.paymentGateway in ['razorpay', 'stripe', 'manual_exempt'])
+        && (!('paymentGateway' in data) || data.paymentGateway in ['manual_exempt'])
         && (!('paymentFailureReason' in data) || (data.paymentFailureReason is string && data.paymentFailureReason.size() <= 300))
         && (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'pending', 'paid', 'failed', 'exempt'])
-        && data.status in ['draft', 'published', 'cancelled', 'completed']
-        && data.moderationStatus in ['approved', 'pending', 'rejected']
+        && data.status in ['draft', 'published', 'pending', 'live', 'cancelled', 'completed']
+        && data.moderationStatus in ['approved', 'pending', 'rejected', 'private_live', 'live']
+        && (!('visibility' in data) || data.visibility in ['public', 'private'])
+        && (!('visibility' in data) || data.visibility == 'public' || data.moderationStatus != 'approved')
+        && (!('privateToken' in data) || (isValidId(data.privateToken) && data.privateToken.size() >= 16 && data.privateToken.size() <= 64))
+        && (!('inviteLinkActive' in data) || data.inviteLinkActive is bool)
+      ) && (
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && data.yesCount is int && data.yesCount >= 0
         && data.noCount is int && data.noCount >= 0
         && data.maybeCount is int && data.maybeCount >= 0
@@ -329,13 +380,22 @@ service cloud.firestore {
         && (!('sharesCount' in data) || (data.sharesCount is int && data.sharesCount >= 0))
         && (!('attendanceEnabled' in data) || data.attendanceEnabled is bool)
         && (!('suspendedReason' in data) || (data.suspendedReason is string && data.suspendedReason.size() <= 300))
+        && (!('submissionQuotaCounted' in data) || data.submissionQuotaCounted is bool)
+        && (!('isVerifiedOrganizer' in data) || data.isVerifiedOrganizer is bool)
+        && (!('reportCount' in data) || (data.reportCount is int && data.reportCount >= 0))
+        && (!('endDateTime' in data) || data.endDateTime is timestamp)
+        && (!('expireAt' in data) || data.expireAt is timestamp)
+        && (!('repeatWeekly' in data) || data.repeatWeekly is bool)
+        && (!('repeatParentId' in data) || isValidId(data.repeatParentId))
+        && (!('repeatNextCreated' in data) || data.repeatNextCreated is bool)
         && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+      );
     }
 
     function isValidAttendance(data, attendanceId) {
       return data.keys().hasAll(['id', 'eventId', 'userId', 'organizerId', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'eventId', 'userId', 'organizerId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'eventId', 'userId', 'organizerId', 'status', 'userName', 'createdAt', 'updatedAt'])
         && data.id == attendanceId
         && isValidAttendanceId(data.id)
         && isValidId(data.eventId)
@@ -343,6 +403,21 @@ service cloud.firestore {
         && isValidId(data.organizerId)
         && data.id == (data.eventId + '_' + data.userId)
         && data.status in ['yes', 'no', 'maybe']
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInvite(data, invToken) {
+      return data.keys().hasAll(['token', 'eventId', 'organizerId', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'eventId', 'organizerId', 'isActive', 'createdAt', 'updatedAt'])
+        && data.token == invToken
+        && isValidId(data.token)
+        && data.token.size() >= 16
+        && data.token.size() <= 64
+        && isValidId(data.eventId)
+        && isValidId(data.organizerId)
+        && data.isActive is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -354,7 +429,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'subtitle', 'type', 'businessName', 'businessCategory',
-          'contactDetails', 'imageUrl', 'linkUrl', 'city', 'startDate', 'endDate',
+          'contactDetails', 'imageUrl', 'mobileImageUrl', 'desktopImageUrl',
+          'linkUrl', 'city', 'startDate', 'endDate',
           'durationDays', 'placement', 'status', 'submittedByUid', 'clicks', 'createdAt', 'updatedAt'
         ])
         && data.id == bannerId
@@ -366,6 +442,8 @@ service cloud.firestore {
         && (!('businessCategory' in data) || (data.businessCategory is string && data.businessCategory.size() <= 80))
         && (!('contactDetails' in data) || (data.contactDetails is string && data.contactDetails.size() <= 160))
         && isValidImageUrlOrDataUri(data.imageUrl, 350000)
+        && (!('mobileImageUrl' in data) || isValidImageUrlOrDataUri(data.mobileImageUrl, 350000))
+        && (!('desktopImageUrl' in data) || isValidImageUrlOrDataUri(data.desktopImageUrl, 350000))
         && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 400))
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && data.startDate is string && data.startDate.size() == 10
@@ -415,7 +493,7 @@ service cloud.firestore {
         && (!('city' in data) || (data.city is string && data.city.size() <= 80))
         && (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 64))
         && data.paymentMethod in ['upi', 'card', 'netbanking', 'cash', 'bank_transfer']
-        && (!('paymentGateway' in data) || data.paymentGateway in ['razorpay', 'stripe', 'manual_offline'])
+        && (!('paymentGateway' in data) || data.paymentGateway in ['manual_offline'])
         && (!('gatewayFeeAmount' in data) || (data.gatewayFeeAmount is number && data.gatewayFeeAmount >= 0))
         && data.referenceNumber is string && data.referenceNumber.size() >= 6 && data.referenceNumber.size() <= 64
         && data.status in ['completed', 'pending', 'failed', 'refunded']
@@ -433,14 +511,14 @@ service cloud.firestore {
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.message is string && data.message.size() >= 2 && data.message.size() <= 400
-        && data.type in ['new_event', 'reminder', 'update', 'cancellation', 'announcement', 'ad_status']
+        && data.type in ['new_event', 'reminder', 'update', 'cancellation', 'announcement', 'ad_status', 'contact_request']
         && (!('eventId' in data) || (data.eventId is string && data.eventId.size() <= 128))
         && data.createdAt is timestamp;
     }
 
     function isValidAppSetting(data, settingId) {
       return data.keys().hasAll(['id', 'pastEventRetentionDays', 'autoArchivePastEvents', 'defaultCity', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'pastEventRetentionDays', 'autoArchivePastEvents', 'defaultCity', 'eventPublishingFeeInr', 'taxRatePercent', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'pastEventRetentionDays', 'autoArchivePastEvents', 'defaultCity', 'eventPublishingFeeInr', 'taxRatePercent', 'listingMode', 'paidListingPlaceholderPriceInr', 'paidMonthlyPlanPriceInr', 'updatedAt'])
         && data.id == settingId
         && isValidId(data.id)
         && data.pastEventRetentionDays is int && data.pastEventRetentionDays >= 7 && data.pastEventRetentionDays <= 3650
@@ -448,48 +526,69 @@ service cloud.firestore {
         && data.defaultCity is string && data.defaultCity.size() >= 2 && data.defaultCity.size() <= 80
         && (!('eventPublishingFeeInr' in data) || (data.eventPublishingFeeInr is int && data.eventPublishingFeeInr >= 1 && data.eventPublishingFeeInr <= 50000))
         && (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 30))
+        && (!('listingMode' in data) || data.listingMode in ['free', 'paid'])
+        && (!('paidListingPlaceholderPriceInr' in data) || (data.paidListingPlaceholderPriceInr is int && data.paidListingPlaceholderPriceInr >= 0 && data.paidListingPlaceholderPriceInr <= 100000))
+        && (!('paidMonthlyPlanPriceInr' in data) || (data.paidMonthlyPlanPriceInr is int && data.paidMonthlyPlanPriceInr >= 0 && data.paidMonthlyPlanPriceInr <= 500000))
         && data.updatedAt is timestamp;
     }
 
     function isValidInteqalAnnouncement(data, announcementId) {
       return data.keys().hasAll([
           'id', 'deceasedName', 'fatherName', 'gender', 'burialDate', 'burialTime',
-          'applicantName', 'applicantContact', 'applicantRelation', 'requestNamazEWehshat',
-          'graveyardName', 'graveyardLocation', 'city', 'paymentAmountInr', 'paymentMethod',
+          'applicantName', 'applicantRelation', 'requestNamazEWehshat',
+          'graveyardName', 'graveyardLocation', 'city', 'paymentAmountInr',
           'paymentReference', 'paymentStatus', 'status', 'submittedByUid', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'deceasedName', 'fatherName', 'photoUrl', 'age', 'birthDate', 'gender',
-          'burialDate', 'burialTime', 'applicantName', 'applicantContact', 'applicantRelation',
-          'requestNamazEWehshat', 'graveyardName', 'graveyardLocation', 'city', 'condolenceNotice', 'parkingAvailability',
+          'id', 'deceasedName', 'fatherName', 'motherOrFatherName', 'photoUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
+          'age', 'birthDate', 'inteqalDate', 'gender', 'burialDate', 'burialTime', 'janazaPlace',
+          'applicantName', 'applicantContact', 'applicantRelation', 'showContactPublicly', 'contactVisibility',
+          'requestNamazEWehshat', 'graveyardName', 'graveyardLocation', 'city', 'condolenceNotice', 'parkingAvailability', 'parkingNote',
           'paymentAmountInr', 'paymentMethod', 'paymentReference', 'paymentStatus', 'status',
-          'expiresAt', 'submittedByUid', 'createdAt', 'updatedAt'
+          'moderationStatus', 'rejectionReason', 'isUrgent', 'isVerifiedOrganizer', 'reportCount',
+          'expiresAt', 'expireAt', 'submittedByUid', 'createdAt', 'updatedAt'
         ])
         && data.id == announcementId
         && isValidId(data.id)
         && data.deceasedName is string && data.deceasedName.size() >= 2 && data.deceasedName.size() <= 120
         && data.fatherName is string && data.fatherName.size() >= 2 && data.fatherName.size() <= 120
+        && (!('motherOrFatherName' in data) || (data.motherOrFatherName is string && data.motherOrFatherName.size() <= 120))
         && (!('photoUrl' in data) || isValidImageUrlOrDataUri(data.photoUrl, 350000))
+        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
+        && (!('thumbnailUrl' in data) || isValidImageUrlOrDataUri(data.thumbnailUrl, 90000))
+        && (!('imageType' in data) || data.imageType in ['landscape', 'portrait'])
         && (!('age' in data) || (data.age is string && data.age.size() <= 40))
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 10))
+        && (!('inteqalDate' in data) || (data.inteqalDate is string && data.inteqalDate.size() == 10 && data.inteqalDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && data.gender in ['male', 'female']
         && data.burialDate is string && data.burialDate.size() == 10 && data.burialDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.burialTime is string && data.burialTime.size() >= 2 && data.burialTime.size() <= 60
+        && (!('janazaPlace' in data) || (data.janazaPlace is string && data.janazaPlace.size() <= 140))
         && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 120
-        && data.applicantContact is string && data.applicantContact.size() >= 6 && data.applicantContact.size() <= 24
+        && (!('applicantContact' in data) || (data.applicantContact is string && data.applicantContact.size() <= 24))
         && data.applicantRelation is string && data.applicantRelation.size() >= 2 && data.applicantRelation.size() <= 60
+        && (!('showContactPublicly' in data) || data.showContactPublicly is bool)
+        && (!('contactVisibility' in data) || data.contactVisibility in ['public', 'yes_attendees', 'hidden'])
         && data.requestNamazEWehshat is bool
         && data.graveyardName is string && data.graveyardName.size() >= 2 && data.graveyardName.size() <= 140
         && data.graveyardLocation is string && data.graveyardLocation.size() >= 3 && data.graveyardLocation.size() <= 300
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && (!('condolenceNotice' in data) || (data.condolenceNotice is string && data.condolenceNotice.size() <= 1500))
-        && (!('parkingAvailability' in data) || data.parkingAvailability in ['two_wheeler', 'two_and_four_wheeler', 'not_available'])
-        && data.paymentAmountInr is int && data.paymentAmountInr >= 51 && data.paymentAmountInr <= 100000
-        && data.paymentMethod in ['upi', 'card', 'netbanking']
+        && (!('parkingAvailability' in data) || data.parkingAvailability in ['available', 'limited', 'not_available', 'two_wheeler', 'two_and_four_wheeler'])
+        && (!('parkingNote' in data) || (data.parkingNote is string && data.parkingNote.size() <= 200))
+        && data.paymentAmountInr is int && data.paymentAmountInr >= 0 && data.paymentAmountInr <= 100000
+        && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'card', 'netbanking'])
         && data.paymentReference is string && data.paymentReference.size() >= 6 && data.paymentReference.size() <= 64
-        && data.paymentStatus == 'paid'
-        && data.status in ['published', 'expired', 'archived']
+        && data.paymentStatus in ['unpaid', 'pending', 'paid', 'failed', 'exempt']
+        && (data.paymentStatus != 'paid' || (data.paymentAmountInr >= 51 && ('paymentMethod' in data)))
+        && data.status in ['pending', 'published', 'expired', 'archived', 'rejected']
+        && (!('moderationStatus' in data) || data.moderationStatus in ['pending', 'approved', 'rejected'])
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('isUrgent' in data) || data.isUrgent is bool)
+        && (!('isVerifiedOrganizer' in data) || data.isVerifiedOrganizer is bool)
+        && (!('reportCount' in data) || (data.reportCount is int && data.reportCount >= 0))
         && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('expireAt' in data) || data.expireAt is timestamp)
         && isValidId(data.submittedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -503,7 +602,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'hijriYear', 'hijriMonth', 'startDate', 'status', 'authorityId',
           'authorityName', 'sourceLabel', 'confirmationDate', 'expectedLengthDays',
-          'notes', 'updatedByUid', 'createdAt', 'updatedAt'
+          'adjustmentDays', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'
         ])
         && data.id == monthId
         && isValidId(data.id)
@@ -516,7 +615,35 @@ service cloud.firestore {
         && data.sourceLabel is string && data.sourceLabel.size() >= 2 && data.sourceLabel.size() <= 240
         && data.confirmationDate is string && data.confirmationDate.size() == 10 && data.confirmationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && (!('expectedLengthDays' in data) || (data.expectedLengthDays is int && data.expectedLengthDays in [29, 30]))
+        && (!('adjustmentDays' in data) || (data.adjustmentDays is int && data.adjustmentDays in [-1, 0, 1]))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShiaOccasion(data, occasionId) {
+      return data.keys().hasAll([
+          'id', 'hijriMonth', 'hijriDay', 'category', 'title',
+          'shortDescription', 'historicalNote', 'isActive', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'hijriMonth', 'hijriDay', 'endDay', 'category', 'title',
+          'titleHi', 'titleUr', 'shortDescription', 'historicalNote',
+          'isActive', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == occasionId
+        && isValidId(data.id)
+        && data.hijriMonth is int && data.hijriMonth >= 1 && data.hijriMonth <= 12
+        && data.hijriDay is int && data.hijriDay >= 1 && data.hijriDay <= 30
+        && (!('endDay' in data) || (data.endDay is int && data.endDay >= data.hijriDay && data.endDay <= 30))
+        && data.category in ['wiladat', 'shahadat', 'wafat', 'eid', 'occasion']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && (!('titleHi' in data) || (data.titleHi is string && data.titleHi.size() <= 180))
+        && (!('titleUr' in data) || (data.titleUr is string && data.titleUr.size() <= 180))
+        && data.shortDescription is string && data.shortDescription.size() >= 1 && data.shortDescription.size() <= 500
+        && data.historicalNote is string && data.historicalNote.size() <= 1500
+        && data.isActive is bool
         && isValidId(data.updatedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -551,6 +678,8 @@ service cloud.firestore {
           (isPlatformOwner() && incoming().role == 'owner')
         )
         && incoming().isActive == true
+        && !('dailySubmissionLimit' in incoming())
+        && !('isVerifiedOrganizer' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
@@ -580,7 +709,7 @@ service cloud.firestore {
             && ('role' in existing())
             && existing().role in ['member', 'organizer']
             && incoming().role in ['member', 'organizer']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isActive', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'isActive', 'dailySubmissionLimit', 'isVerifiedOrganizer', 'updatedAt'])
           ) ||
           (
             isOwner(userId)
@@ -595,17 +724,31 @@ service cloud.firestore {
                 : incoming().isActive == true
             )
             && (
+              !('dailySubmissionLimit' in existing())
+                ? !('dailySubmissionLimit' in incoming())
+                : (('dailySubmissionLimit' in incoming()) && incoming().dailySubmissionLimit == existing().dailySubmissionLimit)
+            )
+            && (
+              !('isVerifiedOrganizer' in existing())
+                ? !('isVerifiedOrganizer' in incoming())
+                : (('isVerifiedOrganizer' in incoming()) && incoming().isVerifiedOrganizer == existing().isVerifiedOrganizer)
+            )
+            && (
               !existing().keys().hasAll([
                 'uid', 'displayName', 'city', 'preferredLanguage',
                 'gender', 'preferredAudience', 'role', 'isActive', 'createdAt', 'updatedAt'
               ]) ||
               !existing().keys().hasOnly([
                 'uid', 'displayName', 'photoUrl', 'city', 'location', 'preferredLanguage',
-                'gender', 'dateOfBirth', 'preferredAudience', 'role', 'isActive', 'createdAt', 'updatedAt'
+                'gender', 'dateOfBirth', 'preferredAudience', 'role', 'isActive', 'dailySubmissionLimit',
+                'isVerifiedOrganizer', 'textSizePreference', 'calendarDigitMode', 'calendarShowHijri',
+                'country', 'email', 'mobileNumber', 'createdAt', 'updatedAt'
               ]) ||
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'displayName', 'photoUrl', 'city', 'location', 'preferredLanguage',
-                'gender', 'dateOfBirth', 'preferredAudience', 'updatedAt'
+                'gender', 'dateOfBirth', 'preferredAudience',
+                'textSizePreference', 'calendarDigitMode', 'calendarShowHijri',
+                'updatedAt'
               ])
             )
           )
@@ -667,6 +810,42 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
       }
+
+      match /dailySubmissions/{dateKey} {
+        allow get: if isValidId(userId)
+          && dateKey.size() == 10
+          && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && dateKey.size() == 10
+          && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().keys().hasAll(['dateKey', 'count', 'updatedAt'])
+          && incoming().keys().hasOnly(['dateKey', 'count', 'updatedAt'])
+          && incoming().dateKey == dateKey
+          && incoming().count is int
+          && incoming().count >= 1
+          && incoming().count <= 100
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isNotBlockedUser() && incoming().count <= userDailyLimit(userId)));
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isOwner(userId)
+          && dateKey.size() == 10
+          && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().keys().hasAll(['dateKey', 'count', 'updatedAt'])
+          && incoming().keys().hasOnly(['dateKey', 'count', 'updatedAt'])
+          && incoming().dateKey == existing().dateKey
+          && incoming().count is int
+          && existing().count is int
+          && incoming().count == existing().count + 1
+          && incoming().count <= 100
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isNotBlockedUser() && incoming().count <= userDailyLimit(userId)));
+        allow delete: if isAdmin() && isValidId(userId);
+      }
     }
 
     match /cities/{cityId} {
@@ -703,163 +882,467 @@ service cloud.firestore {
 
     match /events/{eventId} {
       allow get: if isValidId(eventId) && (
-        (resource.data.status in ['published', 'completed'] && resource.data.moderationStatus == 'approved') ||
+        (
+          resource.data.status in ['published', 'completed', 'live']
+          && resource.data.moderationStatus == 'approved'
+          && (!('visibility' in resource.data) || resource.data.visibility == 'public')
+        ) ||
         isEventCreator(resource.data) ||
-        isAdmin()
+        isAdmin() ||
+        (
+          isSignedIn()
+          && isVerified()
+          && ('visibility' in resource.data)
+          && resource.data.visibility == 'private'
+          && resource.data.status in ['published', 'completed', 'live']
+          && resource.data.moderationStatus in ['private_live', 'live']
+          && exists(/databases/$(database)/documents/events/$(eventId)/invitedUsers/$(request.auth.uid))
+        )
       );
       allow list: if (
-        (resource.data.status in ['published', 'completed'] && resource.data.moderationStatus == 'approved') ||
+        (
+          resource.data.status in ['published', 'completed', 'live']
+          && resource.data.moderationStatus == 'approved'
+          && (!('visibility' in resource.data) || resource.data.visibility == 'public')
+        ) ||
+        (isSignedIn() && resource.data.userId == request.auth.uid) ||
         (isSignedIn() && resource.data.organizerId == request.auth.uid) ||
         (isSignedIn() && resource.data.createdBy == request.auth.uid) ||
         isAdmin()
       );
-      allow create: if isVerified()
+      allow create: if (
+        isVerified()
         && isValidId(eventId)
         && isValidEvent(incoming(), eventId)
-        && ('createdBy' in incoming())
-        && incoming().createdBy == request.auth.uid
-        && (isAdmin() || incoming().organizerId == request.auth.uid)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (
-          incoming().categoryId in [
-            'cat_majlis', 'cat_juloos', 'cat_amaal', 'cat_shab_e_dari',
-            'cat_iftar', 'cat_intaqal', 'cat_fateha', 'cat_dastarkhwan',
-            'cat_jashan', 'cat_mehfil', 'cat_sehri'
-          ] ||
-          exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
-        )
-        && (
-          isAdmin() ||
+      ) && (
+        isAdmin() || (
           (
-            incoming().yesCount == 0
+            isNotBlockedUser()
+            && ('userId' in incoming()) && incoming().userId == request.auth.uid
+            && incoming().organizerId == request.auth.uid
+            && (!('createdBy' in incoming()) || incoming().createdBy == request.auth.uid)
+            && !('rejectionReason' in incoming())
+            && (!('isUrgent' in incoming()) || incoming().isUrgent == false)
+            && incoming().yesCount == 0
             && incoming().noCount == 0
             && incoming().maybeCount == 0
             && incoming().totalResponses == 0
-            && incoming().moderationStatus == 'approved'
+            && (
+              !('isVerifiedOrganizer' in incoming()) ||
+              incoming().isVerifiedOrganizer == false ||
+              (
+                exists(/databases/$(database)/documents/users/$(request.auth.uid))
+                && ('isVerifiedOrganizer' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isVerifiedOrganizer == true
+              )
+            )
+          ) && (
+            (
+              ('visibility' in incoming()) && incoming().visibility == 'private' && (
+                (
+                  incoming().status in ['published', 'live']
+                  && incoming().moderationStatus in ['private_live', 'live']
+                  && ('privateToken' in incoming())
+                  && ('inviteLinkActive' in incoming())
+                  && incoming().inviteLinkActive == true
+                ) ||
+                (incoming().status == 'draft' && incoming().moderationStatus == 'pending')
+              )
+            ) || (
+              (!('visibility' in incoming()) || incoming().visibility == 'public')
+              && incoming().moderationStatus == 'pending'
+              && incoming().status in ['draft', 'published', 'pending']
+            )
+          ) && (
+            (
+              incoming().status == 'draft'
+              && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['unpaid', 'pending', 'failed', 'exempt'])
+            ) || (
+              incoming().status in ['published', 'pending', 'live']
+              && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['unpaid', 'exempt', 'paid'])
+            )
+          )
+        )
+      );
+      allow update: if isVerified()
+        && isValidId(eventId)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isValidEvent(incoming(), eventId) && (
+              (
+                isAdmin()
+                && incoming().id == eventId
+                && isValidId(incoming().organizerId)
+                && (
+                  !('createdAt' in existing()) || !(existing().createdAt is timestamp)
+                    ? incoming().createdAt == request.time
+                    : incoming().createdAt == existing().createdAt
+                )
+              ) || (
+                (
+                  isEventCreator(existing())
+                  && isNotBlockedUser()
+                  && (!('id' in existing()) ? incoming().id == eventId : incoming().id == existing().id)
+                  && ('organizerId' in existing()) && incoming().organizerId == existing().organizerId
+                  && (
+                    !('userId' in existing())
+                      ? !('userId' in incoming())
+                      : (('userId' in incoming()) && incoming().userId == existing().userId)
+                  )
+                  && (
+                    !('createdBy' in existing())
+                      ? (!('createdBy' in incoming()) || incoming().createdBy == existing().organizerId)
+                      : (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy)
+                  )
+                  && (
+                    !('createdAt' in existing()) || !(existing().createdAt is timestamp)
+                      ? incoming().createdAt == request.time
+                      : incoming().createdAt == existing().createdAt
+                  )
+                  && incoming().yesCount == existing().yesCount
+                  && incoming().noCount == existing().noCount
+                  && incoming().maybeCount == existing().maybeCount
+                  && incoming().totalResponses == existing().totalResponses
+                  && (
+                    !('reportCount' in existing())
+                      ? !('reportCount' in incoming())
+                      : (('reportCount' in incoming()) && incoming().reportCount == existing().reportCount)
+                  )
+                  && (
+                    !('isUrgent' in existing())
+                      ? !('isUrgent' in incoming())
+                      : (('isUrgent' in incoming()) && incoming().isUrgent == existing().isUrgent)
+                  )
+                  && (
+                    !('isVerifiedOrganizer' in existing())
+                      ? !('isVerifiedOrganizer' in incoming())
+                      : (('isVerifiedOrganizer' in incoming()) && incoming().isVerifiedOrganizer == existing().isVerifiedOrganizer)
+                  )
+                  && (
+                    !('rejectionReason' in existing())
+                      ? !('rejectionReason' in incoming())
+                      : (('rejectionReason' in incoming()) && incoming().rejectionReason == existing().rejectionReason)
+                  )
+                ) && (
+                  (
+                    existing().moderationStatus == 'approved'
+                    && (
+                      (
+                        (!('visibility' in incoming()) || incoming().visibility == 'public')
+                        && (
+                          incoming().status == existing().status ||
+                          (
+                            ('repeatWeekly' in existing()) && existing().repeatWeekly == true
+                            && existing().status in ['published', 'live']
+                            && incoming().status == 'completed'
+                            && ('repeatNextCreated' in incoming()) && incoming().repeatNextCreated == true
+                          )
+                        )
+                        && incoming().moderationStatus == existing().moderationStatus
+                      ) || (
+                        ('visibility' in incoming()) && incoming().visibility == 'private'
+                        && incoming().status == existing().status
+                        && incoming().moderationStatus in ['private_live', 'live']
+                        && ('privateToken' in incoming())
+                        && ('inviteLinkActive' in incoming())
+                        && incoming().inviteLinkActive == true
+                      )
+                    )
+                  ) || (
+                    existing().moderationStatus in ['private_live', 'live']
+                    && (
+                      (
+                        ('visibility' in incoming()) && incoming().visibility == 'private'
+                        && (
+                          incoming().status == existing().status ||
+                          (
+                            ('repeatWeekly' in existing()) && existing().repeatWeekly == true
+                            && existing().status in ['published', 'live']
+                            && incoming().status == 'completed'
+                            && ('repeatNextCreated' in incoming()) && incoming().repeatNextCreated == true
+                          )
+                        )
+                        && incoming().moderationStatus == existing().moderationStatus
+                      ) || (
+                        (!('visibility' in incoming()) || incoming().visibility == 'public')
+                        && incoming().status == existing().status
+                        && incoming().moderationStatus == 'pending'
+                        && (!('inviteLinkActive' in incoming()) || incoming().inviteLinkActive == false)
+                      )
+                    )
+                  ) || (
+                    existing().moderationStatus in ['pending', 'rejected']
+                    && (
+                      (
+                        (!('visibility' in existing()) || existing().visibility == 'public')
+                        && ('visibility' in incoming()) && incoming().visibility == 'private'
+                        && existing().moderationStatus != 'rejected'
+                        && (
+                          (
+                            incoming().status in ['published', 'live']
+                            && incoming().moderationStatus in ['private_live', 'live']
+                            && ('privateToken' in incoming())
+                            && ('inviteLinkActive' in incoming())
+                            && incoming().inviteLinkActive == true
+                          ) ||
+                          (incoming().status == 'draft' && incoming().moderationStatus == 'pending')
+                        )
+                      ) || (
+                        ('visibility' in existing()) && existing().visibility == 'private'
+                        && (!('visibility' in incoming()) || incoming().visibility == 'public')
+                        && incoming().moderationStatus == 'pending'
+                        && (!('inviteLinkActive' in incoming()) || incoming().inviteLinkActive == false)
+                        && (existing().status == 'draft' ? incoming().status in ['draft', 'published', 'pending'] : incoming().status == existing().status)
+                      ) || (
+                        ((('visibility' in existing()) && existing().visibility == 'private') == (('visibility' in incoming()) && incoming().visibility == 'private'))
+                        && (
+                          (
+                            existing().status == 'draft'
+                            && (('visibility' in incoming()) && incoming().visibility == 'private')
+                            && incoming().status in ['published', 'live']
+                            && incoming().moderationStatus in ['private_live', 'live']
+                            && ('privateToken' in incoming())
+                            && ('inviteLinkActive' in incoming())
+                            && incoming().inviteLinkActive == true
+                          ) || (
+                            incoming().moderationStatus == existing().moderationStatus
+                            && (
+                              existing().status == 'draft'
+                                ? incoming().status in ['draft', 'published', 'pending']
+                                : incoming().status == existing().status
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
+                ) && (
+                  !('paymentStatus' in existing()) ||
+                  existing().paymentStatus in ['unpaid', 'pending', 'failed'] ||
+                  (
+                    ('paymentStatus' in incoming()) && incoming().paymentStatus == existing().paymentStatus
+                    && (!('paymentAmountInr' in existing()) || (('paymentAmountInr' in incoming()) && incoming().paymentAmountInr == existing().paymentAmountInr))
+                    && (!('paymentMethod' in existing()) || (('paymentMethod' in incoming()) && incoming().paymentMethod == existing().paymentMethod))
+                    && (!('paymentReference' in existing()) || (('paymentReference' in incoming()) && incoming().paymentReference == existing().paymentReference))
+                  )
+                ) && (
+                  (existing().status == 'draft' && (!('paymentStatus' in existing()) || existing().paymentStatus in ['unpaid', 'pending', 'failed', 'exempt'])) ||
+                  (
+                    (!('fatehaDays' in existing()) ? !('fatehaDays' in incoming()) : (('fatehaDays' in incoming()) && incoming().fatehaDays == existing().fatehaDays))
+                  )
+                ) && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'id', 'title', 'fatherName', 'deceasedPhoto', 'deceasedGender', 'deceasedName', 'deceasedFatherName',
+                  'categoryId', 'categoryName', 'category', 'subcategory', 'subcategoryCustomName', 'description', 'posterUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
+                  'linkedInteqalId', 'linkedInteqalTitle', 'showContactPublicly', 'contactVisibility',
+                  'audienceType', 'eventDate', 'hijriDate', 'expiredDate', 'endDate', 'fatehaDays', 'startTime', 'endTime',
+                  'preacherName', 'madhkhwanNames', 'nauhakhwanNames', 'anjumanGroups', 'organizerName', 'contactNumber',
+                  'city', 'venueName', 'address', 'mapQuery', 'latitude', 'longitude', 'foodAvailable',
+                  'foodDetails', 'parkingAvailability', 'additionalInfo',
+                  'paymentAmountInr', 'paymentSubtotalInr', 'paymentTaxInr', 'paymentTaxRatePercent',
+                  'paymentMethod', 'paymentReference', 'paymentGateway', 'paymentFailureReason', 'paymentStatus',
+                  'status', 'moderationStatus', 'visibility', 'privateToken', 'inviteLinkActive',
+                  'submissionQuotaCounted', 'endDateTime', 'expireAt', 'repeatWeekly', 'repeatParentId', 'repeatNextCreated',
+                  'createdAt', 'updatedAt'
+                ])
+              )
+            )
+          ) || (
+            existing().status in ['published', 'live']
+            && (
+              existing().moderationStatus == 'approved' ||
+              (
+                ('visibility' in existing()) && existing().visibility == 'private' &&
+                existing().moderationStatus in ['private_live', 'live'] &&
+                (
+                  isEventCreator(existing()) ||
+                  exists(/databases/$(database)/documents/events/$(eventId)/invitedUsers/$(request.auth.uid))
+                )
+              )
+            )
             && (
               (
-                incoming().status == 'draft'
-                && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['unpaid', 'pending', 'failed'])
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'yesCount', 'noCount', 'maybeCount', 'totalResponses', 'updatedAt'
+                ])
+                && incoming().yesCount is int && incoming().yesCount >= 0
+                && incoming().noCount is int && incoming().noCount >= 0
+                && incoming().maybeCount is int && incoming().maybeCount >= 0
+                && incoming().totalResponses is int && incoming().totalResponses >= 0
+                && incoming().totalResponses == incoming().yesCount + incoming().noCount + incoming().maybeCount
+                && incoming().yesCount <= existing().yesCount + 1
+                && incoming().yesCount >= existing().yesCount - 1
+                && incoming().noCount <= existing().noCount + 1
+                && incoming().noCount >= existing().noCount - 1
+                && incoming().maybeCount <= existing().maybeCount + 1
+                && incoming().maybeCount >= existing().maybeCount - 1
+                && existsAfter(/databases/$(database)/documents/attendance/$(eventId + '_' + request.auth.uid))
               ) ||
               (
-                incoming().status == 'published'
-                && ('paymentStatus' in incoming()) && incoming().paymentStatus == 'paid'
-                && ('paymentAmountInr' in incoming()) && incoming().paymentAmountInr >= 1
-                && (incoming().categoryId != 'cat_fateha' || !('fatehaDays' in incoming()) || incoming().paymentAmountInr >= 99)
-                && ('paymentMethod' in incoming())
-                && ('paymentReference' in incoming())
+                ('reportCount' in incoming())
+                && incoming().reportCount is int
+                && incoming().reportCount == (('reportCount' in existing()) ? existing().reportCount + 1 : 1)
+                && (
+                  incoming().reportCount >= 3
+                    ? (
+                        incoming().moderationStatus == 'pending'
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'moderationStatus', 'updatedAt'])
+                      )
+                    : (
+                        incoming().moderationStatus == existing().moderationStatus
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+                      )
+                )
+                && !exists(/databases/$(database)/documents/reports/$('event_' + eventId + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/reports/$('event_' + eventId + '_' + request.auth.uid))
               )
             )
           )
         );
-      allow update: if isVerified()
-        && isValidId(eventId)
-        && isValidEvent(incoming(), eventId)
-        && (
-          !('id' in existing()) || isAdmin()
-            ? incoming().id == eventId
-            : incoming().id == existing().id
-        )
-        && (
-          !('organizerId' in existing())
-            ? (isAdmin() && isValidId(incoming().organizerId))
-            : (
-                isAdmin()
-                  ? isValidId(incoming().organizerId)
-                  : incoming().organizerId == existing().organizerId
+      allow delete: if isVerified() && isValidId(eventId) && (isAdmin() || isEventCreator(existing()));
+
+      match /invitedUsers/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && isSignedIn() && (
+          isOwner(userId) ||
+          isAdmin() ||
+          get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid
+        );
+        allow list: if isValidId(eventId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid)
+        );
+        allow create, update: if isVerified()
+          && isValidId(eventId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && isNotBlockedUser()
+          && incoming().keys().hasAll(['uid', 'eventId', 'token', 'joinedAt'])
+          && incoming().keys().hasOnly(['uid', 'eventId', 'token', 'joinedAt'])
+          && incoming().uid == userId
+          && incoming().eventId == eventId
+          && isValidId(incoming().token)
+          && incoming().token.size() >= 16
+          && incoming().token.size() <= 64
+          && incoming().joinedAt == request.time
+          && get(/databases/$(database)/documents/privateInvites/$(incoming().token)).data.isActive == true
+          && get(/databases/$(database)/documents/privateInvites/$(incoming().token)).data.eventId == eventId
+          && get(/databases/$(database)/documents/events/$(eventId)).data.visibility == 'private'
+          && get(/databases/$(database)/documents/events/$(eventId)).data.inviteLinkActive == true
+          && get(/databases/$(database)/documents/events/$(eventId)).data.privateToken == incoming().token
+          && get(/databases/$(database)/documents/events/$(eventId)).data.status in ['published', 'completed', 'live']
+          && get(/databases/$(database)/documents/events/$(eventId)).data.moderationStatus in ['private_live', 'live'];
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(userId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid
+        );
+      }
+
+      match /private/{docId} {
+        allow get: if isValidId(eventId) && docId == 'contact' && isSignedIn() && (
+          isAdmin() ||
+          (('ownerUid' in resource.data) && resource.data.ownerUid == request.auth.uid) ||
+          (
+            exists(/databases/$(database)/documents/events/$(eventId)) && (
+              isEventCreator(get(/databases/$(database)/documents/events/$(eventId)).data) ||
+              (
+                ('contactVisibility' in get(/databases/$(database)/documents/events/$(eventId)).data)
+                && (
+                  !('visibility' in get(/databases/$(database)/documents/events/$(eventId)).data) ||
+                  get(/databases/$(database)/documents/events/$(eventId)).data.visibility == 'public' ||
+                  exists(/databases/$(database)/documents/events/$(eventId)/invitedUsers/$(request.auth.uid))
+                )
+                && (
+                  get(/databases/$(database)/documents/events/$(eventId)).data.contactVisibility == 'public' ||
+                  (
+                    get(/databases/$(database)/documents/events/$(eventId)).data.contactVisibility == 'yes_attendees'
+                    && exists(/databases/$(database)/documents/attendance/$(eventId + '_' + request.auth.uid))
+                    && get(/databases/$(database)/documents/attendance/$(eventId + '_' + request.auth.uid)).data.status == 'yes'
+                  )
+                )
               )
-        )
-        && (
-          !('createdBy' in existing())
-            ? (isAdmin() || !('createdBy' in incoming()) || (('organizerId' in existing()) && incoming().createdBy == existing().organizerId))
-            : (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy)
-        )
-        && (
-          !('createdAt' in existing()) || !(existing().createdAt is timestamp)
-            ? incoming().createdAt == request.time
-            : incoming().createdAt == existing().createdAt
-        )
+            )
+          )
+        );
+        allow list: if isValidId(eventId) && isSignedIn() && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/events/$(eventId)) &&
+            isEventCreator(get(/databases/$(database)/documents/events/$(eventId)).data)
+          )
+        );
+        allow create, update: if isVerified()
+          && isValidId(eventId)
+          && docId == 'contact'
+          && incoming().keys().hasAll(['contactNumber', 'ownerUid', 'updatedAt'])
+          && incoming().keys().hasOnly(['contactNumber', 'ownerUid', 'updatedAt'])
+          && incoming().contactNumber is string
+          && incoming().contactNumber.size() >= 6
+          && incoming().contactNumber.size() <= 24
+          && isValidId(incoming().ownerUid)
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isNotBlockedUser()
+              && incoming().ownerUid == request.auth.uid
+              && (
+                (
+                  exists(/databases/$(database)/documents/events/$(eventId)) &&
+                  isEventCreator(get(/databases/$(database)/documents/events/$(eventId)).data)
+                ) ||
+                (
+                  existsAfter(/databases/$(database)/documents/events/$(eventId)) &&
+                  isEventCreator(getAfter(/databases/$(database)/documents/events/$(eventId)).data)
+                )
+              )
+            )
+          );
+        allow delete: if isVerified() && isValidId(eventId) && docId == 'contact' && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/events/$(eventId)) &&
+            isEventCreator(get(/databases/$(database)/documents/events/$(eventId)).data)
+          ) ||
+          (('ownerUid' in existing()) && existing().ownerUid == request.auth.uid)
+        );
+      }
+    }
+
+    match /privateInvites/{token} {
+      allow get: if isSignedIn() && isVerified() && isValidId(token) && token.size() >= 16;
+      allow list: if isAdmin() || (isSignedIn() && resource.data.organizerId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(token)
+        && isValidPrivateInvite(incoming(), token)
+        && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
           (
-            isEventCreator(existing())
-            && incoming().yesCount == existing().yesCount
-            && incoming().noCount == existing().noCount
-            && incoming().maybeCount == existing().maybeCount
-            && incoming().totalResponses == existing().totalResponses
-            && incoming().moderationStatus == existing().moderationStatus
-            && (
-              !('paymentStatus' in existing()) ||
-              existing().paymentStatus in ['unpaid', 'pending', 'failed'] ||
-              (
-                ('paymentStatus' in incoming()) && incoming().paymentStatus == existing().paymentStatus
-                && (!('paymentAmountInr' in existing()) || (('paymentAmountInr' in incoming()) && incoming().paymentAmountInr == existing().paymentAmountInr))
-                && (!('paymentMethod' in existing()) || (('paymentMethod' in incoming()) && incoming().paymentMethod == existing().paymentMethod))
-                && (!('paymentReference' in existing()) || (('paymentReference' in incoming()) && incoming().paymentReference == existing().paymentReference))
-              )
-            )
-            && (
-              (
-                ('paymentStatus' in existing() && existing().paymentStatus in ['paid', 'exempt'])
-                && (incoming().status in ['draft', 'published'] || incoming().status == existing().status)
-              ) ||
-              (existing().status == 'draft' && (
-                (
-                  incoming().status == 'draft'
-                  && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['unpaid', 'pending', 'failed'])
-                ) ||
-                (
-                  incoming().status == 'published'
-                  && ('paymentStatus' in incoming()) && incoming().paymentStatus == 'paid'
-                  && ('paymentAmountInr' in incoming()) && incoming().paymentAmountInr >= 1
-                  && (incoming().categoryId != 'cat_fateha' || !('fatehaDays' in incoming()) || incoming().paymentAmountInr >= 99)
-                  && ('paymentMethod' in incoming())
-                  && ('paymentReference' in incoming())
-                )
-              )) ||
-              (
-                existing().status != 'draft'
-                && (incoming().status == existing().status || incoming().status == 'draft')
-              )
-            )
-            && (
-              (existing().status == 'draft' && (!('paymentStatus' in existing()) || existing().paymentStatus in ['unpaid', 'pending', 'failed'])) ||
-              (
-                (!('fatehaDays' in existing()) ? !('fatehaDays' in incoming()) : (('fatehaDays' in incoming()) && incoming().fatehaDays == existing().fatehaDays))
-                && (existing().categoryId != 'cat_fateha' || (!('endDate' in existing()) ? !('endDate' in incoming()) : (('endDate' in incoming()) && incoming().endDate == existing().endDate)))
-              )
-            )
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'id', 'title', 'fatherName', 'deceasedPhoto', 'deceasedGender', 'deceasedName', 'deceasedFatherName',
-              'categoryId', 'categoryName', 'subcategory', 'description', 'posterUrl',
-              'audienceType', 'eventDate', 'expiredDate', 'endDate', 'fatehaDays', 'startTime', 'endTime',
-              'preacherName', 'madhkhwanNames', 'nauhakhwanNames', 'anjumanGroups', 'organizerName', 'contactNumber',
-              'city', 'venueName', 'address', 'mapQuery', 'latitude', 'longitude', 'foodAvailable',
-              'foodDetails', 'parkingAvailability', 'additionalInfo',
-              'paymentAmountInr', 'paymentSubtotalInr', 'paymentTaxInr', 'paymentTaxRatePercent',
-              'paymentMethod', 'paymentReference', 'paymentGateway', 'paymentFailureReason', 'paymentStatus',
-              'status', 'createdAt', 'updatedAt'
-            ])
-          ) ||
-          (
-            existing().status == 'published'
-            && existing().moderationStatus == 'approved'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'yesCount', 'noCount', 'maybeCount', 'totalResponses', 'updatedAt'
-            ])
-            && incoming().totalResponses == incoming().yesCount + incoming().noCount + incoming().maybeCount
-            && incoming().yesCount <= existing().yesCount + 1
-            && incoming().yesCount >= existing().yesCount - 1
-            && incoming().noCount <= existing().noCount + 1
-            && incoming().noCount >= existing().noCount - 1
-            && incoming().maybeCount <= existing().maybeCount + 1
-            && incoming().maybeCount >= existing().maybeCount - 1
-            && existsAfter(/databases/$(database)/documents/attendance/$(eventId + '_' + request.auth.uid))
+            isNotBlockedUser()
+            && incoming().organizerId == request.auth.uid
+            && exists(/databases/$(database)/documents/events/$(incoming().eventId))
+            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.organizerId == request.auth.uid
           )
         );
-      allow delete: if isVerified() && isValidId(eventId) && (isAdmin() || isEventCreator(existing()));
+      allow update: if isVerified()
+        && isValidId(token)
+        && isValidPrivateInvite(incoming(), token)
+        && (
+          isAdmin() ||
+          (isNotBlockedUser() && existing().organizerId == request.auth.uid)
+        )
+        && incoming().token == existing().token
+        && incoming().eventId == existing().eventId
+        && incoming().organizerId == existing().organizerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(token) && (
+        isAdmin() || existing().organizerId == request.auth.uid
+      );
     }
 
     match /attendance/{attendanceId} {
@@ -879,8 +1362,19 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/events/$(incoming().eventId))
-        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.organizerId == incoming().organizerId;
+        && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.organizerId == incoming().organizerId
+        && (
+          !('visibility' in get(/databases/$(database)/documents/events/$(incoming().eventId)).data) ||
+          get(/databases/$(database)/documents/events/$(incoming().eventId)).data.visibility == 'public' ||
+          (
+            get(/databases/$(database)/documents/events/$(incoming().eventId)).data.status in ['published', 'live']
+            && get(/databases/$(database)/documents/events/$(incoming().eventId)).data.moderationStatus in ['private_live', 'live']
+            && (
+              incoming().organizerId == request.auth.uid ||
+              exists(/databases/$(database)/documents/events/$(incoming().eventId)/invitedUsers/$(request.auth.uid))
+            )
+          )
+        );
       allow update: if isVerified()
         && isValidAttendanceId(attendanceId)
         && isValidAttendance(incoming(), attendanceId)
@@ -891,7 +1385,7 @@ service cloud.firestore {
         && incoming().organizerId == existing().organizerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'userName', 'updatedAt']);
       allow delete: if isAdmin() && isValidAttendanceId(attendanceId);
     }
 
@@ -984,7 +1478,8 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && (
           isAdmin() ||
-          incoming().type in ['new_event', 'update', 'cancellation']
+          incoming().type in ['new_event', 'update', 'cancellation'] ||
+          (isNotBlockedUser() && incoming().type == 'contact_request' && incoming().targetUid != request.auth.uid)
         );
       allow update, delete: if isAdmin() && isValidId(notificationId);
     }
@@ -1003,13 +1498,17 @@ service cloud.firestore {
       allow get: if isValidId(announcementId) && (
         (
           resource.data.status == 'published'
+          && (!('moderationStatus' in resource.data) || resource.data.moderationStatus == 'approved')
           && (!('expiresAt' in resource.data) || request.time < resource.data.expiresAt)
         ) ||
         (isSignedIn() && resource.data.submittedByUid == request.auth.uid) ||
         isAdmin()
       );
       allow list: if (
-        resource.data.status == 'published' ||
+        (
+          resource.data.status == 'published'
+          && (!('moderationStatus' in resource.data) || resource.data.moderationStatus == 'approved')
+        ) ||
         (isSignedIn() && resource.data.submittedByUid == request.auth.uid) ||
         isAdmin()
       );
@@ -1017,12 +1516,30 @@ service cloud.firestore {
         && isValidId(announcementId)
         && isValidInteqalAnnouncement(incoming(), announcementId)
         && incoming().submittedByUid == request.auth.uid
-        && incoming().paymentStatus == 'paid'
-        && incoming().status == 'published'
+        && incoming().paymentStatus in ['paid', 'exempt']
         && ('expiresAt' in incoming())
         && incoming().expiresAt is timestamp
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+            ? (
+                incoming().status in ['published', 'pending']
+                && (!('moderationStatus' in incoming()) || incoming().moderationStatus in ['approved', 'pending'])
+              )
+            : (
+                isNotBlockedUser()
+                && incoming().status == 'pending'
+                && (!('moderationStatus' in incoming()) || incoming().moderationStatus == 'pending')
+                && !('rejectionReason' in incoming())
+                && (!('isUrgent' in incoming()) || incoming().isUrgent == false)
+                && (
+                  !('isVerifiedOrganizer' in incoming()) ||
+                  incoming().isVerifiedOrganizer == false ||
+                  isVerifiedOrganizerUser()
+                )
+              )
+        );
       allow update: if isVerified()
         && isValidId(announcementId)
         && isValidInteqalAnnouncement(incoming(), announcementId)
@@ -1033,27 +1550,125 @@ service cloud.firestore {
         && incoming().paymentStatus == existing().paymentStatus
         && incoming().paymentReference == existing().paymentReference
         && incoming().paymentAmountInr == existing().paymentAmountInr
-        && incoming().paymentMethod == existing().paymentMethod
+        && (!('paymentMethod' in existing())
+          ? !('paymentMethod' in incoming())
+          : (('paymentMethod' in incoming()) && incoming().paymentMethod == existing().paymentMethod))
         && (
           isAdmin() ||
           (
             existing().submittedByUid == request.auth.uid
-            && existing().status in ['published', 'expired']
+            && existing().status in ['pending', 'published', 'expired']
             && ('expiresAt' in incoming())
             && incoming().expiresAt is timestamp
             && (
-              (incoming().status == 'published' && incoming().expiresAt > request.time) ||
-              incoming().status == 'expired'
+              (existing().status == 'pending' && incoming().status == 'pending') ||
+              (existing().status in ['published', 'expired'] && (
+                (incoming().status == 'published' && incoming().expiresAt > request.time) ||
+                incoming().status == 'expired'
+              ))
             )
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'deceasedName', 'fatherName', 'photoUrl', 'age', 'birthDate', 'gender',
-              'burialDate', 'burialTime', 'applicantName', 'applicantContact', 'applicantRelation',
+              'deceasedName', 'fatherName', 'motherOrFatherName', 'photoUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
+              'age', 'birthDate', 'inteqalDate', 'gender', 'burialDate', 'burialTime', 'janazaPlace',
+              'applicantName', 'applicantContact', 'applicantRelation', 'showContactPublicly', 'contactVisibility',
               'requestNamazEWehshat', 'graveyardName', 'graveyardLocation', 'city',
-              'condolenceNotice', 'parkingAvailability', 'status', 'expiresAt', 'updatedAt'
+              'condolenceNotice', 'parkingAvailability', 'parkingNote', 'status', 'expiresAt', 'expireAt', 'updatedAt'
             ])
+          ) || (
+            existing().submittedByUid == request.auth.uid
+            && incoming().status == existing().status
+            && (!('moderationStatus' in existing())
+              ? !('moderationStatus' in incoming())
+              : (('moderationStatus' in incoming()) && incoming().moderationStatus == existing().moderationStatus))
+            && !('applicantContact' in incoming())
+            && !('showContactPublicly' in incoming())
+            && incoming().contactVisibility in ['public', 'yes_attendees', 'hidden']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'applicantContact', 'showContactPublicly', 'contactVisibility', 'updatedAt'
+            ])
+          ) ||
+          (
+            isNotBlockedUser()
+            && existing().status == 'published'
+            && (!('moderationStatus' in existing()) || existing().moderationStatus == 'approved')
+            && ('reportCount' in incoming())
+            && incoming().reportCount is int
+            && incoming().reportCount == (('reportCount' in existing()) ? existing().reportCount + 1 : 1)
+            && (
+              incoming().reportCount >= 3
+                ? (
+                    incoming().status == 'pending'
+                    && incoming().moderationStatus == 'pending'
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'status', 'moderationStatus', 'updatedAt'])
+                  )
+                : (
+                    incoming().status == existing().status
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+                  )
+            )
+            && !exists(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
           )
         );
       allow delete: if isVerified() && isValidId(announcementId) && (isAdmin() || existing().submittedByUid == request.auth.uid);
+
+      match /private/{docId} {
+        allow get: if isValidId(announcementId) && docId == 'contact' && isSignedIn() && (
+          isAdmin() ||
+          (('ownerUid' in resource.data) && resource.data.ownerUid == request.auth.uid) ||
+          (
+            exists(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)) && (
+              get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.submittedByUid == request.auth.uid ||
+              (
+                ('contactVisibility' in get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data) &&
+                get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.contactVisibility == 'public'
+              )
+            )
+          )
+        );
+        allow list: if isValidId(announcementId) && isSignedIn() && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)) &&
+            get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.submittedByUid == request.auth.uid
+          )
+        );
+        allow create, update: if isVerified()
+          && isValidId(announcementId)
+          && docId == 'contact'
+          && incoming().keys().hasAll(['contactNumber', 'ownerUid', 'updatedAt'])
+          && incoming().keys().hasOnly(['contactNumber', 'ownerUid', 'updatedAt'])
+          && incoming().contactNumber is string
+          && incoming().contactNumber.size() >= 6
+          && incoming().contactNumber.size() <= 24
+          && isValidId(incoming().ownerUid)
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isNotBlockedUser()
+              && incoming().ownerUid == request.auth.uid
+              && (
+                (
+                  exists(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)) &&
+                  get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.submittedByUid == request.auth.uid
+                ) ||
+                (
+                  existsAfter(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)) &&
+                  getAfter(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.submittedByUid == request.auth.uid
+                )
+              )
+            )
+          );
+        allow delete: if isVerified() && isValidId(announcementId) && docId == 'contact' && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)) &&
+            get(/databases/$(database)/documents/inteqalAnnouncements/$(announcementId)).data.submittedByUid == request.auth.uid
+          ) ||
+          (('ownerUid' in existing()) && existing().ownerUid == request.auth.uid)
+        );
+      }
     }
 
     match /hijriMonthStarts/{monthId} {
@@ -1073,6 +1688,25 @@ service cloud.firestore {
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(monthId);
+    }
+
+    match /shiaOccasions/{occasionId} {
+      allow get: if isValidId(occasionId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(occasionId)
+        && isValidShiaOccasion(incoming(), occasionId)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(occasionId)
+        && isValidShiaOccasion(incoming(), occasionId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(occasionId);
     }
 
     function isValidModerationHistory(data, logId) {
@@ -1115,6 +1749,8 @@ service cloud.firestore {
         && incoming().id == organizerId
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120
         && incoming().organizationName is string && incoming().organizationName.size() >= 1 && incoming().organizationName.size() <= 160
+        && (!('verified' in incoming()) || incoming().verified is bool)
+        && (!('linkedUid' in incoming()) || isValidId(incoming().linkedUid))
         && incoming().status in ['active', 'suspended'];
       allow delete: if isAdmin() && isValidId(organizerId);
     }
@@ -1362,6 +1998,215 @@ service cloud.firestore {
         && incoming().raisedAmount is number && incoming().raisedAmount >= 0
         && incoming().status in ['active', 'completed', 'paused'];
       allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // Community Listing Reports (Auto-flags listing for admin review at 3 reports)
+    function isValidListingReport(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'targetType', 'targetId', 'targetTitle',
+          'reporterUid', 'reason', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'targetType', 'targetId', 'targetTitle', 'targetCity',
+          'reporterUid', 'reporterName', 'reason', 'details',
+          'status', 'resolvedAction', 'resolutionNote', 'resolvedByUid', 'resolvedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == reportId
+        && isValidId(data.id)
+        && data.targetType in ['event', 'inteqal']
+        && isValidId(data.targetId)
+        && data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 160
+        && (!('targetCity' in data) || (data.targetCity is string && data.targetCity.size() <= 80))
+        && isValidId(data.reporterUid)
+        && data.id == (data.targetType + '_' + data.targetId + '_' + data.reporterUid)
+        && (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 120))
+        && data.reason in ['spam', 'wrong_info', 'objectionable', 'other']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.status in ['open', 'resolved', 'dismissed']
+        && (!('resolvedAction' in data) || data.resolvedAction in ['hidden', 'deleted', 'dismissed'])
+        && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 300))
+        && (!('resolvedByUid' in data) || isValidId(data.resolvedByUid))
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        resource.data.reporterUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidListingReport(incoming(), reportId)
+        && incoming().reporterUid == request.auth.uid
+        && isNotBlockedUser()
+        && incoming().status == 'open'
+        && !('resolvedAction' in incoming())
+        && !('resolutionNote' in incoming())
+        && !('resolvedByUid' in incoming())
+        && !('resolvedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().targetType == 'event'
+            && get(/databases/$(database)/documents/events/$(incoming().targetId)).data.status in ['published', 'live']
+            && (
+              get(/databases/$(database)/documents/events/$(incoming().targetId)).data.moderationStatus == 'approved' ||
+              (
+                get(/databases/$(database)/documents/events/$(incoming().targetId)).data.moderationStatus in ['private_live', 'live']
+                && (
+                  get(/databases/$(database)/documents/events/$(incoming().targetId)).data.organizerId == request.auth.uid ||
+                  exists(/databases/$(database)/documents/events/$(incoming().targetId)/invitedUsers/$(request.auth.uid))
+                )
+              )
+            )
+          ) ||
+          (
+            incoming().targetType == 'inteqal'
+            && get(/databases/$(database)/documents/inteqalAnnouncements/$(incoming().targetId)).data.status == 'published'
+            && (
+              !('moderationStatus' in get(/databases/$(database)/documents/inteqalAnnouncements/$(incoming().targetId)).data) ||
+              get(/databases/$(database)/documents/inteqalAnnouncements/$(incoming().targetId)).data.moderationStatus == 'approved'
+            )
+          )
+        );
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidListingReport(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'open'
+        && incoming().status in ['resolved', 'dismissed']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'resolvedAction', 'resolutionNote', 'resolvedByUid', 'resolvedAt', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // Anonymized aggregate stats captured prior to expired listing cleanup / TTL deletion (Zero PII)
+    function isValidExpiredListingStat(data, statId) {
+      return data.keys().hasAll(['id', 'listingType', 'category', 'city', 'date', 'yesCount', 'archivedAt'])
+        && data.keys().hasOnly(['id', 'listingType', 'categoryId', 'category', 'city', 'date', 'yesCount', 'archivedAt'])
+        && data.id == statId
+        && isValidId(data.id)
+        && data.listingType in ['event', 'inteqal']
+        && (!('categoryId' in data) || isValidId(data.categoryId))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.yesCount is int && data.yesCount >= 0
+        && data.archivedAt is timestamp;
+    }
+
+    match /expiredListingStats/{statId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(statId)
+        && isValidExpiredListingStat(incoming(), statId)
+        && incoming().archivedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(statId);
+    }
+
+    function isValidContactRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'targetType', 'targetId', 'targetTitle', 'organizerUid',
+          'requesterUid', 'requesterName', 'message', 'status', 'contactShared',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'targetType', 'targetId', 'targetTitle', 'targetCity',
+          'organizerUid', 'organizerName', 'requesterUid', 'requesterName',
+          'message', 'status', 'replyMessage', 'sharedContactNumber', 'contactShared',
+          'createdAt', 'updatedAt', 'repliedAt'
+        ])
+        && data.id == requestId
+        && isValidId(data.id)
+        && data.targetType in ['event', 'inteqal']
+        && isValidId(data.targetId)
+        && data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 160
+        && (!('targetCity' in data) || (data.targetCity is string && data.targetCity.size() <= 80))
+        && isValidId(data.organizerUid)
+        && (!('organizerName' in data) || (data.organizerName is string && data.organizerName.size() <= 120))
+        && isValidId(data.requesterUid)
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 400
+        && data.status in ['pending', 'replied', 'declined']
+        && (!('replyMessage' in data) || (data.replyMessage is string && data.replyMessage.size() <= 400))
+        && (!('sharedContactNumber' in data) || (data.sharedContactNumber is string && data.sharedContactNumber.size() >= 6 && data.sharedContactNumber.size() <= 24))
+        && data.contactShared is bool
+        && (!data.contactShared || ('sharedContactNumber' in data))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('repliedAt' in data) || data.repliedAt is timestamp);
+    }
+
+    match /contactRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        resource.data.requesterUid == request.auth.uid ||
+        resource.data.organizerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.requesterUid == request.auth.uid ||
+        resource.data.organizerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified()
+        && isNotBlockedUser()
+        && isValidId(requestId)
+        && isValidContactRequest(incoming(), requestId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().organizerUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().contactShared == false
+        && !('replyMessage' in incoming())
+        && !('sharedContactNumber' in incoming())
+        && !('repliedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().targetType == 'event' &&
+            exists(/databases/$(database)/documents/events/$(incoming().targetId)) &&
+            get(/databases/$(database)/documents/events/$(incoming().targetId)).data.organizerId == incoming().organizerUid
+          ) ||
+          (
+            incoming().targetType == 'inteqal' &&
+            exists(/databases/$(database)/documents/inteqalAnnouncements/$(incoming().targetId)) &&
+            get(/databases/$(database)/documents/inteqalAnnouncements/$(incoming().targetId)).data.submittedByUid == incoming().organizerUid
+          )
+        );
+      allow update: if isVerified()
+        && isNotBlockedUser()
+        && isValidId(requestId)
+        && isValidContactRequest(incoming(), requestId)
+        && (isAdmin() || existing().organizerUid == request.auth.uid)
+        && incoming().id == existing().id
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().organizerUid == existing().organizerUid
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['replied', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'replyMessage', 'sharedContactNumber', 'contactShared', 'repliedAt', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(requestId) && (
+        isAdmin() ||
+        existing().requesterUid == request.auth.uid ||
+        existing().organizerUid == request.auth.uid
+      );
     }
   }
 }

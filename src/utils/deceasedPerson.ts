@@ -5,6 +5,7 @@ import type {
   InteqalGender,
   LanguageCode,
 } from '../types';
+import { getEventSubcategoryLabel, isEsalESawabCategoryLike } from './categoryMigration';
 
 export type DeceasedRequirementMode = 'always' | 'conditional' | 'none';
 
@@ -19,10 +20,10 @@ export interface ResolvedDeceasedInfo {
 }
 
 const ALWAYS_DECEASED_CATEGORY_RE =
-  /\b(inteqal|intaqal|funeral|fateha|fatiha|tarheem|chaliswan|chehlum|daswan|beeswan|teeswan|teejah|teeja|barsi|barsī|esal|esale|isal|isale)\b/i;
+  /\b(inteqal|intaqal|funeral|fateha|fatiha|tarheem|chaliswan?|chehlum|daswan|beeswan|teeswan|teejah|teeja|barsi|barsī|esal|esale|isal|isale)\b/i;
 
 const ALWAYS_DECEASED_SUBCATEGORY_RE =
-  /\b(esal|esale|isal|isale|teejah|teeja|soyem|daswan|beeswan|teeswan|chaliswan|chehlum|barsi|barsī|fateha|fatiha|funeral|tarheem|qul)\b/i;
+  /\b(esal|esale|isal|isale|teejah|teeja|soyem|daswan|beeswan|teeswan|chaliswan?|chehlum|barsi|barsī|fateha|fatiha|funeral|tarheem|qul)\b/i;
 
 const CONDITIONAL_DECEASED_SUBCATEGORY_RE = /\b(shahadat|wafat)\b/i;
 
@@ -30,7 +31,7 @@ export function isAlwaysDeceasedCategory(
   cat?: Pick<EventCategory, 'id' | 'name'> | null
 ): boolean {
   if (!cat) return false;
-  if (cat.id === 'cat_intaqal' || cat.id === 'cat_fateha') return true;
+  if (cat.id === 'cat_intaqal' || isEsalESawabCategoryLike(cat.id, cat.name)) return true;
   return ALWAYS_DECEASED_CATEGORY_RE.test((cat.name || '').trim());
 }
 
@@ -67,8 +68,7 @@ export function normalizeDeceasedGender(raw: unknown): InteqalGender | undefined
 export function isFatehaCategoryEvent(
   ev: Pick<CommunityEvent, 'categoryId' | 'categoryName'>
 ): boolean {
-  if (ev.categoryId === 'cat_fateha') return true;
-  return /\b(fateha|fatiha|fatihah)\b/i.test((ev.categoryName || '').trim());
+  return isEsalESawabCategoryLike(ev.categoryId, ev.categoryName);
 }
 
 export function getDeceasedRelationshipLabel(
@@ -82,7 +82,7 @@ export function getDeceasedRelationshipLabel(
   const normalizedGender = normalizeDeceasedGender(gender);
   if (!normalizedGender) return null;
 
-  if (compact && lang === 'en') {
+  if (compact && (lang === 'en' || lang === 'hinglish')) {
     return normalizedGender === 'male' ? `S/o ${cleanFather}` : `D/o ${cleanFather}`;
   }
   if (lang === 'hi') {
@@ -112,6 +112,49 @@ export function getDeceasedGenderLabel(
   return '—';
 }
 
+export interface ResolvedDeceasedInfo {
+  name?: string;
+  fatherName?: string;
+  motherOrFatherName?: string;
+  gender?: InteqalGender;
+  photoUrl?: string;
+  thumbnailUrl?: string;
+  fullPhotoUrl?: string;
+  relationshipLabel: string | null;
+  legacyNeutralFatherLabel: string | null;
+  hasAnyDetails: boolean;
+}
+
+export function resolveEventCardImage(
+  ev: Pick<
+    CommunityEvent,
+    'categoryId' | 'categoryName' | 'imageUrl' | 'thumbnailUrl' | 'imageType' | 'posterUrl' | 'deceasedPhoto'
+  >
+): { cardSrc?: string; detailSrc?: string; imageType: 'landscape' | 'portrait' } {
+  const isFateha = isFatehaCategoryEvent(ev);
+  const full = (ev.imageUrl || (isFateha ? ev.deceasedPhoto : '') || ev.posterUrl || (isFateha ? '' : ev.deceasedPhoto) || '').trim() || undefined;
+  const thumb = (ev.thumbnailUrl || '').trim() || full;
+  const imageType: 'landscape' | 'portrait' =
+    ev.imageType === 'portrait' || ev.imageType === 'landscape'
+      ? ev.imageType
+      : isFateha
+      ? 'portrait'
+      : 'landscape';
+  return { cardSrc: thumb, detailSrc: full, imageType };
+}
+
+export function resolveInteqalCardImage(
+  item: Pick<InteqalAnnouncement, 'imageUrl' | 'thumbnailUrl' | 'photoUrl' | 'imageType'>
+): { cardSrc?: string; detailSrc?: string; imageType: 'portrait' | 'landscape' } {
+  const full = (item.imageUrl || item.photoUrl || '').trim() || undefined;
+  const thumb = (item.thumbnailUrl || '').trim() || full;
+  return {
+    cardSrc: thumb,
+    detailSrc: full,
+    imageType: item.imageType === 'landscape' ? 'landscape' : 'portrait',
+  };
+}
+
 export function hasSavedDeceasedDetails(ev: Partial<CommunityEvent> | null | undefined): boolean {
   if (!ev) return false;
   return Boolean(
@@ -119,6 +162,7 @@ export function hasSavedDeceasedDetails(ev: Partial<CommunityEvent> | null | und
       ev.deceasedFatherName?.trim() ||
       ev.deceasedGender ||
       ev.deceasedPhoto ||
+      ev.imageUrl ||
       ev.fatherName?.trim()
   );
 }
@@ -130,6 +174,8 @@ export function extractEventDeceasedInfo(
     | 'categoryName'
     | 'title'
     | 'posterUrl'
+    | 'imageUrl'
+    | 'thumbnailUrl'
     | 'fatherName'
     | 'deceasedPhoto'
     | 'deceasedGender'
@@ -143,7 +189,9 @@ export function extractEventDeceasedInfo(
   const name = (ev.deceasedName || (isFateha ? ev.title : '') || '').trim() || undefined;
   const fatherName = (ev.deceasedFatherName || ev.fatherName || '').trim() || undefined;
   const gender = normalizeDeceasedGender(ev.deceasedGender ?? ev.gender);
-  const photoUrl = (ev.deceasedPhoto || (isFateha ? ev.posterUrl : '') || '').trim() || undefined;
+  const fullPhotoUrl =
+    (ev.imageUrl || ev.deceasedPhoto || (isFateha ? ev.posterUrl : '') || '').trim() || undefined;
+  const thumbnailUrl = (ev.thumbnailUrl || '').trim() || fullPhotoUrl;
 
   const relationshipLabel = getDeceasedRelationshipLabel(gender, fatherName, lang, isFateha);
   const legacyNeutralFatherLabel =
@@ -158,22 +206,29 @@ export function extractEventDeceasedInfo(
   return {
     name,
     fatherName,
+    motherOrFatherName: fatherName,
     gender,
-    photoUrl,
+    photoUrl: thumbnailUrl,
+    thumbnailUrl,
+    fullPhotoUrl,
     relationshipLabel,
     legacyNeutralFatherLabel,
-    hasAnyDetails: Boolean(name || fatherName || gender || photoUrl),
+    hasAnyDetails: Boolean(name || fatherName || gender || fullPhotoUrl),
   };
 }
 
 export function extractInteqalDeceasedInfo(
-  item: Pick<InteqalAnnouncement, 'deceasedName' | 'fatherName' | 'gender' | 'photoUrl'>,
+  item: Pick<
+    InteqalAnnouncement,
+    'deceasedName' | 'fatherName' | 'motherOrFatherName' | 'gender' | 'photoUrl' | 'imageUrl' | 'thumbnailUrl'
+  >,
   lang: LanguageCode = 'en'
 ): ResolvedDeceasedInfo {
   const name = (item.deceasedName || '').trim() || undefined;
-  const fatherName = (item.fatherName || '').trim() || undefined;
+  const fatherName = (item.motherOrFatherName || item.fatherName || '').trim() || undefined;
   const gender = normalizeDeceasedGender(item.gender);
-  const photoUrl = (item.photoUrl || '').trim() || undefined;
+  const fullPhotoUrl = (item.imageUrl || item.photoUrl || '').trim() || undefined;
+  const thumbnailUrl = (item.thumbnailUrl || '').trim() || fullPhotoUrl;
   const relationshipLabel = getDeceasedRelationshipLabel(gender, fatherName, lang, true);
   const legacyNeutralFatherLabel =
     !relationshipLabel && fatherName
@@ -187,10 +242,53 @@ export function extractInteqalDeceasedInfo(
   return {
     name,
     fatherName,
+    motherOrFatherName: fatherName,
     gender,
-    photoUrl,
+    photoUrl: thumbnailUrl,
+    thumbnailUrl,
+    fullPhotoUrl,
     relationshipLabel,
     legacyNeutralFatherLabel,
-    hasAnyDetails: Boolean(name || fatherName || gender || photoUrl),
+    hasAnyDetails: Boolean(name || fatherName || gender || fullPhotoUrl),
   };
+}
+
+export function formatInteqalShareText(params: {
+  item: InteqalAnnouncement;
+  formattedJanazaTime: string;
+  formattedBurialDate: string;
+  shareUrl: string;
+}): string {
+  const { item, formattedJanazaTime, formattedBurialDate, shareUrl } = params;
+  const prefix = item.gender === 'female' ? 'Marhooma' : 'Marhoom';
+  const parent = (item.motherOrFatherName || item.fatherName || '').trim();
+  const janazaVenue = item.janazaPlace?.trim() || item.city;
+  const lines = [
+    'إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ',
+    `Inteqal Announcement: ${prefix} ${item.deceasedName}${parent ? ` (${item.gender === 'female' ? 'D/o' : 'S/o'} ${parent})` : ''}`,
+    `Namaz-e-Janaza: ${formattedBurialDate} at ${formattedJanazaTime} · ${janazaVenue}`,
+    `Qabristan: ${item.graveyardName}, ${item.city}`,
+    shareUrl,
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
+export function formatFatehaShareText(params: {
+  event: CommunityEvent;
+  formattedDate: string;
+  formattedTime?: string;
+  shareUrl: string;
+}): string {
+  const { event, formattedDate, formattedTime, shareUrl } = params;
+  const subType = getEventSubcategoryLabel(event) || 'Esal E Sawab';
+  const deceased = (event.deceasedName || event.title).trim();
+  const location = [event.venueName, event.city].filter(Boolean).join(', ');
+  const lines = [
+    'إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ',
+    `${subType}: ${deceased}`,
+    `Date & Time: ${formattedDate}${formattedTime ? ` · ${formattedTime}` : ''}`,
+    ...(location ? [`Location: ${location}`] : []),
+    shareUrl,
+  ];
+  return lines.filter(Boolean).join('\n');
 }

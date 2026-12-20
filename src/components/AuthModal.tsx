@@ -19,6 +19,7 @@ import {
   KeyRound,
   Lock,
   Mail,
+  MapPin,
   Phone,
   RefreshCw,
   ShieldAlert,
@@ -26,7 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import { auth, googleProvider, isFirebaseUserVerified } from '../firebase';
-import type { LanguageCode, UserGender } from '../types';
+import type { CityItem, LanguageCode, UserGender } from '../types';
+import { INITIAL_CITIES } from '../data/seedData';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { AuthScreenMode } from '../utils/headerConfig';
 
@@ -64,7 +66,10 @@ function normalizeE164Phone(dialCode: string, rawNumber: string): string | null 
   return /^\+[1-9]\d{6,14}$/.test(combined) ? combined : null;
 }
 
-function mapFirebaseAuthError(err: unknown, context: 'email' | 'phone' | 'google' = 'email'): string {
+function mapFirebaseAuthError(
+  err: unknown,
+  context: 'email-login' | 'email-register' | 'phone' | 'google' = 'email-login'
+): string {
   const code = (err as { code?: string })?.code || '';
   switch (code) {
     case 'auth/operation-not-allowed':
@@ -75,13 +80,15 @@ function mapFirebaseAuthError(err: unknown, context: 'email' | 'phone' | 'google
     case 'auth/email-already-in-use':
       return 'An account with this email already exists. Please sign in instead.';
     case 'auth/invalid-email':
-      return 'Please enter a valid email address.';
+      return context === 'email-login'
+        ? 'Email ya password galat hai'
+        : 'Please enter a valid email address.';
     case 'auth/weak-password':
       return 'Password must be at least 6 characters long.';
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Incorrect email or password. Please check your details or reset your password.';
+      return 'Email ya password galat hai';
     case 'auth/invalid-phone-number':
     case 'auth/missing-phone-number':
       return 'Please enter a valid mobile number with country code.';
@@ -110,8 +117,10 @@ function mapFirebaseAuthError(err: unknown, context: 'email' | 'phone' | 'google
 interface AuthModalProps {
   lang: LanguageCode;
   defaultCity: string;
+  cities?: CityItem[];
   initialMode?: 'login' | 'register';
   onScreenChange?: (screen: AuthScreenMode) => void;
+  onBrowseAsGuest?: () => void;
   onClose: () => void;
   onAuthenticated: () => void;
 }
@@ -127,17 +136,29 @@ type ModalMode =
 export function AuthModal({
   lang,
   defaultCity,
+  cities,
   initialMode = 'login',
   onScreenChange,
+  onBrowseAsGuest,
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
   const t = TRANSLATIONS[lang];
+  const cityOptions = (cities && cities.length > 0 ? cities : INITIAL_CITIES).filter(
+    (c) => c.isActive !== false
+  );
+  const resolvedDefaultCity = cityOptions.some((c) => c.name === 'Mumbai')
+    ? 'Mumbai'
+    : cityOptions[0]?.name || defaultCity || 'Mumbai';
+
   const [mode, setMode] = useState<ModalMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
+  const [registerCity, setRegisterCity] = useState(resolvedDefaultCity);
 
   const [dialCode, setDialCode] = useState('+91');
   const [phoneInput, setPhoneInput] = useState('');
@@ -148,6 +169,7 @@ export function AuthModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrorMsg, setFieldErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
 
@@ -186,9 +208,14 @@ export function AuthModal({
 
   const switchMode = (next: ModalMode) => {
     setMode(next);
+    setSubmitting(false);
     setErrorMsg(null);
+    setFieldErrorMsg(null);
     setInfoMsg(null);
     setShowPassword(false);
+    setShowConfirmPassword(false);
+    setPassword('');
+    setConfirmPassword('');
     if (next !== 'phone-login' && next !== 'phone-register') {
       setPhoneStep('enter-phone');
       setOtpCode('');
@@ -197,11 +224,16 @@ export function AuthModal({
     }
   };
 
-  const persistPendingProfile = (uid: string, name: string, mobileNumber: string) => {
+  const persistPendingProfile = (
+    uid: string,
+    name: string,
+    mobileNumber: string,
+    cityName = resolvedDefaultCity
+  ) => {
     const pending: PendingManualProfile = {
       displayName: name,
       mobileNumber,
-      city: defaultCity || 'Mumbai',
+      city: cityName || 'Mumbai',
       gender: 'prefer_not_to_say',
       preferredLanguage: lang,
     };
@@ -214,6 +246,7 @@ export function AuthModal({
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
+    setFieldErrorMsg(null);
     setInfoMsg(null);
     setSubmitting(true);
     try {
@@ -230,18 +263,27 @@ export function AuthModal({
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setFieldErrorMsg(null);
     setInfoMsg(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFieldErrorMsg('Email ya password galat hai');
+      return;
+    }
     setSubmitting(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
       if (!isFirebaseUserVerified(cred.user)) {
-        setVerificationPendingEmail(cred.user.email || email.trim());
+        setVerificationPendingEmail(cred.user.email || trimmedEmail);
         return;
       }
       onAuthenticated();
       onClose();
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, 'email'));
+      setFieldErrorMsg(mapFirebaseAuthError(err, 'email-login'));
     } finally {
       setSubmitting(false);
     }
@@ -250,21 +292,31 @@ export function AuthModal({
   const handleEmailRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setFieldErrorMsg(null);
     setInfoMsg(null);
     const cleanName = displayName.trim();
+    const trimmedEmail = email.trim();
     if (cleanName.length < 2) {
-      setErrorMsg('Please enter your full name.');
+      setFieldErrorMsg('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFieldErrorMsg('Please enter a valid email address.');
       return;
     }
     if (password.length < 6) {
-      setErrorMsg(t.auth.passwordHint);
+      setFieldErrorMsg(t.auth.passwordHint);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFieldErrorMsg('Password aur Confirm Password match nahi kar rahe.');
       return;
     }
     setSubmitting(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       await updateProfile(cred.user, { displayName: cleanName });
-      persistPendingProfile(cred.user.uid, cleanName, '');
+      persistPendingProfile(cred.user.uid, cleanName, '', registerCity || 'Mumbai');
 
       try {
         await sendEmailVerification(cred.user);
@@ -272,9 +324,9 @@ export function AuthModal({
         // Non-fatal if rate-limited; user can tap resend
       }
 
-      setVerificationPendingEmail(cred.user.email || email.trim());
+      setVerificationPendingEmail(cred.user.email || trimmedEmail);
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, 'email'));
+      setFieldErrorMsg(mapFirebaseAuthError(err, 'email-register'));
     } finally {
       setSubmitting(false);
     }
@@ -385,7 +437,7 @@ export function AuthModal({
       await sendPasswordResetEmail(auth, email.trim());
       setMode('reset-success');
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, 'email'));
+      setErrorMsg(mapFirebaseAuthError(err, 'email-register'));
     } finally {
       setSubmitting(false);
     }
@@ -400,7 +452,7 @@ export function AuthModal({
       await sendEmailVerification(auth.currentUser);
       setInfoMsg(t.auth.verifyResent);
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, 'email'));
+      setErrorMsg(mapFirebaseAuthError(err, 'email-register'));
     } finally {
       setSubmitting(false);
     }
@@ -421,7 +473,7 @@ export function AuthModal({
         setErrorMsg(t.auth.verifyStillPending);
       }
     } catch (err) {
-      setErrorMsg(mapFirebaseAuthError(err, 'email'));
+      setErrorMsg(mapFirebaseAuthError(err, 'email-register'));
     } finally {
       setSubmitting(false);
     }
@@ -468,7 +520,7 @@ export function AuthModal({
         {/* Persistent invisible reCAPTCHA mount for Firebase Phone Auth */}
         <div ref={recaptchaContainerRef} className="hidden" aria-hidden="true" />
 
-        {/* Header with Shia Updates Brand Lockup */}
+        {/* Header with Welcome-style Green Shia Updates Logo */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             {showBackArrow && (
@@ -483,22 +535,19 @@ export function AuthModal({
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="min-w-0 space-y-1.5">
-              <div className="inline-flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-[#075B45] border border-[#BD984B]/50 flex items-center justify-center shrink-0 shadow-xs">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[15.5px] h-[15.5px] text-[#BD984B]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-                  </svg>
-                </span>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#755718]">
-                  {t.appName}
-                </span>
-              </div>
+            <div className="min-w-0 space-y-2">
+              <picture className="block">
+                <source srcSet="/assets/shia-updates-logo-green.webp" type="image/webp" />
+                <img
+                  src="/assets/aistudio/512-512-green-text-icon_90ad226a.png"
+                  alt="Shia Updates"
+                  width={512}
+                  height={512}
+                  loading="eager"
+                  decoding="sync"
+                  className="w-16 sm:w-[72px] h-auto object-contain select-none"
+                />
+              </picture>
               <h2 className="text-2xl font-bold text-[#075B45] tracking-tight leading-tight">
                 {headingTitle}
               </h2>
@@ -794,6 +843,19 @@ export function AuthModal({
                 <span>{t.actions.signInGoogle}</span>
               </button>
 
+              {onBrowseAsGuest && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    data-compact-icon="true"
+                    onClick={onBrowseAsGuest}
+                    className="inline-flex items-center justify-center min-h-[38px] px-3 py-1 text-xs sm:text-sm font-semibold text-[#075B45] hover:text-[#043D2E] hover:underline underline-offset-4 cursor-pointer transition-colors"
+                  >
+                    Bina login ke events dekhein
+                  </button>
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={submitting}
@@ -816,7 +878,7 @@ export function AuthModal({
             </div>
 
             {mode === 'login' ? (
-              <form onSubmit={handleEmailLogin} className="space-y-3.5 text-sm">
+              <form onSubmit={handleEmailLogin} noValidate className="space-y-3.5 text-sm">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-[#263238]">
                     {t.auth.emailLabel}
@@ -827,7 +889,10 @@ export function AuthModal({
                       type="email"
                       required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
                       placeholder="name@example.com"
                       className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
                     />
@@ -835,14 +900,15 @@ export function AuthModal({
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-[#263238]">
                       {t.auth.passwordLabel}
                     </label>
                     <button
                       type="button"
+                      data-compact-icon="true"
                       onClick={() => switchMode('forgot-password')}
-                      className="text-xs font-medium text-[#075B45] hover:underline cursor-pointer"
+                      className="text-sm font-semibold text-[#075B45] hover:text-[#043D2E] underline underline-offset-4 cursor-pointer min-h-[36px] inline-flex items-center px-1"
                     >
                       {t.auth.forgotPassword}
                     </button>
@@ -853,27 +919,40 @@ export function AuthModal({
                       type={showPassword ? 'text' : 'password'}
                       required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
                       placeholder="••••••••"
-                      className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="w-9 h-9 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
 
+                {fieldErrorMsg && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800 flex items-start gap-2 leading-snug"
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                    <span>{fieldErrorMsg}</span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
+                  disabled={submitting || !email.trim() || !password}
+                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:bg-[#075B45]/40 disabled:text-[#FAF7F0]/85 disabled:hover:bg-[#075B45]/40 disabled:cursor-not-allowed disabled:shadow-none transition-colors shadow-xs"
                 >
-                  {submitting ? 'Signing in...' : t.auth.loginButton}
+                  {submitting ? 'Signing in...' : 'Log in'}
                 </button>
 
                 <p className="text-center text-xs sm:text-sm text-[#4E5B61] pt-1">
@@ -888,10 +967,10 @@ export function AuthModal({
                 </p>
               </form>
             ) : (
-              <form onSubmit={handleEmailRegister} className="space-y-3.5 text-sm">
+              <form onSubmit={handleEmailRegister} noValidate className="space-y-3.5 text-sm">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-[#263238]">
-                    {t.profile.fullName} *
+                    Name *
                   </label>
                   <div className="relative">
                     <UserIcon className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -899,7 +978,10 @@ export function AuthModal({
                       type="text"
                       required
                       value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
+                      onChange={(e) => {
+                        setDisplayName(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
                       placeholder="Ali Rizvi"
                       className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
                     />
@@ -908,7 +990,7 @@ export function AuthModal({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-[#263238]">
-                    {t.auth.emailLabel} *
+                    Email *
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -916,7 +998,10 @@ export function AuthModal({
                       type="email"
                       required
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
                       placeholder="name@example.com"
                       className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
                     />
@@ -925,7 +1010,32 @@ export function AuthModal({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-[#263238]">
-                    {t.auth.passwordLabel} *
+                    City *
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      required
+                      aria-label="City"
+                      value={registerCity}
+                      onChange={(e) => {
+                        setRegisterCity(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
+                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                    >
+                      {cityOptions.map((cityItem) => (
+                        <option key={cityItem.id} value={cityItem.name}>
+                          {cityItem.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#263238]">
+                    Password *
                   </label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -934,25 +1044,80 @@ export function AuthModal({
                       required
                       minLength={6}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
                       placeholder={t.auth.passwordHint}
-                      className="w-full h-11 pl-10 pr-11 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="w-9 h-9 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
 
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#263238]">
+                    Confirm Password *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        if (fieldErrorMsg) setFieldErrorMsg(null);
+                      }}
+                      placeholder="Re-enter your password"
+                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                      }
+                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {fieldErrorMsg && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800 flex items-start gap-2 leading-snug"
+                  >
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                    <span>{fieldErrorMsg}</span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
+                  disabled={
+                    submitting ||
+                    !displayName.trim() ||
+                    !email.trim() ||
+                    !registerCity ||
+                    !password ||
+                    !confirmPassword
+                  }
+                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:bg-[#075B45]/40 disabled:text-[#FAF7F0]/85 disabled:hover:bg-[#075B45]/40 disabled:cursor-not-allowed disabled:shadow-none transition-colors shadow-xs"
                 >
                   {submitting ? 'Creating account...' : t.auth.registerButton}
                 </button>

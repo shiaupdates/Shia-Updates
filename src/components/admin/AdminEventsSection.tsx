@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -12,23 +12,30 @@ import {
   Mic,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
-import type {
-  AudienceType,
-  CityItem,
-  CommunityEvent,
-  EventCategory,
-  EventPaymentStatus,
-  EventStatus,
-  OrganizerProfile,
-  ParkingAvailability,
-  PreacherProfile,
-  PricingRuleRecord,
+import {
+  BLUEPRINT_LIMITS,
+  type AudienceType,
+  type CityItem,
+  type CleanupExpiredResult,
+  type CommunityEvent,
+  type ContactVisibility,
+  type EventCategory,
+  type EventPaymentStatus,
+  type EventStatus,
+  type ExpiredListingStat,
+  type InteqalAnnouncement,
+  type OrganizerProfile,
+  type EventParkingAvailability,
+  type PreacherProfile,
+  type PricingRuleRecord,
 } from '../../types';
 import { POSTER_PRESETS, resolveCategorySubcategories } from '../../data/seedData';
 import { WORLDWIDE_COUNTRIES } from '../../data/adminSeedData';
@@ -38,9 +45,29 @@ import {
   exportRowsToCsv,
   formatReadableDate,
   formatTime12h,
-  getTodayDateStr,
-  isPastEvent,
 } from '../../utils/formatters';
+import {
+  formatEventScheduleDeadline,
+  getEventEndDateTimeMs,
+  getEventExpireAtMs,
+  isEventEnded,
+  isEventExpiredForCleanup,
+} from '../../utils/eventExpiry';
+import { formatIstDateTimeLabel, isInteqalExpired } from '../../utils/inteqalExpiry';
+import {
+  extractInteqalDeceasedInfo,
+  resolveEventCardImage,
+  resolveInteqalCardImage,
+} from '../../utils/deceasedPerson';
+import {
+  fetchListingPrivateContact,
+  fetchPrivateContactsMap,
+} from '../../services/firestoreService';
+import {
+  getContactVisibilityLabel,
+  normalizeContactVisibility,
+} from '../../utils/contactPrivacy';
+import { ContactPrivacySelector } from '../ContactPrivacySelector';
 import { UniversalImageUploader } from '../UniversalImageUploader';
 import { GoogleMapsLocationPicker } from '../GoogleMapsLocationPicker';
 import { DeleteConfirmationDialog } from '../DeleteConfirmationDialog';
@@ -55,6 +82,12 @@ import {
   validateNonFatehaEndDate,
   validateNonFatehaStartDate,
 } from '../../utils/eventDateValidation';
+import {
+  getEventSubcategoryLabel,
+  isEsalESawabCategoryLike,
+  normalizeEventAudienceType,
+  normalizeEventCategoryFields,
+} from '../../utils/categoryMigration';
 import {
   AdminPaginationBar,
   formatAdminTimestamp,
@@ -71,9 +104,13 @@ interface AdminEventsSectionProps {
   organizers: OrganizerProfile[];
   preachers: PreacherProfile[];
   pricingRules: PricingRuleRecord[];
+  inteqalAnnouncements?: InteqalAnnouncement[];
+  expiredListingStats?: ExpiredListingStat[];
   adminUid: string;
   canViewFinancials: boolean;
   initialViewMode?: 'list' | 'create';
+  initialStatusTab?: EventFilterTab;
+  statusSyncKey?: number;
   selectedEventForDetails?: CommunityEvent | null;
   onClearSelectedDetails?: () => void;
   onSaveFullEvent: (
@@ -82,15 +119,23 @@ interface AdminEventsSectionProps {
   ) => Promise<void>;
   onUpdateModeration: (
     eventId: string,
-    updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus'>>
+    updates: Partial<Pick<CommunityEvent, 'status' | 'moderationStatus' | 'rejectionReason'>>
+  ) => Promise<void>;
+  onModerateInteqal?: (
+    announcementId: string,
+    moderationStatus: 'approved' | 'rejected'
   ) => Promise<void>;
   onExtendListing: (ev: CommunityEvent, extraDays: number) => Promise<void>;
   onDeleteEvent: (eventId: string) => Promise<void>;
+  onCleanupExpired?: () => Promise<CleanupExpiredResult>;
   onOpenLegacyForm?: (ev?: CommunityEvent) => void;
 }
 
-type EventFilterTab =
+export type EventFilterTab =
   | 'all'
+  | 'today'
+  | 'pending'
+  | 'rejected'
   | 'published'
   | 'upcoming'
   | 'active'
@@ -104,8 +149,7 @@ type DurationPreset = '1' | '3' | '5' | '10' | '40' | '45' | 'custom';
 
 function isFatehaCategory(cat?: EventCategory): boolean {
   if (!cat) return false;
-  if (cat.id === 'cat_fateha') return true;
-  return /\b(fateha|fatiha|fatihah)\b/i.test(cat.name.trim());
+  return isEsalESawabCategoryLike(cat.id, cat.name);
 }
 
 function isParkingVisibleForCategory(cat?: EventCategory): boolean {
@@ -123,6 +167,7 @@ function isParkingVisibleForCategory(cat?: EventCategory): boolean {
       'cat_intaqal',
       'cat_inteqal',
       'cat_dastarkhwan',
+      'cat_ramzan',
       'cat_sehri',
       'cat_iftar',
     ].includes(id)
@@ -146,12 +191,15 @@ function isParkingVisibleForCategory(cat?: EventCategory): boolean {
     'intaqal',
     'dastarkhan',
     'dastarkhwan',
+    'ramzan',
+    'ramadan',
     'sehri',
     'iftar',
+    'iftaar',
   ].includes(normalized);
 }
 
-function formatParkingLabelForAdmin(val?: ParkingAvailability): string {
+function formatParkingLabelForAdmin(val?: EventParkingAvailability): string {
   if (val === 'two_wheeler') return 'Two-Wheeler';
   if (val === 'two_and_four_wheeler') return 'Both Two and Four-Wheeler';
   if (val === 'not_available') return 'Parking Not Available';
@@ -165,17 +213,34 @@ export function AdminEventsSection({
   organizers,
   preachers,
   pricingRules,
+  inteqalAnnouncements = [],
+  expiredListingStats = [],
   adminUid,
   canViewFinancials,
   initialViewMode = 'list',
+  initialStatusTab = 'all',
+  statusSyncKey = 0,
   selectedEventForDetails = null,
   onClearSelectedDetails,
   onSaveFullEvent,
   onUpdateModeration,
+  onModerateInteqal,
   onExtendListing,
   onDeleteEvent,
+  onCleanupExpired,
 }: AdminEventsSectionProps) {
   const today = getIstTodayDateStr();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupResult, setCleanupResult] = useState<CleanupExpiredResult | null>(null);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [viewMode, setViewMode] = useState<'list' | 'create' | 'edit' | 'details' | 'preview'>(
     selectedEventForDetails ? 'details' : initialViewMode
@@ -184,11 +249,100 @@ export function AdminEventsSection({
   const [deleteTarget, setDeleteTarget] = useState<CommunityEvent | null>(null);
   const [extendingEvent, setExtendingEvent] = useState<CommunityEvent | null>(null);
   const [extendDays, setExtendDays] = useState<number>(3);
+  const [rejectModalTarget, setRejectModalTarget] = useState<CommunityEvent | null>(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState('');
+  const [submittingReject, setSubmittingReject] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const openRejectModal = (ev: CommunityEvent) => {
+    setRejectModalTarget(ev);
+    setRejectReasonInput(ev.rejectionReason || '');
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectModalTarget || submittingReject) return;
+    const trimmedReason = rejectReasonInput.trim().slice(0, 300);
+    setSubmittingReject(true);
+    try {
+      await onUpdateModeration(rejectModalTarget.id, {
+        moderationStatus: 'rejected',
+        rejectionReason: trimmedReason,
+      });
+      setActiveEvent((prev) =>
+        prev && prev.id === rejectModalTarget.id
+          ? {
+              ...prev,
+              moderationStatus: 'rejected',
+              ...(trimmedReason ? { rejectionReason: trimmedReason } : { rejectionReason: undefined }),
+            }
+          : prev
+      );
+      setRejectModalTarget(null);
+      setRejectReasonInput('');
+    } finally {
+      setSubmittingReject(false);
+    }
+  };
+
+  const rejectReasonModal = rejectModalTarget ? (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl border border-[#E5DFCF] w-full max-w-md p-5 space-y-4 shadow-xl">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[#252525]">Reject Listing</h3>
+            <p className="text-xs text-[#5B666B] mt-0.5">
+              Provide a short reason for rejecting <strong>{rejectModalTarget.title}</strong> (shown to the creator).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRejectModalTarget(null)}
+            className="p-1 rounded-lg hover:bg-[#FAF8F1] text-[#5B666B] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[#252525]">
+            Rejection Reason (Optional)
+          </label>
+          <textarea
+            rows={3}
+            maxLength={300}
+            value={rejectReasonInput}
+            onChange={(e) => setRejectReasonInput(e.target.value)}
+            placeholder="e.g. Incomplete venue details or duplicate listing..."
+            className="w-full p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+          />
+          <div className="text-[11px] text-[#5B666B] text-right tabular-nums">
+            {rejectReasonInput.length}/300
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={submittingReject}
+            onClick={() => setRejectModalTarget(null)}
+            className="h-9 px-3.5 rounded-xl border border-[#E5DFCF] text-xs font-semibold cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={submittingReject}
+            onClick={() => void handleConfirmReject()}
+            className="h-9 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+          >
+            {submittingReject ? 'Rejecting...' : 'Reject Listing'}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   // Filters & Sorting & Pagination
-  const [statusTab, setStatusTab] = useState<EventFilterTab>('all');
+  const [statusTab, setStatusTab] = useState<EventFilterTab>(initialStatusTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
@@ -200,14 +354,27 @@ export function AdminEventsSection({
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 8;
 
+  useEffect(() => {
+    if (!statusSyncKey) return;
+    setStatusTab(initialStatusTab);
+    setPage(1);
+    setViewMode(selectedEventForDetails ? 'details' : initialViewMode);
+  }, [statusSyncKey, initialStatusTab, initialViewMode, selectedEventForDetails]);
+
   // Create / Edit Form State
   const [formId, setFormId] = useState('');
   const [title, setTitle] = useState('');
   const [purpose, setPurpose] = useState('');
-  const [categoryId, setCategoryId] = useState(categories[0]?.id || 'cat_majlis');
+  const [categoryId, setCategoryId] = useState('');
   const [subcategory, setSubcategory] = useState('');
+  const [subcategoryCustomName, setSubcategoryCustomName] = useState('');
   const [description, setDescription] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [imageType, setImageType] = useState<'landscape' | 'portrait'>('landscape');
+  const [rawSourcePhoto, setRawSourcePhoto] = useState<{ src: string; fileName: string; isObjectUrl?: boolean } | null>(null);
+  const [cropRequest, setCropRequest] = useState<{ requestId: number; src: string; fileName: string } | null>(null);
+  const cropReqCounterRef = useRef(0);
   const [durationPreset, setDurationPreset] = useState<DurationPreset>('1');
   const [durationDays, setDurationDays] = useState<number>(1);
   const [eventDate, setEventDate] = useState(today);
@@ -215,10 +382,27 @@ export function AdminEventsSection({
   const [expiredDate, setExpiredDate] = useState(today);
   const [startTime, setStartTime] = useState('19:30');
   const [endTime, setEndTime] = useState('');
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [audienceType, setAudienceType] = useState<AudienceType>('both');
   const [organizerId, setOrganizerId] = useState(adminUid);
   const [organizerName, setOrganizerName] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  const [contactVisibility, setContactVisibility] = useState<ContactVisibility>('hidden');
+  const [eventContactsMap, setEventContactsMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    const rows = events.map((ev) => ({
+      id: ev.id,
+      legacyContact: ev.contactNumber,
+    }));
+    void fetchPrivateContactsMap('event', rows).then((map) => {
+      if (active) setEventContactsMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [events]);
   const [selectedPreacherIds, setSelectedPreacherIds] = useState<string[]>([]);
   const [preacherSearch, setPreacherSearch] = useState('');
   const [customPreacherName, setCustomPreacherName] = useState('');
@@ -235,7 +419,7 @@ export function AdminEventsSection({
   const [foodAvailable, setFoodAvailable] = useState(false);
   const [foodServiceType, setFoodServiceType] = useState<'Dine In' | 'Take Away' | 'Dine In & Take Away'>('Dine In');
   const [foodDetails, setFoodDetails] = useState('');
-  const [parkingAvailability, setParkingAvailability] = useState<ParkingAvailability | ''>('');
+  const [parkingAvailability, setParkingAvailability] = useState<EventParkingAvailability | ''>('');
   const [seatingDetails, setSeatingDetails] = useState('');
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [attendanceEnabled, setAttendanceEnabled] = useState(true);
@@ -243,7 +427,7 @@ export function AdminEventsSection({
   const [paymentStatus, setPaymentStatus] = useState<EventPaymentStatus>('exempt');
 
   const selectedCategoryObj = useMemo(
-    () => categories.find((c) => c.id === categoryId) || categories[0],
+    () => (categoryId ? categories.find((c) => c.id === categoryId) : undefined),
     [categories, categoryId]
   );
 
@@ -251,7 +435,10 @@ export function AdminEventsSection({
   const showParkingField = !isFatehaSelected && isParkingVisibleForCategory(selectedCategoryObj);
 
   const availableSubcategories = useMemo(
-    () => resolveCategorySubcategories(selectedCategoryObj).filter((s) => s.isActive),
+    () =>
+      selectedCategoryObj
+        ? resolveCategorySubcategories(selectedCategoryObj).filter((s) => s.isActive)
+        : [],
     [selectedCategoryObj]
   );
 
@@ -273,10 +460,18 @@ export function AdminEventsSection({
     setFormId('');
     setTitle('');
     setPurpose('');
-    setCategoryId(categories[0]?.id || 'cat_majlis');
+    setCategoryId('');
     setSubcategory('');
+    setSubcategoryCustomName('');
     setDescription('');
     setPosterUrl('');
+    setThumbnailUrl('');
+    setImageType('landscape');
+    if (rawSourcePhoto?.isObjectUrl) {
+      URL.revokeObjectURL(rawSourcePhoto.src);
+    }
+    setRawSourcePhoto(null);
+    setCropRequest(null);
     setDurationPreset('1');
     setDurationDays(1);
     setEventDate(today);
@@ -284,10 +479,12 @@ export function AdminEventsSection({
     setExpiredDate(today);
     setStartTime('19:30');
     setEndTime('');
+    setRepeatWeekly(false);
     setAudienceType('both');
     setOrganizerId(adminUid);
     setOrganizerName('');
     setContactNumber('');
+    setContactVisibility('hidden');
     setSelectedPreacherIds([]);
     setPreacherSearch('');
     setCustomPreacherName('');
@@ -316,13 +513,23 @@ export function AdminEventsSection({
   };
 
   const openEditScreen = (ev: CommunityEvent, duplicate = false) => {
+    const normalizedCat = normalizeEventCategoryFields(ev);
+    const evIsFateha = isFatehaCategoryLike(normalizedCat.categoryId, normalizedCat.categoryName);
     setFormId(duplicate ? '' : ev.id);
     setTitle(duplicate ? `${ev.title} (Copy)` : ev.title);
     setPurpose(ev.purpose || '');
-    setCategoryId(ev.categoryId);
-    setSubcategory(ev.subcategory || '');
+    setCategoryId(normalizedCat.categoryId);
+    setSubcategory(normalizedCat.subcategory || '');
+    setSubcategoryCustomName(ev.subcategoryCustomName || '');
     setDescription(ev.description);
-    setPosterUrl(ev.posterUrl || '');
+    setPosterUrl(ev.imageUrl || ev.posterUrl || (evIsFateha ? ev.deceasedPhoto || '' : ''));
+    setThumbnailUrl(ev.thumbnailUrl || '');
+    setImageType(ev.imageType || (evIsFateha ? 'portrait' : 'landscape'));
+    if (rawSourcePhoto?.isObjectUrl) {
+      URL.revokeObjectURL(rawSourcePhoto.src);
+    }
+    setRawSourcePhoto(null);
+    setCropRequest(null);
     const dDays = ev.durationDays || ev.fatehaDays || 1;
     setDurationDays(dDays);
     setDurationPreset(
@@ -337,10 +544,18 @@ export function AdminEventsSection({
     setExpiredDate(ev.expiredDate || '');
     setStartTime(ev.startTime || '19:30');
     setEndTime(ev.endTime || '');
-    setAudienceType(ev.audienceType);
+    setRepeatWeekly(duplicate ? false : Boolean(ev.repeatWeekly));
+    setAudienceType(normalizeEventAudienceType(ev.audienceType));
     setOrganizerId(ev.organizerId || adminUid);
     setOrganizerName(ev.organizerName || '');
-    setContactNumber(ev.contactNumber);
+    const knownContact = ev.contactNumber || eventContactsMap[ev.id] || '';
+    setContactNumber(knownContact);
+    setContactVisibility(normalizeContactVisibility(ev));
+    if (!knownContact) {
+      void fetchListingPrivateContact('event', ev.id).then((num) => {
+        if (num) setContactNumber(num);
+      });
+    }
     setSelectedPreacherIds(ev.preacherIds || []);
     setCustomPreacherName(ev.preacherName || '');
     setCountry(ev.country || 'India');
@@ -363,7 +578,13 @@ export function AdminEventsSection({
         : 'Dine In'
     );
     setFoodDetails(ev.foodDetails || '');
-    setParkingAvailability(ev.parkingAvailability || '');
+    setParkingAvailability(
+      ev.parkingAvailability === 'two_wheeler' ||
+        ev.parkingAvailability === 'two_and_four_wheeler' ||
+        ev.parkingAvailability === 'not_available'
+        ? ev.parkingAvailability
+        : ''
+    );
     setSeatingDetails(ev.seatingDetails || '');
     setAdditionalInfo(ev.additionalInfo || '');
     setAttendanceEnabled(ev.attendanceEnabled !== false);
@@ -400,28 +621,38 @@ export function AdminEventsSection({
         ? [foodServiceType, foodDetails.trim()].filter(Boolean).join(' · ')
         : '';
 
+    const cleanSubcategory = subcategory.trim();
+    const cleanSubcategoryCustomName =
+      cleanSubcategory === 'Other' ? subcategoryCustomName.trim().slice(0, BLUEPRINT_LIMITS.subcategoryCustomNameMax) : '';
+
     return {
       id: formId,
       title: title.trim(),
       purpose: purpose.trim(),
       categoryId,
       categoryName: selectedCategoryObj?.name || 'Majlis',
-      subcategory: subcategory.trim() || undefined,
+      subcategory: cleanSubcategory || undefined,
+      ...(cleanSubcategoryCustomName ? { subcategoryCustomName: cleanSubcategoryCustomName } : {}),
       description: description.trim(),
       posterUrl: posterUrl.trim() || undefined,
+      imageUrl: posterUrl.trim() || undefined,
+      thumbnailUrl: thumbnailUrl.trim() || undefined,
+      imageType: isFatehaSelected ? 'portrait' : imageType,
       audienceType: isFatehaSelected ? 'both' : audienceType,
       eventDate,
       endDate: isFatehaSelected ? endDate || eventDate : endDate.trim() || undefined,
       ...(isFatehaSelected ? { expiredDate: expiredDate.trim() } : {}),
       durationDays,
       listingExpiresAt: endDate.trim() || eventDate,
-      startTime: isFatehaSelected ? undefined : startTime,
+      startTime: isFatehaSelected ? startTime.trim() || undefined : startTime,
       endTime: isFatehaSelected ? undefined : endTime || undefined,
+      repeatWeekly: !isFatehaSelected ? repeatWeekly : false,
       preacherName: isFatehaSelected ? undefined : mergedPreacherName || undefined,
       preacherIds: isFatehaSelected ? [] : selectedPreacherIds,
       organizerId: organizerId || adminUid,
       ...(organizerName.trim() ? { organizerName: organizerName.trim() } : {}),
       contactNumber: contactNumber.trim(),
+      contactVisibility,
       country: country.trim() || 'India',
       state: stateName.trim(),
       city: city.trim(),
@@ -441,7 +672,19 @@ export function AdminEventsSection({
       paymentAmountInr: paymentStatus === 'paid' ? computedListingFee : 0,
       paymentStatus,
       status: overrideStatus || eventStatus,
-      moderationStatus: 'approved',
+      moderationStatus:
+        activeEvent && activeEvent.id === formId && activeEvent.visibility === 'private'
+          ? activeEvent.moderationStatus === 'pending'
+            ? 'private_live'
+            : activeEvent.moderationStatus
+          : 'approved',
+      ...(activeEvent && activeEvent.id === formId && activeEvent.visibility === 'private'
+        ? {
+            visibility: 'private' as const,
+            privateToken: activeEvent.privateToken,
+            inviteLinkActive: activeEvent.inviteLinkActive,
+          }
+        : {}),
     };
   };
 
@@ -449,6 +692,10 @@ export function AdminEventsSection({
     setFormError(null);
     if (viewMode === 'edit' && !formId) {
       setFormError('Cannot update event because its original Firestore document ID is missing.');
+      return;
+    }
+    if (!categoryId || !selectedCategoryObj) {
+      setFormError('Please select an event category.');
       return;
     }
     if (title.trim().length < 3) {
@@ -503,13 +750,78 @@ export function AdminEventsSection({
     }
   };
 
+  const pendingApprovalCount = useMemo(
+    () => events.filter((ev) => ev.status !== 'draft' && ev.moderationStatus === 'pending').length,
+    [events]
+  );
+
+  const pendingInteqalQueue = useMemo(
+    () =>
+      (inteqalAnnouncements || [])
+        .filter((item) => item.moderationStatus === 'pending' && item.status !== 'archived')
+        .sort((a, b) => (b.isUrgent ? 1 : 0) - (a.isUrgent ? 1 : 0)),
+    [inteqalAnnouncements]
+  );
+
+  const rejectedCount = useMemo(
+    () => events.filter((ev) => ev.moderationStatus === 'rejected').length,
+    [events]
+  );
+
+  const todaysEventCount = useMemo(
+    () =>
+      events.filter(
+        (ev) =>
+          ev.visibility !== 'private' &&
+          ev.status !== 'draft' &&
+          ev.status !== 'cancelled' &&
+          ev.eventDate <= today &&
+          (ev.endDate || ev.eventDate) >= today
+      ).length,
+    [events, today]
+  );
+
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = events.filter((ev) => {
-      const expired = isPastEvent(ev, today) && ev.status !== 'draft' && ev.status !== 'cancelled';
-      if (statusTab === 'published' && ev.status !== 'published') return false;
-      if (statusTab === 'upcoming' && !(ev.status === 'published' && ev.eventDate > today)) return false;
-      if (statusTab === 'active' && !(ev.status === 'published' && !isPastEvent(ev, today))) return false;
+      if (
+        ev.visibility === 'private' &&
+        ev.moderationStatus !== 'pending' &&
+        statusTab !== 'rejected'
+      ) {
+        return false;
+      }
+      const expired = isEventEnded(ev, nowMs) && ev.status !== 'draft' && ev.status !== 'cancelled';
+      if (
+        statusTab === 'today' &&
+        !(
+          ev.status !== 'draft' &&
+          ev.status !== 'cancelled' &&
+          ev.eventDate <= today &&
+          (ev.endDate || ev.eventDate) >= today
+        )
+      ) {
+        return false;
+      }
+      if (statusTab === 'pending' && !(ev.status !== 'draft' && ev.moderationStatus === 'pending')) {
+        return false;
+      }
+      if (statusTab === 'rejected' && ev.moderationStatus !== 'rejected') return false;
+      if (statusTab === 'published' && !(ev.status === 'published' && ev.moderationStatus === 'approved')) {
+        return false;
+      }
+      if (
+        statusTab === 'upcoming' &&
+        !(ev.status === 'published' && ev.moderationStatus === 'approved' && ev.eventDate > today)
+      ) {
+        return false;
+      }
+      if (
+        statusTab === 'active' &&
+        !(ev.status === 'published' && ev.moderationStatus === 'approved' && !isEventEnded(ev, nowMs))
+      ) {
+        return false;
+      }
       if (statusTab === 'expired' && !expired) return false;
       if (statusTab === 'draft' && ev.status !== 'draft') return false;
       if (statusTab === 'cancelled' && ev.status !== 'cancelled') return false;
@@ -599,17 +911,38 @@ export function AdminEventsSection({
         </div>
 
         <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
-          {previewData.posterUrl ? (
-            <img src={previewData.posterUrl} alt={previewData.title} className="w-full h-56 object-cover" />
-          ) : (
-            <div className="w-full h-40 bg-[#075C43] islamic-lattice-bg flex items-center justify-center text-[#FAF8F1] font-serif text-lg">
-              {[previewData.categoryName, previewData.city].filter(Boolean).join(' · ')}
-            </div>
-          )}
+          {(() => {
+            const previewImg = resolveEventCardImage(previewData);
+            if (previewImg.detailSrc) {
+              return (
+                <div
+                  className={
+                    previewImg.imageType === 'portrait'
+                      ? 'aspect-[3/4] max-w-xs mx-auto mt-5 rounded-xl overflow-hidden border border-slate-200 bg-slate-100'
+                      : 'aspect-video w-full bg-slate-100 overflow-hidden'
+                  }
+                >
+                  <img
+                    src={previewImg.detailSrc}
+                    alt={previewData.title}
+                    loading="lazy"
+                    className={`w-full h-full object-cover ${
+                      previewImg.imageType === 'portrait' ? 'object-top' : 'object-center'
+                    }`}
+                  />
+                </div>
+              );
+            }
+            return (
+              <div className="w-full h-40 bg-[#075C43] islamic-lattice-bg flex items-center justify-center text-[#FAF8F1] font-serif text-lg">
+                {[previewData.categoryName, previewData.city].filter(Boolean).join(' · ')}
+              </div>
+            );
+          })()}
           <div className="p-6 space-y-4">
-            <div className="text-xs font-semibold text-[#075C43]">
+            <div className={`text-xs font-semibold ${isFatehaCategoryLike(previewData.categoryId, previewData.categoryName) ? 'text-[#1F2937]' : 'text-[#075C43]'}`}>
               {previewData.categoryName}
-              {previewData.subcategory ? ` · ${previewData.subcategory}` : ''} · Audience: {previewData.audienceType}
+              {getEventSubcategoryLabel(previewData) ? ` · ${getEventSubcategoryLabel(previewData)}` : ''} · Audience: {previewData.audienceType}
             </div>
             <h1 className="text-xl font-bold text-[#252525]">{previewData.title || 'Untitled Event'}</h1>
             <p className="text-sm text-[#4E5B61] leading-relaxed whitespace-pre-line">
@@ -667,7 +1000,7 @@ export function AdminEventsSection({
 
   // EVENT DETAILS SCREEN (Screen 4)
   if (viewMode === 'details' && activeEvent) {
-    const isExpired = isPastEvent(activeEvent, today) && activeEvent.status !== 'draft';
+    const isExpired = isEventEnded(activeEvent, nowMs) && activeEvent.status !== 'draft';
     return (
       <div className="space-y-5">
         <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -715,10 +1048,51 @@ export function AdminEventsSection({
             >
               Extend Listing
             </button>
-            {activeEvent.status === 'published' ? (
+            {activeEvent.moderationStatus === 'pending' || activeEvent.moderationStatus === 'rejected' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const nextMod = activeEvent.visibility === 'private' ? 'private_live' : 'approved';
+                    await onUpdateModeration(activeEvent.id, {
+                      status: 'published',
+                      moderationStatus: nextMod,
+                      rejectionReason: undefined,
+                    });
+                    setActiveEvent((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            status: 'published',
+                            moderationStatus: nextMod,
+                            rejectionReason: undefined,
+                          }
+                        : prev
+                    );
+                  }}
+                  className="h-9 px-3 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Approve</span>
+                </button>
+                {activeEvent.moderationStatus !== 'rejected' && (
+                  <button
+                    type="button"
+                    onClick={() => openRejectModal(activeEvent)}
+                    className="h-9 px-3 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Reject</span>
+                  </button>
+                )}
+              </>
+            ) : activeEvent.status === 'published' ? (
               <button
                 type="button"
-                onClick={() => void onUpdateModeration(activeEvent.id, { status: 'cancelled' })}
+                onClick={async () => {
+                  await onUpdateModeration(activeEvent.id, { status: 'cancelled' });
+                  setActiveEvent((prev) => (prev ? { ...prev, status: 'cancelled' } : prev));
+                }}
                 className="h-9 px-3 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 cursor-pointer"
               >
                 Suspend
@@ -726,12 +1100,16 @@ export function AdminEventsSection({
             ) : (
               <button
                 type="button"
-                onClick={() =>
-                  void onUpdateModeration(activeEvent.id, {
+                onClick={async () => {
+                  const nextMod = activeEvent.visibility === 'private' ? 'private_live' : 'approved';
+                  await onUpdateModeration(activeEvent.id, {
                     status: 'published',
-                    moderationStatus: 'approved',
-                  })
-                }
+                    moderationStatus: nextMod,
+                  });
+                  setActiveEvent((prev) =>
+                    prev ? { ...prev, status: 'published', moderationStatus: nextMod } : prev
+                  );
+                }}
                 className="h-9 px-3 rounded-xl border border-[#075C43]/30 bg-[#075C43]/10 text-xs font-semibold text-[#075C43] cursor-pointer"
               >
                 Publish & Approve
@@ -742,17 +1120,50 @@ export function AdminEventsSection({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-            {activeEvent.posterUrl && (
-              <img
-                src={activeEvent.posterUrl}
-                alt={activeEvent.title}
-                className="w-full h-56 object-cover rounded-xl border border-[#E5DFCF]"
-              />
-            )}
+            {(() => {
+              const detailImg = resolveEventCardImage(activeEvent);
+              if (!detailImg.detailSrc) return null;
+              return (
+                <div
+                  className={
+                    detailImg.imageType === 'portrait'
+                      ? 'aspect-[3/4] max-w-[240px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100'
+                      : 'aspect-video w-full rounded-xl overflow-hidden border border-[#E5DFCF] bg-slate-100'
+                  }
+                >
+                  <img
+                    src={detailImg.detailSrc}
+                    alt={activeEvent.title}
+                    loading="lazy"
+                    className={`w-full h-full object-cover ${
+                      detailImg.imageType === 'portrait' ? 'object-top' : 'object-center'
+                    }`}
+                  />
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#5B666B]">
               <StatusIndicator
-                label={isExpired ? 'Expired' : activeEvent.status}
-                tone={activeEvent.status === 'published' && !isExpired ? 'emerald' : 'gold'}
+                label={
+                  activeEvent.moderationStatus === 'rejected'
+                    ? 'Rejected'
+                    : activeEvent.status !== 'draft' && activeEvent.moderationStatus === 'pending'
+                    ? 'Pending Approval'
+                    : isExpired
+                    ? 'Expired'
+                    : activeEvent.status
+                }
+                tone={
+                  activeEvent.moderationStatus === 'rejected'
+                    ? 'red'
+                    : activeEvent.status !== 'draft' && activeEvent.moderationStatus === 'pending'
+                    ? 'gold'
+                    : activeEvent.status === 'published' && !isExpired
+                    ? 'emerald'
+                    : activeEvent.status === 'draft'
+                    ? 'gold'
+                    : 'red'
+                }
               />
               <span>Moderation: {activeEvent.moderationStatus}</span>
               {canViewFinancials && (
@@ -761,6 +1172,11 @@ export function AdminEventsSection({
                 </span>
               )}
             </div>
+            {activeEvent.moderationStatus === 'rejected' && activeEvent.rejectionReason && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+                <strong>Rejection Reason:</strong> {activeEvent.rejectionReason}
+              </div>
+            )}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5B666B]">Description</h3>
               <p className="mt-1.5 text-sm text-[#252525] leading-relaxed whitespace-pre-line">
@@ -771,8 +1187,8 @@ export function AdminEventsSection({
               <div className="space-y-1">
                 <div className="text-[#5B666B]">Schedule & Duration</div>
                 {(isFatehaCategoryLike(activeEvent.categoryId, activeEvent.categoryName) || activeEvent.expiredDate) && (
-                  <div className="font-semibold text-[#075C43] flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#BD984B]" />
+                  <div className="font-semibold text-[#1F2937] flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-[#1F2937]" />
                     <span>
                       Date of Death: {activeEvent.expiredDate ? formatReadableDate(activeEvent.expiredDate, 'en') : 'Not specified'}
                     </span>
@@ -793,6 +1209,15 @@ export function AdminEventsSection({
                         : activeEvent.startTime
                       : '—'}
                   </span>
+                </div>
+                <div className="text-[#5B666B]">
+                  {getEventEndDateTimeMs(activeEvent) !== null
+                    ? `Ends ${formatEventScheduleDeadline(getEventEndDateTimeMs(activeEvent))}`
+                    : 'No end timestamp'}
+                  {getEventExpireAtMs(activeEvent) !== null
+                    ? ` · TTL ${formatIstDateTimeLabel(getEventExpireAtMs(activeEvent)!)}`
+                    : ''}
+                  {activeEvent.repeatWeekly ? ' · Weekly Repeat' : ''}
                 </div>
               </div>
               <div className="space-y-1">
@@ -829,7 +1254,12 @@ export function AdminEventsSection({
                 <div className="font-semibold text-[#252525]">
                   {activeEvent.organizerName || '—'}
                 </div>
-                <div className="text-[#5B666B]">{activeEvent.contactNumber}</div>
+                <div className="text-[#5B666B] tabular-nums">
+                  {eventContactsMap[activeEvent.id] || activeEvent.contactNumber || '—'}
+                </div>
+                <div className="text-[11px] text-[#5B666B]">
+                  Contact Privacy: {getContactVisibilityLabel(normalizeContactVisibility(activeEvent))}
+                </div>
               </div>
               <div className="pt-2 border-t border-[#F1ECE0] space-y-1.5">
                 <div className="text-[#5B666B]">Preacher / Lecturer</div>
@@ -872,6 +1302,7 @@ export function AdminEventsSection({
             </div>
           </div>
         </div>
+        {rejectReasonModal}
       </div>
     );
   }
@@ -949,8 +1380,81 @@ export function AdminEventsSection({
           <div className="lg:col-span-2 space-y-5">
             {/* Basic Info */}
             <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-              <h3 className="text-sm font-bold text-[#252525]">1. Basic Information</h3>
+              <h3 className="text-sm font-bold text-[#252525]">1. Photo Upload & Basic Information</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2 space-y-2">
+                  <UniversalImageUploader
+                    preset={isFatehaSelected ? 'inteqalPortrait' : 'eventBanner'}
+                    deferCrop={!categoryId}
+                    externalCropRequest={cropRequest}
+                    onRawSelected={(src, fileName, isObjectUrl) => {
+                      setRawSourcePhoto((prev) => {
+                        if (prev?.isObjectUrl && prev.src !== src) {
+                          URL.revokeObjectURL(prev.src);
+                        }
+                        return { src, fileName, isObjectUrl };
+                      });
+                    }}
+                    soberTheme={isFatehaSelected}
+                    faceGuideText={
+                      isFatehaSelected ? 'Chehra frame ke beech mein rakhein' : undefined
+                    }
+                    value={posterUrl}
+                    onChange={(url, meta) => {
+                      setPosterUrl(url);
+                      setThumbnailUrl(meta?.thumbnailDataUrl || '');
+                      setImageType(meta?.imageType || (isFatehaSelected ? 'portrait' : 'landscape'));
+                    }}
+                    onRemove={() => {
+                      setPosterUrl('');
+                      setThumbnailUrl('');
+                      if (rawSourcePhoto?.isObjectUrl) {
+                        URL.revokeObjectURL(rawSourcePhoto.src);
+                      }
+                      setRawSourcePhoto(null);
+                      setCropRequest(null);
+                    }}
+                    label={
+                      !categoryId
+                        ? '1. Photo Upload (Select Photo First, then Category for Fixed Crop)'
+                        : isFatehaSelected
+                        ? '1. Deceased Passport Photo (3:4 Portrait · 600×800 · WebP < 150 KB)'
+                        : '1. Event Image / Banner (16:9 Landscape · 1280×720 · WebP < 200 KB)'
+                    }
+                    maxDataUrlLength={
+                      isFatehaSelected ? BLUEPRINT_LIMITS.inteqalPhotoMax : BLUEPRINT_LIMITS.eventPosterMax
+                    }
+                    quickPresets={!categoryId || isFatehaSelected ? undefined : POSTER_PRESETS}
+                  />
+                  {!categoryId && rawSourcePhoto && (
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF8F1] border border-[#075C43]/30">
+                      <img
+                        src={rawSourcePhoto.src}
+                        alt={rawSourcePhoto.fileName}
+                        className="w-16 h-16 rounded-lg object-cover border border-[#E5DFCF] shrink-0"
+                      />
+                      <div className="flex-1 min-w-0 text-xs text-[#252525]">
+                        <div className="font-semibold truncate">{rawSourcePhoto.fileName}</div>
+                        <div className="text-[#4E5B61] mt-0.5">
+                          Photo select ho gayi hai. Ab neeche Category chunein — sahi ratio ke saath crop khul jayega.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (rawSourcePhoto.isObjectUrl) {
+                            URL.revokeObjectURL(rawSourcePhoto.src);
+                          }
+                          setRawSourcePhoto(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="sm:col-span-2 space-y-1">
                   <label className="text-xs font-semibold text-[#252525]">Event Title *</label>
                   <input
@@ -967,15 +1471,36 @@ export function AdminEventsSection({
                     value={categoryId}
                     onChange={(e) => {
                       const nextId = e.target.value;
-                      const nextCat = categories.find((c) => c.id === nextId);
+                      const prevCat = categoryId ? categories.find((c) => c.id === categoryId) : undefined;
+                      const nextCat = nextId ? categories.find((c) => c.id === nextId) : undefined;
+                      const prevFateha = isFatehaCategory(prevCat);
+                      const nextFateha = isFatehaCategory(nextCat);
                       setCategoryId(nextId);
                       setSubcategory('');
+                      setSubcategoryCustomName('');
+                      if (prevCat && prevFateha !== nextFateha) {
+                        setPosterUrl('');
+                        setThumbnailUrl('');
+                        setImageType(nextFateha ? 'portrait' : 'landscape');
+                      } else if (!prevCat && nextCat) {
+                        setImageType(nextFateha ? 'portrait' : 'landscape');
+                      }
                       if (!isParkingVisibleForCategory(nextCat)) {
                         setParkingAvailability('');
+                      }
+                      const cropSrc = rawSourcePhoto || (posterUrl ? { src: posterUrl, fileName: 'event-photo.jpg' } : null);
+                      if (nextCat && cropSrc) {
+                        cropReqCounterRef.current += 1;
+                        setCropRequest({
+                          requestId: cropReqCounterRef.current,
+                          src: cropSrc.src,
+                          fileName: cropSrc.fileName,
+                        });
                       }
                     }}
                     className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
                   >
+                    <option value="">-- Select Category --</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -987,10 +1512,15 @@ export function AdminEventsSection({
                   <label className="text-xs font-semibold text-[#252525]">Subcategory</label>
                   <select
                     value={subcategory}
-                    onChange={(e) => setSubcategory(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    disabled={!categoryId}
+                    onChange={(e) => {
+                      const nextSub = e.target.value;
+                      setSubcategory(nextSub);
+                      if (nextSub !== 'Other') setSubcategoryCustomName('');
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43] disabled:opacity-60"
                   >
-                    <option value="">General / None</option>
+                    <option value="">{categoryId ? 'General / None' : 'Select category first'}</option>
                     {availableSubcategories.map((s) => (
                       <option key={s.id} value={s.name}>
                         {s.name}
@@ -998,6 +1528,21 @@ export function AdminEventsSection({
                     ))}
                   </select>
                 </div>
+                {subcategory === 'Other' && (
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-xs font-semibold text-[#252525]">
+                      Custom Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={BLUEPRINT_LIMITS.subcategoryCustomNameMax}
+                      value={subcategoryCustomName}
+                      onChange={(e) => setSubcategoryCustomName(e.target.value)}
+                      placeholder="e.g. Soyem, Dasva, Bisva, Qurani Khwani (leave blank for 'Other')"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    />
+                  </div>
+                )}
                 <div className="sm:col-span-2 space-y-1">
                   <label className="text-xs font-semibold text-[#252525]">Event Purpose / Occasion</label>
                   <input
@@ -1016,17 +1561,6 @@ export function AdminEventsSection({
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Full program details, reciters schedule, and community notes..."
                     className="w-full p-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
-                  />
-                </div>
-                <div className="sm:col-span-2 space-y-2">
-                  <UniversalImageUploader
-                    preset="eventBanner"
-                    value={posterUrl}
-                    onChange={(url) => setPosterUrl(url)}
-                    onRemove={() => setPosterUrl('')}
-                    label="Event Image / Banner"
-                    maxDataUrlLength={350000}
-                    quickPresets={POSTER_PRESETS}
                   />
                 </div>
               </div>
@@ -1153,7 +1687,19 @@ export function AdminEventsSection({
                     </div>
                   </>
                 )}
-                {isFatehaSelected ? null : (
+                {isFatehaSelected ? (
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-[#252525]">
+                      Majlis / Esal E Sawab Time (Optional)
+                    </label>
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    />
+                  </div>
+                ) : (
                   <>
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-[#252525]">From Time *</label>
@@ -1180,9 +1726,9 @@ export function AdminEventsSection({
                         onChange={(e) => setAudienceType(e.target.value as AudienceType)}
                         className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
                       >
-                        <option value="both">Both (Men & Women)</option>
-                        <option value="men">Men Only</option>
-                        <option value="women">Women Only</option>
+                        <option value="both">Both</option>
+                        <option value="men">Men</option>
+                        <option value="women">Women</option>
                       </select>
                     </div>
                   </>
@@ -1357,7 +1903,7 @@ export function AdminEventsSection({
                     <select
                       value={parkingAvailability}
                       onChange={(e) =>
-                        setParkingAvailability(e.target.value as ParkingAvailability | '')
+                        setParkingAvailability(e.target.value as EventParkingAvailability | '')
                       }
                       className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
                     >
@@ -1437,6 +1983,14 @@ export function AdminEventsSection({
                   className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
                 />
               </div>
+              <div className="md:col-span-2">
+                <ContactPrivacySelector
+                  value={contactVisibility}
+                  onChange={setContactVisibility}
+                  audienceType={isFatehaSelected ? 'both' : audienceType}
+                  sober={isFatehaSelected}
+                />
+              </div>
             </div>
 
             {/* Preacher Searchable Picker */}
@@ -1506,6 +2060,17 @@ export function AdminEventsSection({
                   className="accent-[#075C43] w-4 h-4"
                 />
               </label>
+              {!isFatehaSelected && (
+                <label className="flex items-center justify-between gap-2 py-1.5 cursor-pointer">
+                  <span className="font-medium text-[#252525]">Repeat Weekly (+7 days auto-rollover)</span>
+                  <input
+                    type="checkbox"
+                    checked={repeatWeekly}
+                    onChange={(e) => setRepeatWeekly(e.target.checked)}
+                    className="accent-[#075C43] w-4 h-4"
+                  />
+                </label>
+              )}
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#252525]">Event Status</label>
                 <select
@@ -1549,6 +2114,30 @@ export function AdminEventsSection({
     );
   }
 
+  const cleanableExpiredEventsCount = events.filter((ev) =>
+    isEventExpiredForCleanup(ev, nowMs)
+  ).length;
+  const cleanableExpiredInteqalCount = (inteqalAnnouncements || []).filter((item) =>
+    isInteqalExpired(item, nowMs)
+  ).length;
+  const cleanableTotalCount = cleanableExpiredEventsCount + cleanableExpiredInteqalCount;
+
+  const handleTriggerCleanupExpired = async () => {
+    if (!onCleanupExpired || cleanupBusy) return;
+    setCleanupBusy(true);
+    setCleanupError(null);
+    setCleanupResult(null);
+    try {
+      const res = await onCleanupExpired();
+      setCleanupResult(res);
+      setNowMs(Date.now());
+    } catch (err) {
+      setCleanupError(err instanceof Error ? err.message : 'Failed to clean up expired listings.');
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
   // EVENT LISTING SCREEN (Screen 3)
   return (
     <div className="space-y-5">
@@ -1561,6 +2150,23 @@ export function AdminEventsSection({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onCleanupExpired && (
+            <button
+              type="button"
+              disabled={cleanupBusy}
+              onClick={() => void handleTriggerCleanupExpired()}
+              className="h-9 px-3 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 tabular-nums"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>
+                {cleanupBusy
+                  ? 'Cleaning...'
+                  : cleanableTotalCount > 0
+                  ? `Cleanup expired (${cleanableTotalCount})`
+                  : 'Cleanup expired'}
+              </span>
+            </button>
+          )}
           <PrintPdfButton
             onClick={() =>
               printReportDocument(
@@ -1616,12 +2222,136 @@ export function AdminEventsSection({
         </div>
       </div>
 
+      {cleanupResult && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+          <div>
+            <strong>Cleanup complete:</strong>{' '}
+            {cleanupResult.deletedEvents} events, {cleanupResult.deletedInteqal} Inteqal deleted ·{' '}
+            {cleanupResult.statsRecorded} stats archived · {cleanupResult.deletedLinkedDocs} linked docs &amp;{' '}
+            {cleanupResult.deletedStorageFiles} storage photos removed.
+          </div>
+          <button
+            type="button"
+            onClick={() => setCleanupResult(null)}
+            className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {cleanupError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-xs text-red-700 flex items-center justify-between gap-2">
+          <span>{cleanupError}</span>
+          <button
+            type="button"
+            onClick={() => setCleanupError(null)}
+            className="px-2 py-1 rounded bg-white border border-red-200 font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Urgent Inteqal Pending Approvals Queue */}
+      {pendingInteqalQueue.length > 0 && onModerateInteqal && (
+        <div className="bg-[#FFFDF8] rounded-2xl border border-slate-300 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold uppercase tracking-wider">
+                Urgent
+              </span>
+              <h3 className="text-sm font-bold text-[#263238]">
+                Pending Inteqal Approvals ({pendingInteqalQueue.length})
+              </h3>
+            </div>
+            <span className="text-[11px] text-[#4E5B61]">
+              Urgent bereavement listings awaiting admin verification
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pendingInteqalQueue.map((item) => {
+              const info = extractInteqalDeceasedInfo(item, 'en');
+              const img = resolveInteqalCardImage(item);
+              const subline = info.relationshipLabel || info.legacyNeutralFatherLabel;
+              return (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-xl bg-white border border-slate-200 flex items-start gap-3"
+                >
+                  <div className="w-12 aspect-[3/4] rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+                    {img.cardSrc ? (
+                      <img
+                        src={img.cardSrc}
+                        alt={info.name || item.deceasedName}
+                        loading="lazy"
+                        className="w-full h-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-slate-400">
+                        3:4
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {item.isUrgent && (
+                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold uppercase">
+                          Urgent
+                        </span>
+                      )}
+                      <span className="font-bold text-[#263238] truncate">
+                        {info.name || item.deceasedName}
+                      </span>
+                    </div>
+                    {subline && <div className="text-[11px] text-[#4E5B61] truncate">{subline}</div>}
+                    <div className="text-[11px] text-[#4E5B61]">
+                      {item.burialDate} · {item.burialTime} · {item.graveyardName}, {item.city}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void onModerateInteqal(item.id, 'approved')}
+                        className="h-7 px-2.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Approve</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onModerateInteqal(item.id, 'rejected')}
+                        className="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>Reject</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Filter Bar */}
       <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 space-y-3">
         <div className="flex flex-wrap gap-1.5 border-b border-[#F1ECE0] pb-3">
           {(
             [
               { id: 'all', label: 'All' },
+              {
+                id: 'today',
+                label: todaysEventCount > 0 ? `Today (${todaysEventCount})` : 'Today',
+              },
+              {
+                id: 'pending',
+                label: pendingApprovalCount > 0 ? `Pending (${pendingApprovalCount})` : 'Pending',
+              },
+              {
+                id: 'rejected',
+                label: rejectedCount > 0 ? `Rejected (${rejectedCount})` : 'Rejected',
+              },
               { id: 'published', label: 'Published' },
               { id: 'upcoming', label: 'Upcoming' },
               { id: 'active', label: 'Active' },
@@ -1772,22 +2502,33 @@ export function AdminEventsSection({
             </thead>
             <tbody className="divide-y divide-[#F1ECE0]">
               {pagedEvents.map((ev) => {
-                const expired = isPastEvent(ev, today) && ev.status !== 'draft' && ev.status !== 'cancelled';
+                const expired = isEventEnded(ev, nowMs) && ev.status !== 'draft' && ev.status !== 'cancelled';
                 return (
                   <tr key={ev.id} className="hover:bg-[#FAF8F1]/60 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3 min-w-[210px]">
-                        {ev.posterUrl ? (
-                          <img
-                            src={ev.posterUrl}
-                            alt={ev.title}
-                            className="w-11 h-11 rounded-lg object-cover border border-[#E5DFCF] shrink-0"
-                          />
-                        ) : (
-                          <div className="w-11 h-11 rounded-lg bg-[#075C43]/10 text-[#075C43] font-bold flex items-center justify-center shrink-0">
-                            {ev.categoryName.slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
+                        {(() => {
+                          const evImg = resolveEventCardImage(ev);
+                          if (evImg.cardSrc) {
+                            return (
+                              <img
+                                src={evImg.cardSrc}
+                                alt={ev.title}
+                                loading="lazy"
+                                className={`${
+                                  evImg.imageType === 'portrait'
+                                    ? 'w-10 h-[53px] object-top'
+                                    : 'w-14 h-9 object-center'
+                                } rounded-lg object-cover border border-[#E5DFCF] shrink-0`}
+                              />
+                            );
+                          }
+                          return (
+                            <div className="w-11 h-11 rounded-lg bg-[#075C43]/10 text-[#075C43] font-bold flex items-center justify-center shrink-0">
+                              {ev.categoryName.slice(0, 2).toUpperCase()}
+                            </div>
+                          );
+                        })()}
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -1799,9 +2540,17 @@ export function AdminEventsSection({
                           >
                             {ev.title}
                           </button>
-                          <div className="text-[11px] text-[#5B666B] truncate">
-                            {ev.categoryName}
-                            {ev.subcategory ? ` · ${ev.subcategory}` : ''}
+                          <div className="text-[11px] text-[#5B666B] truncate flex items-center gap-1.5">
+                            <span>
+                              {ev.categoryName}
+                              {getEventSubcategoryLabel(ev) ? ` · ${getEventSubcategoryLabel(ev)}` : ''}
+                            </span>
+                            {ev.repeatWeekly && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#075C43]/10 text-[#075C43] text-[10px] font-semibold">
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                <span>Weekly</span>
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1810,7 +2559,9 @@ export function AdminEventsSection({
                       <div className="font-medium text-[#252525] max-w-[140px] truncate">
                         {ev.organizerName || '—'}
                       </div>
-                      <div className="text-[11px] text-[#5B666B] tabular-nums">{ev.contactNumber}</div>
+                      <div className="text-[11px] text-[#5B666B] tabular-nums">
+                        {eventContactsMap[ev.id] || ev.contactNumber || '—'}
+                      </div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-medium text-[#252525]">
@@ -1825,14 +2576,28 @@ export function AdminEventsSection({
                         {ev.eventDate} → {ev.endDate || ev.eventDate}
                       </div>
                       <div className="text-[11px] text-[#5B666B]">
-                        Expires {ev.listingExpiresAt || ev.endDate || ev.eventDate}
+                        {getEventExpireAtMs(ev) !== null
+                          ? `TTL ${formatIstDateTimeLabel(getEventExpireAtMs(ev)!)}`
+                          : `Ends ${ev.endDate || ev.eventDate}`}
                       </div>
                     </td>
                     <td className="py-3 px-3">
                       <StatusIndicator
-                        label={expired ? 'Expired' : ev.status}
+                        label={
+                          ev.moderationStatus === 'rejected'
+                            ? 'Rejected'
+                            : ev.status !== 'draft' && ev.moderationStatus === 'pending'
+                            ? 'Pending'
+                            : expired
+                            ? 'Expired'
+                            : ev.status
+                        }
                         tone={
-                          ev.status === 'published' && !expired
+                          ev.moderationStatus === 'rejected'
+                            ? 'red'
+                            : ev.status !== 'draft' && ev.moderationStatus === 'pending'
+                            ? 'gold'
+                            : ev.status === 'published' && !expired
                             ? 'emerald'
                             : ev.status === 'draft'
                             ? 'gold'
@@ -1854,6 +2619,49 @@ export function AdminEventsSection({
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-1">
+                        {ev.status !== 'draft' && ev.moderationStatus === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              title="Approve Event"
+                              onClick={() =>
+                                void onUpdateModeration(ev.id, {
+                                  status: 'published',
+                                  moderationStatus: ev.visibility === 'private' ? 'private_live' : 'approved',
+                                })
+                              }
+                              className="px-2 py-1 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              title="Reject Event"
+                              onClick={() => openRejectModal(ev)}
+                              className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
+                        {ev.moderationStatus === 'rejected' && (
+                          <button
+                            type="button"
+                            title="Approve Event"
+                            onClick={() =>
+                              void onUpdateModeration(ev.id, {
+                                status: 'published',
+                                moderationStatus: ev.visibility === 'private' ? 'private_live' : 'approved',
+                              })
+                            }
+                            className="px-2 py-1 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Approve</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           title="View Details"
@@ -1889,19 +2697,21 @@ export function AdminEventsSection({
                         >
                           <Calendar className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          title={ev.status === 'published' ? 'Suspend' : 'Publish'}
-                          onClick={() =>
-                            void onUpdateModeration(ev.id, {
-                              status: ev.status === 'published' ? 'cancelled' : 'published',
-                              moderationStatus: 'approved',
-                            })
-                          }
-                          className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-700 cursor-pointer"
-                        >
-                          <ShieldAlert className="w-3.5 h-3.5" />
-                        </button>
+                        {ev.moderationStatus === 'approved' && (
+                          <button
+                            type="button"
+                            title={ev.status === 'published' ? 'Suspend' : 'Publish'}
+                            onClick={() =>
+                              void onUpdateModeration(ev.id, {
+                                status: ev.status === 'published' ? 'cancelled' : 'published',
+                                moderationStatus: 'approved',
+                              })
+                            }
+                            className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-700 cursor-pointer"
+                          >
+                            <ShieldAlert className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           title="Delete Event"
@@ -1933,6 +2743,47 @@ export function AdminEventsSection({
           onPageChange={setPage}
         />
       </div>
+
+      {statusTab === 'expired' && expiredListingStats.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#252525]">
+                Archived Expired Listing Stats ({expiredListingStats.length})
+              </h3>
+              <p className="text-[11px] text-[#5B666B]">
+                Anonymized summary saved before cleanup (category, city, date, Yes count — zero personal data).
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E5DFCF] text-[#5B666B]">
+                  <th className="py-2 pr-3">Type</th>
+                  <th className="py-2 px-3">Category</th>
+                  <th className="py-2 px-3">City</th>
+                  <th className="py-2 px-3">Date</th>
+                  <th className="py-2 pl-3 text-right">Yes Count</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1ECE0]">
+                {expiredListingStats.slice(0, 20).map((stat) => (
+                  <tr key={stat.id}>
+                    <td className="py-2 pr-3 capitalize text-[#5B666B]">{stat.listingType}</td>
+                    <td className="py-2 px-3 font-medium text-[#252525]">{stat.category}</td>
+                    <td className="py-2 px-3 text-[#252525]">{stat.city || '—'}</td>
+                    <td className="py-2 px-3 tabular-nums text-[#5B666B]">{stat.date || '—'}</td>
+                    <td className="py-2 pl-3 text-right font-semibold text-[#075C43] tabular-nums">
+                      {stat.yesCount}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Extend Listing Modal */}
       {extendingEvent && (
@@ -1975,6 +2826,9 @@ export function AdminEventsSection({
           </div>
         </div>
       )}
+
+      {/* Reject Listing Reason Modal */}
+      {rejectReasonModal}
 
       {/* Delete Confirmation */}
       {deleteTarget && (

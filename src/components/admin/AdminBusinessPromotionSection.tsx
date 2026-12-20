@@ -2010,9 +2010,7 @@ export function AdminBusinessPromotionSection({
                   }
                   className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
                 >
-                  <option value="manual_offline">Offline / Manual Settlement</option>
-                  <option value="razorpay">Razorpay</option>
-                  <option value="stripe">Stripe</option>
+                  <option value="manual_offline">Offline / Direct Settlement</option>
                 </select>
               </label>
               <label className="space-y-1">

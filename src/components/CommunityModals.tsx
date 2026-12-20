@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   Bell,
   Building2,
   Check,
   CheckCircle2,
-  CreditCard,
+  Copy,
   FileText,
   HeartHandshake,
   Image as ImageIcon,
   LocateFixed,
   MapPin,
   Search,
+  Smartphone,
   X,
 } from 'lucide-react';
 import type {
@@ -30,6 +30,7 @@ import {
   addDaysToDateStr,
   getTodayDateStr,
   matchNearestIndianCity,
+  MAX_EVENT_RADIUS_KM,
   sanitizeExternalBannerUrl,
 } from '../utils/formatters';
 import { UniversalImageUploader } from './UniversalImageUploader';
@@ -128,7 +129,8 @@ export function OnboardingModal({
               {(
                 [
                   { code: 'en', title: 'English', sub: 'Left-to-right · Mumbai & India' },
-                  { code: 'hi', title: 'हिन्दी (Hindi)', sub: 'देवनागरी लिपि · भारत' },
+                  { code: 'hinglish', title: 'Hinglish', sub: 'Hindi in Roman script (LTR)' },
+                  { code: 'hi', title: 'हिन्दी (Hindi)', sub: 'देवनागरी लिपि (LTR)' },
                   { code: 'ur', title: 'اردو (Urdu)', sub: 'دائیں سے بائیں (RTL) ترتیب' },
                 ] as const
               ).map((opt) => (
@@ -247,34 +249,60 @@ export function OnboardingModal({
 }
 
 /* -------------------------------------------------------------------------- */
-/* 2. Searchable City Selector Modal                                          */
+/* 2. Location, GPS & Radius Bottom Sheet                                     */
 /* -------------------------------------------------------------------------- */
 export function CitySelectorModal({
   cities,
   selectedCity,
+  locationMode = 'city',
+  gpsCityName = null,
+  radiusKm = MAX_EVENT_RADIUS_KM,
   lang,
   onSelectCity,
+  onApplyLocation,
   onClose,
 }: {
   cities: CityItem[];
   selectedCity: string;
+  locationMode?: 'gps' | 'city';
+  gpsCityName?: string | null;
+  radiusKm?: number;
   lang: LanguageCode;
-  onSelectCity: (city: string) => void;
+  onSelectCity?: (city: string) => void;
+  onApplyLocation?: (config: {
+    city: string;
+    useGps: boolean;
+    gpsCoords?: { lat: number; lng: number } | null;
+    radiusKm: number;
+  }) => void;
   onClose: () => void;
 }) {
   const t = TRANSLATIONS[lang];
   const [query, setQuery] = useState('');
   const [locating, setLocating] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [draftUseGps, setDraftUseGps] = useState<boolean>(locationMode === 'gps');
+  const [draftCity, setDraftCity] = useState<string>(
+    locationMode === 'gps' && gpsCityName ? gpsCityName : selectedCity || 'Mumbai'
+  );
+  const [draftGpsCoords, setDraftGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [draftRadiusKm, setDraftRadiusKm] = useState<number>(
+    Math.min(200, Math.max(10, Number.isFinite(radiusKm) ? radiusKm : MAX_EVENT_RADIUS_KM))
+  );
 
   const filtered = cities.filter(
     (c) =>
       c.isActive &&
-      (`${c.name} ${c.state} ${c.country}`).toLowerCase().includes(query.trim().toLowerCase())
+      `${c.name} ${c.state} ${c.country}`.toLowerCase().includes(query.trim().toLowerCase())
   );
 
   const handleAutoDetect = () => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      setGpsError('Browser mein GPS available nahi hai. Neeche se city select karein.');
+      return;
+    }
     setLocating(true);
+    setGpsError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const matched = matchNearestIndianCity(
@@ -282,13 +310,34 @@ export function CitySelectorModal({
           pos.coords.longitude,
           cities.map((c) => c.name)
         );
-        onSelectCity(matched);
+        setDraftGpsCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setDraftCity(matched);
+        setDraftUseGps(true);
         setLocating(false);
-        onClose();
       },
-      () => setLocating(false),
-      { timeout: 6000 }
+      () => {
+        setGpsError('Current GPS location detect nahi ho paya. City manually select karein.');
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 7000, maximumAge: 180000 }
     );
+  };
+
+  const handleApply = () => {
+    if (onApplyLocation) {
+      onApplyLocation({
+        city: draftCity,
+        useGps: draftUseGps,
+        gpsCoords: draftUseGps ? draftGpsCoords : null,
+        radiusKm: draftRadiusKm,
+      });
+    } else if (onSelectCity) {
+      onSelectCity(draftCity);
+    }
+    onClose();
   };
 
   return (
@@ -297,12 +346,20 @@ export function CitySelectorModal({
       onClick={onClose}
     >
       <div
-        className="bg-[#FFFDF8] w-full sm:max-w-md sm:rounded-3xl rounded-t-3xl p-5 sm:p-6 space-y-4 max-h-[85vh] flex flex-col border border-[#BD984B]/45 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="location-radius-sheet-title"
+        className="bg-[#FFFDF8] w-full sm:max-w-md sm:rounded-3xl rounded-t-3xl p-5 sm:p-6 space-y-4 max-h-[88vh] flex flex-col border border-[#BD984B]/45 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-[#075B45] flex items-center gap-2">
-            <span className="text-[#BD984B] text-[13.2px] leading-none" aria-hidden="true">♦</span>
+        <div className="w-10 h-1.5 rounded-full bg-[#BD984B]/40 mx-auto -mt-1 sm:hidden" aria-hidden="true" />
+
+        <div className="flex items-center justify-between gap-2">
+          <h3
+            id="location-radius-sheet-title"
+            className="text-lg font-bold text-[#075B45] flex items-center gap-2"
+          >
+            <MapPin className="w-5 h-5 text-[#BD984B] shrink-0" />
             <span>{t.onboarding.selectCity}</span>
           </h3>
           <button
@@ -315,56 +372,142 @@ export function CitySelectorModal({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#755718] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Mumbai, Pune, Hyderabad..."
-              className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45]"
-            />
-          </div>
+        {/* Use Current GPS Button */}
+        <div className="space-y-2">
           <button
             type="button"
             onClick={handleAutoDetect}
             disabled={locating}
-            className="h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-semibold text-[#075B45] hover:bg-[#075B45]/8 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl border text-sm font-semibold inline-flex items-center justify-between gap-3 cursor-pointer transition-colors disabled:opacity-60 ${
+              draftUseGps
+                ? 'border-[#075B45] bg-[#075B45]/10 text-[#075B45]'
+                : 'border-[#BD984B]/45 bg-[#FAF7F0] text-[#075B45] hover:bg-[#F2ECE0]'
+            }`}
           >
-            <LocateFixed className="w-3.5 h-3.5 text-[#BD984B]" />
-            <span>{locating ? '...' : t.actions.detectLocation}</span>
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <LocateFixed className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <span className="truncate">
+                {locating ? t.location.detectingGps : t.location.useCurrentGps}
+              </span>
+            </span>
+            {draftUseGps && (
+              <span className="text-xs font-bold text-[#075B45] shrink-0">
+                {draftCity} · GPS
+              </span>
+            )}
           </button>
+          {gpsError && (
+            <p className="text-xs text-red-700 font-medium px-1">{gpsError}</p>
+          )}
         </div>
 
-        <div className="overflow-y-auto divide-y divide-[#BD984B]/20 flex-1">
+        {/* Radius Slider (10 km to 200 km, default 72 km) */}
+        <div className="p-3.5 rounded-2xl border border-[#BD984B]/35 bg-[#FAF7F0] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="location-radius-slider"
+              className="text-xs font-bold text-[#263238]"
+            >
+              Search Radius
+            </label>
+            <span className="text-xs font-bold text-[#075B45] bg-[#FFFDF8] border border-[#BD984B]/40 px-2.5 py-0.5 rounded-lg tabular-nums">
+              {draftRadiusKm} km
+            </span>
+          </div>
+          <input
+            id="location-radius-slider"
+            type="range"
+            min={10}
+            max={200}
+            step={1}
+            value={draftRadiusKm}
+            onChange={(e) => setDraftRadiusKm(Number(e.target.value))}
+            className="w-full h-2 accent-[#075B45] cursor-pointer"
+          />
+          <div className="flex items-center justify-between text-[11px] font-medium text-[#4E5B61] tabular-nums">
+            <span>10 km</span>
+            <button
+              type="button"
+              data-compact-icon="true"
+              onClick={() => setDraftRadiusKm(MAX_EVENT_RADIUS_KM)}
+              className="text-[#075B45] hover:underline font-semibold cursor-pointer"
+            >
+              72 km (Default)
+            </button>
+            <span>200 km</span>
+          </div>
+        </div>
+
+        {/* Search & City List */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#755718] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Mumbai, Pune, Hyderabad..."
+            className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45]"
+          />
+        </div>
+
+        <div className="overflow-y-auto divide-y divide-[#BD984B]/20 flex-1 min-h-[150px] max-h-56 pr-0.5">
           {filtered.map((c) => {
-            const isSelected = selectedCity.toLowerCase() === c.name.toLowerCase();
+            const isSelected =
+              !draftUseGps && draftCity.toLowerCase() === c.name.toLowerCase();
+            const isGpsMatched =
+              draftUseGps && draftCity.toLowerCase() === c.name.toLowerCase();
             return (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => {
-                  onSelectCity(c.name);
-                  onClose();
+                  setDraftCity(c.name);
+                  setDraftUseGps(false);
                 }}
-                className={`w-full py-3.5 px-2.5 flex items-center justify-between text-left rounded-xl cursor-pointer transition-colors ${
-                  isSelected ? 'bg-[#075B45]/8' : 'hover:bg-[#FAF7F0]'
+                className={`w-full py-3 px-3 flex items-center justify-between text-left rounded-xl cursor-pointer transition-colors ${
+                  isSelected || isGpsMatched ? 'bg-[#075B45]/10' : 'hover:bg-[#FAF7F0]'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <MapPin className="w-4 h-4 text-[#075B45]" />
-                  <div>
-                    <div className="text-sm font-semibold text-[#263238]">{c.name}</div>
-                    <div className="text-xs text-[#4E5B61]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <MapPin className="w-4 h-4 text-[#075B45] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[#263238] truncate">
+                      {c.name}
+                    </div>
+                    <div className="text-xs text-[#4E5B61] truncate">
                       {c.state}, {c.country}
                     </div>
                   </div>
                 </div>
-                {isSelected && <Check className="w-4 h-4 text-[#075B45]" />}
+                {(isSelected || isGpsMatched) && (
+                  <Check className="w-4 h-4 text-[#075B45] shrink-0" />
+                )}
               </button>
             );
           })}
+          {filtered.length === 0 && (
+            <p className="text-xs text-[#4E5B61] text-center py-6">
+              Koi city nahi mili.
+            </p>
+          )}
+        </div>
+
+        {/* Apply Footer */}
+        <div className="pt-2 border-t border-[#BD984B]/25 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[46px] px-4 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] cursor-pointer transition-colors"
+          >
+            {t.actions.cancel}
+          </button>
+          <button
+            type="button"
+            onClick={handleApply}
+            className="flex-1 min-h-[46px] px-5 rounded-xl bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0] text-sm font-semibold cursor-pointer transition-colors shadow-xs"
+          >
+            Apply ({draftCity} · {draftRadiusKm} km)
+          </button>
         </div>
       </div>
     </div>
@@ -372,24 +515,22 @@ export function CitySelectorModal({
 }
 
 /* -------------------------------------------------------------------------- */
-/* 3. Support the Community Full-Page Screen                                  */
+/* 3. Profile -> Donate Full-Page Screen                                      */
 /* -------------------------------------------------------------------------- */
+const DONATE_UPI_ID = '[YAHAN APNI UPI ID LIKHO]';
+const DONATE_UPI_URL = `upi://pay?pa=${DONATE_UPI_ID}&pn=Shia%20Updates&cu=INR`;
+
 export function SupportCommunityPage({
   lang,
-  isSignedIn,
-  userName,
-  userDonations,
-  onRequireSignIn,
-  onSubmitDonation,
   onBack,
   onDirtyChange,
 }: {
   lang: LanguageCode;
-  isSignedIn: boolean;
-  userName: string;
-  userDonations: DonationRecord[];
-  onRequireSignIn: () => void;
-  onSubmitDonation: (input: {
+  isSignedIn?: boolean;
+  userName?: string;
+  userDonations?: DonationRecord[];
+  onRequireSignIn?: () => void;
+  onSubmitDonation?: (input: {
     donorName: string;
     amountInr: number;
     purpose: DonationPurpose;
@@ -399,295 +540,115 @@ export function SupportCommunityPage({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = TRANSLATIONS[lang];
-  const purpose: DonationPurpose = 'platform_support';
-  const initialDonorNameRef = useRef(userName || '');
-  const [amountInr, setAmountInr] = useState<number>(501);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
-  const [donorName, setDonorName] = useState(userName || '');
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<DonationRecord | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!initialDonorNameRef.current && userName) {
-      initialDonorNameRef.current = userName;
-      setDonorName((prev) => prev || userName);
-    }
-  }, [userName]);
-
-  const isDirty = useMemo(() => {
-    if (receipt) return false;
-    return (
-      amountInr !== 501 ||
-      paymentMethod !== 'upi' ||
-      donorName.trim() !== initialDonorNameRef.current.trim()
-    );
-  }, [amountInr, paymentMethod, donorName, receipt]);
-
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
-
-  useEffect(() => {
+    onDirtyChange?.(false);
     return () => {
       onDirtyChange?.(false);
     };
   }, [onDirtyChange]);
 
-  useEffect(() => {
-    if (!isDirty || submitting) return;
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty, submitting]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    if (!isSignedIn) {
-      onRequireSignIn();
-      return;
-    }
-    setSubmitting(true);
+  const handleCopyUpi = async () => {
     try {
-      const rec = await onSubmitDonation({
-        donorName: donorName.trim() || userName || 'Community Member',
-        amountInr: Math.max(10, Number.isFinite(amountInr) ? amountInr : 501),
-        purpose,
-        paymentMethod,
-      });
-      setReceipt(rec);
-      onDirtyChange?.(false);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to record contribution right now.'
-      );
-    } finally {
-      setSubmitting(false);
+      await navigator.clipboard.writeText(DONATE_UPI_ID);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = DONATE_UPI_ID;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } finally {
+        document.body.removeChild(textarea);
+      }
     }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2500);
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6 pb-6 sm:pb-4">
-      {/* Intro Banner */}
-      <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-2">
-        <div className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-[#075B45]">
-          <HeartHandshake className="w-5 h-5 text-[#BD984B] shrink-0" />
-          <span>{t.donation.title}</span>
+    <div className="max-w-lg mx-auto space-y-5 pb-8 sm:pb-6">
+      <section className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 shadow-[0_2px_16px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-7 flex flex-col items-center text-center space-y-5">
+        {/* Top Short Message */}
+        <div className="space-y-2">
+          <div className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#075B45]/10 border border-[#075B45]/20 text-[#075B45]">
+            <HeartHandshake className="w-5 h-5" />
+          </div>
+          <p className="text-base sm:text-lg font-bold text-[#075B45] leading-snug">
+            Is app ko chalaye rakhne mein madad karein.
+          </p>
         </div>
-        <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
-          {t.donation.subtitle}
+
+        {/* Centered Large Crisp Square QR Code (Pure White Background, Uncropped WebP) */}
+        <div className="w-64 h-64 sm:w-72 sm:h-72 aspect-square bg-white rounded-2xl border border-[#BD984B]/45 p-3 sm:p-4 shadow-xs flex items-center justify-center">
+          <img
+            src="/assets/donate-upi-qr.webp"
+            alt="Shia Updates UPI QR Code"
+            width={656}
+            height={656}
+            decoding="async"
+            className="w-full h-full object-contain block [image-rendering:crisp-edges]"
+          />
+        </div>
+
+        {/* UPI ID + Copy Button */}
+        <div className="w-full space-y-2 text-left">
+          <div className="text-xs font-semibold text-[#4E5B61] text-center">
+            UPI ID
+          </div>
+          <div className="w-full rounded-2xl border border-[#BD984B]/45 bg-[#FAF7F0] p-2.5 pl-3.5 flex items-center justify-between gap-2.5">
+            <span className="font-mono text-xs sm:text-sm font-semibold text-[#263238] select-all truncate">
+              {DONATE_UPI_ID}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyUpi}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/45 hover:border-[#075B45] text-xs sm:text-sm font-semibold text-[#075B45] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-4 h-4 text-[#075B45]" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4 text-[#075B45]" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile-Only Big Green Pay with UPI Button (Hidden on Desktop) */}
+        <a
+          href={DONATE_UPI_URL}
+          className="md:hidden w-full min-h-[50px] px-6 py-3 rounded-xl bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0] text-sm sm:text-base font-semibold inline-flex items-center justify-center gap-2.5 shadow-sm transition-colors"
+        >
+          <Smartphone className="w-5 h-5 shrink-0" />
+          <span>Pay with UPI</span>
+        </a>
+
+        {/* Bottom Optional Note */}
+        <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed max-w-sm">
+          Donation ke baad payment ka screenshot admin ko bhej sakte hain (optional).
         </p>
       </section>
 
-      {!isSignedIn && (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/50 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)]">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#075B45]">
-              Sign in required to complete a contribution
-            </h2>
-            <p className="text-xs sm:text-sm text-[#4E5B61]">
-              Please sign in with your verified account so your private contribution reference can be saved safely.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onRequireSignIn}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            {t.actions.loginOrSignup}
-          </button>
-        </div>
-      )}
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm font-medium flex items-start gap-2.5 shadow-xs"
+      <div className="flex justify-center">
+        <button
+          type="button"
+          onClick={onBack}
+          className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {receipt ? (
-        <section className="bg-[#FFFDF8] rounded-2xl border border-[#075B45]/35 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2 text-base font-bold text-[#075B45]">
-            <CheckCircle2 className="w-5 h-5 text-[#075B45] shrink-0" />
-            <span>{t.donation.receiptTitle}</span>
-          </div>
-          <p className="text-xs sm:text-sm text-[#263238] leading-relaxed">
-            {t.donation.receiptMessage}
-          </p>
-          <div className="p-4 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35 text-xs sm:text-sm space-y-1.5 font-mono-tabular text-[#263238]">
-            <div>Ref: {receipt.referenceNumber}</div>
-            <div>Amount: ₹{receipt.amountInr.toLocaleString('en-IN')}</div>
-            <div>Method: {receipt.paymentMethod.toUpperCase()}</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => setReceipt(null)}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
-            >
-              Make Another Contribution
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>{t.actions.back}</span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6 text-sm">
-          {/* Contribution Details */}
-          <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b border-[#BD984B]/25">
-              <FileText className="w-4 h-4 text-[#BD984B]" />
-              <span>{t.donation.purposeLabel}</span>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#263238]">
-                {t.donation.purposeLabel}
-              </label>
-              <div className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] flex items-center">
-                {t.donation.purposes.platform_support}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-[#263238]">
-                {t.donation.amountLabel}
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {[251, 501, 1100, 2500].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setAmountInr(amt)}
-                    className={`min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold tabular-nums cursor-pointer transition-colors ${
-                      amountInr === amt
-                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                        : 'bg-[#FAF7F0] border-[#BD984B]/40 text-[#263238] hover:border-[#075B45]'
-                    }`}
-                  >
-                    ₹{amt}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="number"
-                min={10}
-                value={amountInr}
-                onChange={(e) => setAmountInr(Number(e.target.value))}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] tabular-nums focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#263238]">
-                {t.profile.fullName}
-              </label>
-              <input
-                type="text"
-                value={donorName}
-                onChange={(e) => setDonorName(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
-              />
-            </div>
-          </section>
-
-          {/* Payment Method */}
-          <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b border-[#BD984B]/25">
-              <CreditCard className="w-4 h-4 text-[#BD984B]" />
-              <span>{t.donation.methodLabel}</span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              {(
-                [
-                  { id: 'upi', label: 'UPI' },
-                  { id: 'card', label: 'Card' },
-                  { id: 'netbanking', label: 'NetBanking' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setPaymentMethod(m.id)}
-                  className={`min-h-[44px] rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                    paymentMethod === m.id
-                      ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                      : 'bg-[#FAF7F0] border-[#BD984B]/40 text-[#263238] hover:border-[#075B45]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* Footer Action Bar (In-flow, non-covering) */}
-          <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-4 sm:p-5 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>{t.actions.back}</span>
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[48px] sm:min-w-[260px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors"
-            >
-              {submitting
-                ? '...'
-                : `${t.donation.confirmButton} · ₹${(Number.isFinite(amountInr) ? amountInr : 0).toLocaleString('en-IN')}`}
-            </button>
-          </section>
-        </form>
-      )}
-
-      {isSignedIn && userDonations.length > 0 && (
-        <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-3">
-          <div className="text-sm font-bold text-[#075B45] pb-2 border-b border-[#BD984B]/25">
-            {t.donation.yourHistory}
-          </div>
-          <div className="space-y-2.5">
-            {userDonations.map((d) => (
-              <div
-                key={d.id}
-                className="flex items-center justify-between gap-3 text-xs sm:text-sm p-3 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 tabular-nums"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-[#263238] truncate">
-                    {(t.donation.purposes as Record<string, string>)[d.purpose] ||
-                      d.customPurpose ||
-                      d.purpose.replace(/_/g, ' ')}
-                  </div>
-                  <div className="font-mono-tabular text-[11px] text-[#4E5B61]">
-                    {d.referenceNumber}
-                  </div>
-                </div>
-                <div className="font-bold text-[#075B45] shrink-0">
-                  ₹{d.amountInr.toLocaleString('en-IN')}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+          <ArrowLeft className="w-4 h-4" />
+          <span>{t.actions.back}</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -729,7 +690,9 @@ export function PromoteBusinessPage({
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [desktopImageUrl, setDesktopImageUrl] = useState('');
   const [bannerFileName, setBannerFileName] = useState('');
+  const [desktopBannerFileName, setDesktopBannerFileName] = useState('');
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const [city, setCity] = useState(defaultCity || 'Mumbai');
@@ -746,6 +709,7 @@ export function PromoteBusinessPage({
         title.trim() ||
         subtitle.trim() ||
         imageUrl ||
+        desktopImageUrl ||
         linkUrl.trim() ||
         startDate !== today ||
         durationDays !== 14
@@ -757,6 +721,7 @@ export function PromoteBusinessPage({
     title,
     subtitle,
     imageUrl,
+    desktopImageUrl,
     linkUrl,
     startDate,
     durationDays,
@@ -822,6 +787,8 @@ export function PromoteBusinessPage({
         businessCategory: businessCategory.trim(),
         contactDetails: contactDetails.trim(),
         imageUrl,
+        mobileImageUrl: imageUrl,
+        ...(desktopImageUrl ? { desktopImageUrl } : {}),
         ...(normalizedLinkUrl ? { linkUrl: normalizedLinkUrl } : {}),
         city,
         startDate,
@@ -839,6 +806,8 @@ export function PromoteBusinessPage({
       setLinkUrl('');
       setStartDate(today);
       setDurationDays(14);
+      setDesktopImageUrl('');
+      setDesktopBannerFileName('');
       handleClearBanner();
       onDirtyChange?.(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1036,19 +1005,21 @@ export function PromoteBusinessPage({
           </div>
 
           <UniversalImageUploader
-            preset="businessAdBanner"
-            targetWidth={1200}
-            targetHeight={675}
-            aspectRatio={16 / 9}
+            preset="homeBannerMobile"
+            targetWidth={1080}
+            targetHeight={1080}
+            aspectRatio={1}
+            minSourceWidth={400}
             maxFileSizeMb={25}
             acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
-            outputFormat="image/jpeg"
-            compressionQuality={0.9}
-            label={t.ads.creativeBanner}
+            outputFormat="image/webp"
+            compressionQuality={0.86}
+            maxByteSize={148 * 1024}
+            label={`${t.ads.creativeBanner} (1:1 Square · 1080×1080 WebP < 150 KB)`}
             required
             ctaLabel={t.ads.uploadBannerCta}
             changeLabel={t.ads.changeBanner}
-            hint={t.ads.requiredDimension}
+            hint="Fixed 1:1 square crop (1080×1080 WebP under 150 KB)"
             value={imageUrl}
             fileName={bannerFileName}
             externalError={bannerError}
@@ -1058,6 +1029,33 @@ export function PromoteBusinessPage({
               setBannerError(null);
             }}
             onRemove={handleClearBanner}
+          />
+
+          <UniversalImageUploader
+            preset="homeBannerDesktop"
+            targetWidth={1200}
+            targetHeight={600}
+            aspectRatio={2}
+            minSourceWidth={600}
+            maxFileSizeMb={25}
+            acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
+            outputFormat="image/webp"
+            compressionQuality={0.86}
+            maxByteSize={148 * 1024}
+            label="Desktop Banner (Optional · 2:1 WebP < 150 KB)"
+            ctaLabel="Upload Optional 2:1 Desktop Banner"
+            changeLabel="Change Desktop Banner"
+            hint="Optional 2:1 wide banner for desktop/tablet. If omitted, the 1:1 banner is center-cropped automatically."
+            value={desktopImageUrl}
+            fileName={desktopBannerFileName}
+            onChange={(croppedUrl, meta) => {
+              setDesktopImageUrl(croppedUrl);
+              if (meta?.fileName) setDesktopBannerFileName(meta.fileName);
+            }}
+            onRemove={() => {
+              setDesktopImageUrl('');
+              setDesktopBannerFileName('');
+            }}
           />
         </section>
 
@@ -1126,17 +1124,23 @@ export function NotificationsModal({
   notifications,
   readIds,
   selectedCity,
+  currentUid,
   onMarkRead,
   onClose,
 }: {
   notifications: CommunityNotification[];
   readIds: Set<string>;
   selectedCity: string;
+  currentUid?: string;
   onMarkRead: (id: string) => void;
   onClose: () => void;
 }) {
   const relevant = notifications.filter(
-    (n) => !n.city || n.city === 'All' || n.city.toLowerCase() === selectedCity.toLowerCase()
+    (n) =>
+      Boolean(currentUid && n.targetUid === currentUid) ||
+      !n.city ||
+      n.city === 'All' ||
+      n.city.toLowerCase() === selectedCity.toLowerCase()
   );
 
   return (
@@ -1166,7 +1170,7 @@ export function NotificationsModal({
         <div className="overflow-y-auto space-y-2.5 flex-1">
           {relevant.length === 0 ? (
             <p className="text-sm text-[#4E5B61] py-8 text-center">
-              No notifications for {selectedCity} yet.
+              No notifications yet.
             </p>
           ) : (
             relevant.map((n) => {

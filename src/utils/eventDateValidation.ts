@@ -102,9 +102,11 @@ export function addDaysCalendarStr(baseDate: string, days: number): string {
 }
 
 export function isFatehaCategoryLike(categoryId?: string, categoryName?: string): boolean {
-  if (categoryId === 'cat_fateha') return true;
+  if (categoryId === 'cat_esal_e_sawab' || categoryId === 'cat_fateha') return true;
   if (!categoryName) return false;
-  return /\b(fateha|fatiha|fatihah)\b/i.test(categoryName.trim());
+  return /\b(esal[\s-]*e[\s-]*sawab|esale[\s-]*sawab|isal[\s-]*e[\s-]*sawab|fateha|fatiha|fatihah)\b/i.test(
+    categoryName.trim()
+  );
 }
 
 export function validateNonFatehaStartDate(
