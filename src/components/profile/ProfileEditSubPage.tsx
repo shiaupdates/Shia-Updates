@@ -18,6 +18,7 @@ import type {
 } from '../../types';
 import { TRANSLATIONS } from '../../i18n/translations';
 import { getTodayDateStr, matchNearestIndianCity } from '../../utils/formatters';
+import { Icon } from '../ui';
 
 interface ProfileEditSubPageProps {
   lang: LanguageCode;
@@ -253,13 +254,13 @@ export function ProfileEditSubPage({
   if (!isSignedIn) {
     return (
       <div className="max-w-3xl mx-auto">
-        <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 text-center space-y-4 shadow-xs">
-          <h2 className="text-lg font-bold text-[#075B45]">{t.profile.myProfile}</h2>
-          <p className="text-sm text-[#4E5B61]">{t.details.signInToRsvp}</p>
+        <div className="bg-surface rounded-3xl border border-accent/40 p-8 text-center space-y-4 shadow-xs">
+          <h2 className="text-lg font-bold text-primary">{t.profile.myProfile}</h2>
+          <p className="text-sm text-text-secondary">{t.details.signInToRsvp}</p>
           <button
             type="button"
             onClick={onRequireSignIn}
-            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
+            className="min-h-[44px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer transition-colors"
           >
             {t.actions.loginOrSignup}
           </button>
@@ -272,37 +273,37 @@ export function ProfileEditSubPage({
     <div className="max-w-3xl mx-auto space-y-5">
       <form
         onSubmit={handleSubmit}
-        className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-5 sm:p-6 shadow-xs space-y-5"
+        className="bg-surface rounded-3xl border border-accent/40 p-5 sm:p-6 shadow-xs space-y-5"
       >
         {/* Profile Photo */}
-        <div className="flex items-center gap-4 pb-4 border-b border-[#BD984B]/20">
+        <div className="flex items-center gap-4 pb-4 border-b border-accent/20">
           <button
             type="button"
             onClick={onOpenAvatarModal}
             aria-label={t.profile.changeAvatar}
-            className="relative group shrink-0 cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+            className="relative group shrink-0 cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             {photoUrl ? (
               <img
                 src={photoUrl}
                 alt={displayName || 'Profile photo'}
-                className="w-16 h-16 rounded-full object-cover border-2 border-[#BD984B] shadow-xs"
+                className="w-16 h-16 rounded-full object-cover border-2 border-accent shadow-xs"
               />
             ) : (
-              <div className="w-16 h-16 rounded-full bg-[#075B45] border-2 border-[#BD984B]/70 text-[#FAF7F0] text-xl font-bold flex items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-primary border-2 border-accent/70 text-bg text-xl font-bold flex items-center justify-center">
                 {(displayName || initialEmail || initialMobile || 'S').charAt(0).toUpperCase()}
               </div>
             )}
-            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#075B45] border border-[#FFFDF8] text-[#FAF7F0] flex items-center justify-center shadow-xs group-hover:bg-[#054635]">
-              <Camera className="w-3 h-3" />
+            <span className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-primary border border-surface text-bg flex items-center justify-center shadow-xs group-hover:bg-primary-hover">
+              <Icon icon={Camera} size="sm" />
             </span>
           </button>
           <div className="min-w-0 space-y-1">
-            <div className="text-sm font-semibold text-[#263238]">{t.profile.avatar}</div>
+            <div className="text-sm font-semibold text-text-primary">{t.profile.avatar}</div>
             <button
               type="button"
               onClick={onOpenAvatarModal}
-              className="text-xs font-semibold text-[#075B45] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
               {t.profile.changeAvatar}
             </button>
@@ -311,7 +312,7 @@ export function ProfileEditSubPage({
 
         {/* Name */}
         <div className="space-y-1.5">
-          <label htmlFor="profile-edit-name" className="block text-xs font-semibold text-[#263238]">
+          <label htmlFor="profile-edit-name" className="block text-sm font-semibold text-text-primary">
             {t.profile.fullName}
           </label>
           <input
@@ -321,23 +322,23 @@ export function ProfileEditSubPage({
             maxLength={100}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Apna naam likhein"
-            className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            placeholder={t.profileUi.namePlaceholder}
+            className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 min-h-12"
           />
         </div>
 
         {/* DOB (Optional) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="profile-edit-dob" className="block text-xs font-semibold text-[#263238]">
-              {t.profile.dob} <span className="font-normal text-[#4E5B61]">(Optional)</span>
+            <label htmlFor="profile-edit-dob" className="block text-sm font-semibold text-text-primary">
+              {t.profile.dob} <span className="font-normal text-text-secondary">(Optional)</span>
             </label>
             {dateOfBirth && (
               <button
                 type="button"
                 data-compact-icon="true"
                 onClick={() => setDateOfBirth('')}
-                className="text-xs font-medium text-[#4E5B61] hover:text-red-700 cursor-pointer"
+                className="text-xs font-medium text-text-secondary hover:text-red-700 cursor-pointer"
               >
                 Clear
               </button>
@@ -350,14 +351,14 @@ export function ProfileEditSubPage({
             max={todayStr}
             value={dateOfBirth}
             onChange={(e) => setDateOfBirth(e.target.value)}
-            className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 min-h-12"
           />
-          <p className="text-xs text-[#4E5B61]">Sirf aapko dikhta hai</p>
+          <p className="text-xs text-text-secondary">{t.profileUi.onlyVisibleToYou}</p>
         </div>
 
         {/* Gender */}
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-[#263238]">{t.profile.gender}</label>
+          <label className="block text-sm font-semibold text-text-primary">{t.profile.gender}</label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(
               [
@@ -374,11 +375,11 @@ export function ProfileEditSubPage({
                   onClick={() => setGender(opt.value)}
                   className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     selected
-                      ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                      : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F3EDE0]'
+                      ? 'bg-primary text-bg border-primary'
+                      : 'bg-bg text-text-primary border-accent/40 hover:bg-surface-subtle'
                   }`}
                 >
-                  {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  {selected && <Icon icon={Check} size="sm" />}
                   <span>{opt.label}</span>
                 </button>
               );
@@ -389,12 +390,12 @@ export function ProfileEditSubPage({
         {/* Mobile */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="profile-edit-mobile" className="block text-xs font-semibold text-[#263238]">
+            <label htmlFor="profile-edit-mobile" className="block text-sm font-semibold text-text-primary">
               {t.profile.mobile}
             </label>
             {phoneVerified && userPhoneNumber && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B45]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                <Icon icon={CheckCircle2} size="sm" />
                 <span>{t.profile.verified}</span>
               </span>
             )}
@@ -406,28 +407,28 @@ export function ProfileEditSubPage({
             value={mobileNumber}
             onChange={(e) => setMobileNumber(e.target.value)}
             placeholder="+91 98XXXXXXXX"
-            className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 min-h-12"
           />
-          <p className="text-xs text-[#4E5B61]">Sirf aapko dikhta hai</p>
+          <p className="text-xs text-text-secondary">{t.profileUi.onlyVisibleToYou}</p>
         </div>
 
         {/* Email (with Verified badge) */}
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="profile-edit-email" className="block text-xs font-semibold text-[#263238]">
+            <label htmlFor="profile-edit-email" className="block text-sm font-semibold text-text-primary">
               {t.profile.email}
             </label>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold ${
                 emailVerified
-                  ? 'bg-emerald-50 text-[#075B45] border border-[#075B45]/25'
+                  ? 'bg-emerald-50 text-primary border border-primary/25'
                   : 'bg-amber-50 text-amber-800 border border-amber-300'
               }`}
             >
               {emailVerified ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#075B45]" />
+                <Icon icon={CheckCircle2} size="sm" className="text-primary" />
               ) : (
-                <Mail className="w-3.5 h-3.5 text-amber-700" />
+                <Icon icon={Mail} size="sm" className="text-amber-700" />
               )}
               <span>{emailVerified ? t.profile.verified : t.profile.notVerified}</span>
             </span>
@@ -440,12 +441,12 @@ export function ProfileEditSubPage({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.com"
-            className={`w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15 ${
-              isGoogleOnlyAccount ? 'bg-[#F2ECE0] opacity-85 cursor-not-allowed' : 'bg-[#FAF7F0]'
+            className={`w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 text-sm text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 ${
+              isGoogleOnlyAccount ? 'bg-surface-subtle opacity-85 cursor-not-allowed' : 'bg-bg'
             }`}
           />
           {isGoogleOnlyAccount && (
-            <p className="text-xs text-[#4E5B61]">
+            <p className="text-xs text-text-secondary">
               Managed and verified via your connected Google Account.
             </p>
           )}
@@ -457,7 +458,7 @@ export function ProfileEditSubPage({
                   data-compact-icon="true"
                   disabled={verifyBusy}
                   onClick={() => void handleResendEmail()}
-                  className="px-3 py-1.5 rounded-lg bg-[#075B45]/10 text-[#075B45] text-xs font-semibold hover:bg-[#075B45]/15 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/15 cursor-pointer"
                 >
                   {t.auth.resendVerify}
                 </button>
@@ -468,9 +469,9 @@ export function ProfileEditSubPage({
                   data-compact-icon="true"
                   disabled={verifyBusy}
                   onClick={() => void handleRefreshEmail()}
-                  className="px-3 py-1.5 rounded-lg border border-[#BD984B]/40 bg-[#FAF7F0] text-[#263238] text-xs font-semibold hover:bg-[#F3EDE0] inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-accent/40 bg-bg text-text-primary text-xs font-semibold hover:bg-surface-subtle inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <RefreshCw className="w-3 h-3" />
+                  <Icon icon={RefreshCw} size="sm" />
                   <span>{t.auth.refreshVerify}</span>
                 </button>
               )}
@@ -481,7 +482,7 @@ export function ProfileEditSubPage({
         {/* City & Locality */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="profile-edit-city" className="block text-xs font-semibold text-[#263238]">
+            <label htmlFor="profile-edit-city" className="block text-sm font-semibold text-text-primary">
               {t.profile.city}
             </label>
             <button
@@ -489,9 +490,9 @@ export function ProfileEditSubPage({
               data-compact-icon="true"
               onClick={handleDetectCity}
               disabled={locating}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B45] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
-              <LocateFixed className="w-3.5 h-3.5 text-[#BD984B]" />
+              <Icon icon={LocateFixed} size="sm" className="text-accent" />
               <span>{locating ? '...' : t.actions.detectLocation}</span>
             </button>
           </div>
@@ -499,7 +500,7 @@ export function ProfileEditSubPage({
             id="profile-edit-city"
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 min-h-12"
           >
             {cities
               .filter((c) => c.isActive)
@@ -512,8 +513,8 @@ export function ProfileEditSubPage({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="profile-edit-area" className="block text-xs font-semibold text-[#263238]">
-            {t.profile.location} <span className="font-normal text-[#4E5B61]">(Optional)</span>
+          <label htmlFor="profile-edit-area" className="block text-sm font-semibold text-text-primary">
+            {t.profile.location} <span className="font-normal text-text-secondary">(Optional)</span>
           </label>
           <input
             id="profile-edit-area"
@@ -522,19 +523,19 @@ export function ProfileEditSubPage({
             value={locationText}
             onChange={(e) => setLocationText(e.target.value)}
             placeholder="e.g. Dongri, Mazgaon, Hazratganj..."
-            className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 min-h-12"
           />
         </div>
 
         {/* Optional Default Home Audience Filter */}
         <div className="space-y-1.5">
-          <label className="block text-xs font-semibold text-[#263238]">
-            Home par shuru mein dikhao <span className="font-normal text-[#4E5B61]">(Optional)</span>
+          <label className="block text-sm font-semibold text-text-primary">
+            {t.profileUi.homeDefaultLabel} <span className="font-normal text-text-secondary">{t.profileUi.optionalParen}</span>
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(
               [
-                { value: 'all', label: 'Koi nahi' },
+                { value: 'all', label: t.profileUi.noneOption },
                 { value: 'men', label: t.audience.men },
                 { value: 'women', label: t.audience.women },
                 { value: 'both', label: t.audience.both },
@@ -548,23 +549,23 @@ export function ProfileEditSubPage({
                   onClick={() => setPreferredAudience(opt.value)}
                   className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     selected
-                      ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                      : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F3EDE0]'
+                      ? 'bg-primary text-bg border-primary'
+                      : 'bg-bg text-text-primary border-accent/40 hover:bg-surface-subtle'
                   }`}
                 >
-                  {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  {selected && <Icon icon={Check} size="sm" />}
                   <span>{opt.label}</span>
                 </button>
               );
             })}
           </div>
-          <p className="text-xs text-[#4E5B61]">
-            &ldquo;Koi nahi&rdquo; chune rehne par shuru mein sabhi events dikhte hain.
+          <p className="text-xs text-text-secondary">
+            {t.profileUi.homeDefaultHint}
           </p>
         </div>
 
         {infoMsg && (
-          <div className="p-3 rounded-xl bg-[#075B45]/10 border border-[#075B45]/25 text-xs text-[#075B45] font-medium">
+          <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-xs text-primary font-medium">
             {infoMsg}
           </div>
         )}
@@ -578,9 +579,9 @@ export function ProfileEditSubPage({
         {savedNotice && (
           <div
             role="status"
-            className="p-3 rounded-xl bg-[#075B45]/10 border border-[#075B45]/30 text-xs sm:text-sm font-semibold text-[#075B45] flex items-center gap-2"
+            className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs sm:text-sm font-semibold text-primary flex items-center gap-2"
           >
-            <Check className="w-4 h-4 shrink-0" />
+            <Icon icon={Check} size="sm" />
             <span>{t.profile.savedSuccess}</span>
           </div>
         )}
@@ -589,9 +590,9 @@ export function ProfileEditSubPage({
         <button
           type="submit"
           disabled={saving}
-          className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
+          className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-bg text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
         >
-          {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+          {saving && <Icon icon={Loader2} size="sm" className="animate-spin" />}
           <span>{t.actions.save}</span>
         </button>
       </form>
@@ -601,7 +602,7 @@ export function ProfileEditSubPage({
         aria-label="Account Settings"
         className="px-2 pt-1 pb-4 flex flex-col items-start gap-1.5"
       >
-        <div className="text-xs font-semibold text-[#4E5B61]">Account Settings</div>
+        <div className="text-xs font-semibold text-text-secondary">Account Settings</div>
         <button
           type="button"
           data-compact-icon="true"

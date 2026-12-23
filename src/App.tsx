@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import {
   deleteUser,
@@ -69,7 +78,6 @@ import type {
   PromotionalBanner,
   RolePermissionMatrixRecord,
   ShiaOccasionItem,
-  TextSizePreference,
   UserGender,
   UserGeoLocation,
   UserPrivateInfo,
@@ -166,6 +174,8 @@ import {
   fetchEventsByIds,
   fetchInteqalById,
   fetchUserProfileAndPrivate,
+  invalidateUserAccessRoleCache,
+  invalidateUserProfileCache,
   markNotificationRead,
   migrateLegacyEventsToCanonicalCategories,
   migrateOwnLegacyContactPrivacy,
@@ -268,17 +278,32 @@ import {
   resolveEffectiveAdminRole,
 } from './data/adminSeedData';
 import { HomeView } from './components/HomeView';
+import { DesktopTopNav, type DesktopNavActiveSection } from './components/DesktopTopNav';
+import { DesktopFooter } from './components/DesktopFooter';
 import { ExploreView } from './components/ExploreView';
-import { CalendarView } from './components/CalendarView';
 import { MyEventsView, type MyEventsSubTab } from './components/MyEventsView';
 import { ProfileView } from './components/ProfileView';
 import { EventDetailView, EventHeaderMenu } from './components/EventDetailView';
-import { EventFormModal } from './components/EventFormModal';
-import { InteqalAnnouncementForm, type RawPhotoHandoff } from './components/InteqalAnnouncementForm';
+import type { RawPhotoHandoff } from './components/InteqalAnnouncementForm';
 import { InteqalDetailView, InteqalHeaderMenu } from './components/InteqalViews';
 import { ContactRequestModal, type ContactRequestTarget } from './components/ContactRequestModal';
 import { BannerDetailView } from './components/PromoCarousel';
-import { AdminDashboard, type AdminSection } from './components/AdminDashboard';
+import type { AdminSection } from './components/AdminDashboard';
+
+const CalendarView = lazy(() =>
+  import('./components/CalendarView').then((m) => ({ default: m.CalendarView }))
+);
+const EventFormModal = lazy(() =>
+  import('./components/EventFormModal').then((m) => ({ default: m.EventFormModal }))
+);
+const InteqalAnnouncementForm = lazy(() =>
+  import('./components/InteqalAnnouncementForm').then((m) => ({
+    default: m.InteqalAnnouncementForm,
+  }))
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
 import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   CitySelectorModal,
@@ -302,15 +327,211 @@ import {
   saveViewedEvent,
   saveViewedInteqal,
 } from './utils/offlineListingsCache';
+import { Icon } from './components/ui';
+import {
+  appToFirestoreTextSize,
+  firestoreToAppTextSize,
+  parseStoredAppTextSize,
+  STORAGE_TEXT_SIZE_KEY,
+  type AppTextSize,
+} from './utils/textSize';
 
 const STORAGE_LANG_KEY = 'shia_updates_lang';
 const STORAGE_CITY_KEY = 'shia_updates_city';
 const STORAGE_LOCATION_MODE_KEY = 'shia_updates_location_mode';
 const STORAGE_RADIUS_KM_KEY = 'shia_updates_radius_km';
-const STORAGE_TEXT_SIZE_KEY = 'shia_updates_text_size';
 const STORAGE_DIGIT_MODE_KEY = 'shia_updates_cal_digits';
 const STORAGE_SHOW_HIJRI_KEY = 'shia_updates_cal_hijri';
 const STORAGE_AUTH_HINT_KEY = 'shia_updates_logged_in_hint';
+
+type AdminCollectionKey =
+  | 'events'
+  | 'banners'
+  | 'donations'
+  | 'users'
+  | 'admins'
+  | 'inteqal'
+  | 'expiredListingStats'
+  | 'reports'
+  | 'moderationHistory'
+  | 'organizers'
+  | 'preachers'
+  | 'worldwideLocations'
+  | 'pricingRules'
+  | 'transactions'
+  | 'businesses'
+  | 'businessPromotions'
+  | 'promotionPlacements'
+  | 'promotionPackages'
+  | 'promotionPricingRules'
+  | 'promotionPayments'
+  | 'donationCampaigns'
+  | 'cmsPages'
+  | 'notificationCampaigns'
+  | 'activityLogs'
+  | 'rolePermissions';
+
+const ADMIN_DEFAULT_LIMITS: Record<AdminCollectionKey, number> = {
+  events: 300,
+  banners: 150,
+  donations: 200,
+  users: 300,
+  admins: 100,
+  inteqal: 150,
+  expiredListingStats: 200,
+  reports: 200,
+  moderationHistory: 150,
+  organizers: 200,
+  preachers: 200,
+  worldwideLocations: 200,
+  pricingRules: 200,
+  transactions: 200,
+  businesses: 200,
+  businessPromotions: 200,
+  promotionPlacements: 100,
+  promotionPackages: 100,
+  promotionPricingRules: 100,
+  promotionPayments: 200,
+  donationCampaigns: 100,
+  cmsPages: 100,
+  notificationCampaigns: 100,
+  activityLogs: 200,
+  rolePermissions: 100,
+};
+
+const ADMIN_COLLECTION_LABELS: Record<AdminCollectionKey, string> = {
+  events: 'Events',
+  banners: 'Banners',
+  donations: 'Donations',
+  users: 'Users',
+  admins: 'Admins',
+  inteqal: 'Inteqal',
+  expiredListingStats: 'Expired Stats',
+  reports: 'Reports',
+  moderationHistory: 'Moderation Logs',
+  organizers: 'Organizers',
+  preachers: 'Preachers',
+  worldwideLocations: 'Locations',
+  pricingRules: 'Pricing Rules',
+  transactions: 'Transactions',
+  businesses: 'Businesses',
+  businessPromotions: 'Promotions',
+  promotionPlacements: 'Placements',
+  promotionPackages: 'Packages',
+  promotionPricingRules: 'Promo Pricing',
+  promotionPayments: 'Promo Payments',
+  donationCampaigns: 'Campaigns',
+  cmsPages: 'CMS Pages',
+  notificationCampaigns: 'Notifications',
+  activityLogs: 'Activity Logs',
+  rolePermissions: 'Permissions',
+};
+
+function getAdminCollectionsForSection(section: AdminSection): AdminCollectionKey[] {
+  switch (section) {
+    case 'overview':
+      return [
+        'events',
+        'inteqal',
+        'users',
+        'reports',
+        'organizers',
+        'preachers',
+        'transactions',
+        'donations',
+        'activityLogs',
+      ];
+    case 'events':
+    case 'pending_approvals':
+      return [
+        'events',
+        'organizers',
+        'preachers',
+        'pricingRules',
+        'inteqal',
+        'expiredListingStats',
+        'moderationHistory',
+      ];
+    case 'private_events':
+      return ['events', 'moderationHistory'];
+    case 'reported_listings':
+      return ['reports', 'events', 'inteqal', 'moderationHistory'];
+    case 'categories':
+    case 'activity':
+      return ['events'];
+    case 'inteqal':
+      return ['inteqal', 'moderationHistory'];
+    case 'hijriCalendar':
+    case 'settings':
+    case 'listing_mode':
+      return [];
+    case 'banners':
+      return ['banners'];
+    case 'users':
+      return ['users', 'events', 'transactions'];
+    case 'organizers':
+      return ['organizers', 'events', 'users'];
+    case 'preachers':
+      return ['preachers', 'events'];
+    case 'locations':
+    case 'cities':
+      return ['worldwideLocations', 'events'];
+    case 'financial_overview':
+    case 'event_revenue':
+    case 'promotion_revenue':
+    case 'donation_collections':
+      return ['events', 'inteqal', 'transactions', 'promotionPayments', 'donations'];
+    case 'payments':
+    case 'refunds':
+    case 'invoices':
+      return ['transactions', 'donations'];
+    case 'pricing':
+      return ['pricingRules'];
+    case 'reports':
+      return [
+        'events',
+        'users',
+        'organizers',
+        'transactions',
+        'donations',
+        'inteqal',
+        'promotionPayments',
+      ];
+    case 'business_dashboard':
+    case 'business_directory':
+    case 'business_listings':
+    case 'active_promotions':
+    case 'promotion_packages':
+    case 'promotion_pricing':
+    case 'promotion_payments':
+      return [
+        'businesses',
+        'businessPromotions',
+        'promotionPlacements',
+        'promotionPackages',
+        'promotionPricingRules',
+        'promotionPayments',
+      ];
+    case 'donation_dashboard':
+    case 'donation_records':
+    case 'donor_management':
+    case 'donation_campaigns':
+    case 'donation_receipts':
+    case 'donation_reports':
+    case 'donations':
+      return ['donations', 'donationCampaigns', 'events'];
+    case 'notifications':
+      return ['notificationCampaigns', 'events'];
+    case 'cms':
+      return ['cmsPages'];
+    case 'admins':
+      return ['users', 'admins', 'rolePermissions'];
+    case 'logs':
+      return ['activityLogs'];
+    default:
+      return ['events'];
+  }
+}
 
 export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: string }) {
   const isOnline = useOnlineStatus();
@@ -353,9 +574,12 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     return MAX_EVENT_RADIUS_KM;
   });
   const [audienceFilter, setAudienceFilter] = useState<AudienceFilter>('all');
-  const [textSize, setTextSize] = useState<TextSizePreference>(() => {
-    const saved = localStorage.getItem(STORAGE_TEXT_SIZE_KEY);
-    return saved === 'large' || saved === 'xlarge' ? saved : 'normal';
+  const [textSize, setTextSize] = useState<AppTextSize>(() => {
+    try {
+      return parseStoredAppTextSize(localStorage.getItem(STORAGE_TEXT_SIZE_KEY));
+    } catch {
+      return 'small';
+    }
   });
   const [calendarDigitMode, setCalendarDigitMode] = useState<CalendarDigitMode>(() => {
     const saved = localStorage.getItem(STORAGE_DIGIT_MODE_KEY);
@@ -450,6 +674,14 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const [showAdminDashboard, setShowAdminDashboard] = useState(false);
   const [adminInitialSection, setAdminInitialSection] = useState<AdminSection>('overview');
+  const [adminActiveSection, setAdminActiveSection] = useState<AdminSection>('overview');
+  const [adminLimits, setAdminLimits] = useState<Partial<Record<AdminCollectionKey, number>>>({});
+  const [adminRawCounts, setAdminRawCounts] = useState<
+    Partial<Record<AdminCollectionKey, number>>
+  >({});
+  const adminActiveUnsubsRef = useRef<
+    Partial<Record<AdminCollectionKey, { unsub: () => void; limit: number }>>
+  >({});
   const [showInteqalForm, setShowInteqalForm] = useState(false);
   const [editingInteqal, setEditingInteqal] = useState<InteqalAnnouncement | null>(null);
   const [pendingInteqalStartStep, setPendingInteqalStartStep] = useState<1 | 2>(1);
@@ -604,7 +836,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   useLayoutEffect(() => {
     document.documentElement.dataset.textScale = textSize;
-    localStorage.setItem(STORAGE_TEXT_SIZE_KEY, textSize);
+    try {
+      localStorage.setItem(STORAGE_TEXT_SIZE_KEY, textSize);
+    } catch {
+      // Ignore storage quota / privacy mode failures
+    }
   }, [textSize]);
 
   useEffect(() => {
@@ -660,13 +896,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               setLang(profile.preferredLanguage);
               setSelectedCity(profile.city);
               setAudienceFilter(profile.preferredAudience);
-              if (
-                profile.textSizePreference === 'normal' ||
-                profile.textSizePreference === 'large' ||
-                profile.textSizePreference === 'xlarge'
-              ) {
-                setTextSize(profile.textSizePreference);
-              }
+              // Map Firestore value ('normal'|'large'|'xlarge', missing -> Small) to UI size
+              setTextSize(firestoreToAppTextSize(profile.textSizePreference));
               if (
                 profile.calendarDigitMode === 'urdu' ||
                 profile.calendarDigitMode === 'english'
@@ -690,13 +921,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             setLang(profile.preferredLanguage);
             setSelectedCity(profile.city);
             setAudienceFilter(profile.preferredAudience);
-            if (
-              profile.textSizePreference === 'normal' ||
-              profile.textSizePreference === 'large' ||
-              profile.textSizePreference === 'xlarge'
-            ) {
-              setTextSize(profile.textSizePreference);
-            }
+            // Map Firestore value ('normal'|'large'|'xlarge', missing -> Small) to UI size
+            setTextSize(firestoreToAppTextSize(profile.textSizePreference));
             if (
               profile.calendarDigitMode === 'urdu' ||
               profile.calendarDigitMode === 'english'
@@ -802,6 +1028,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         setUserPrivateInfo(null);
         setShowOnboarding(false);
         setShowAdminDashboard(false);
+        invalidateUserAccessRoleCache();
+        invalidateUserProfileCache();
       }
       setAuthReady(true);
     });
@@ -844,9 +1072,14 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     return () => unsubs.forEach((u) => u());
   }, [includeInactiveCatalogForAdmin]);
 
-  // Authenticated Verified User Subscriptions
+  const verifiedAuthUid =
+    authReady && firebaseUser && isFirebaseUserVerified(firebaseUser)
+      ? firebaseUser.uid
+      : null;
+
+  // Authenticated Verified User Subscriptions (keyed strictly by UID + verified status to prevent re-subscription on token refresh)
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isFirebaseUserVerified(firebaseUser)) {
+    if (!verifiedAuthUid) {
       setOrganizerEvents([]);
       setUserInteqalAnnouncements([]);
       setUserAttendanceDocs({});
@@ -863,7 +1096,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       ownContactMigrationStateRef.current = null;
       return;
     }
-    const uid = firebaseUser.uid;
+    const uid = verifiedAuthUid;
     const unsubs = [
       subscribeOrganizerEvents(uid, setOrganizerEvents),
       subscribeUserInteqalAnnouncements(uid, setUserInteqalAnnouncements),
@@ -877,20 +1110,14 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       subscribeOutgoingContactRequests(uid, setOutgoingContactRequests),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [authReady, firebaseUser]);
+  }, [verifiedAuthUid]);
 
   // One-time owner migration of legacy listings to hidden contact privacy + notice
   useEffect(() => {
-    if (
-      !authReady ||
-      !firebaseUser ||
-      !isFirebaseUserVerified(firebaseUser) ||
-      !publicEventsLoaded ||
-      !inteqalLoaded
-    ) {
+    if (!verifiedAuthUid || !publicEventsLoaded || !inteqalLoaded) {
       return;
     }
-    const uid = firebaseUser.uid;
+    const uid = verifiedAuthUid;
     const mergedEventsMap = new Map<string, CommunityEvent>();
     for (const ev of liveEvents) mergedEventsMap.set(ev.id, ev);
     for (const ev of organizerEvents) mergedEventsMap.set(ev.id, ev);
@@ -953,8 +1180,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       cancelled = true;
     };
   }, [
-    authReady,
-    firebaseUser,
+    verifiedAuthUid,
     publicEventsLoaded,
     inteqalLoaded,
     liveEvents,
@@ -963,9 +1189,38 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     userInteqalAnnouncements,
   ]);
 
-  // Admin Subscriptions (only active when Admin Dashboard is opened to conserve daily Firestore reads)
+  const handleAdminSectionChange = useCallback((next: AdminSection) => {
+    setAdminActiveSection(next);
+  }, []);
+
+  const handleLoadMoreAdminCollection = useCallback((key: string) => {
+    const colKey = key as AdminCollectionKey;
+    if (!(colKey in ADMIN_DEFAULT_LIMITS)) return;
+    setAdminLimits((prev) => ({
+      ...prev,
+      [colKey]: (prev[colKey] ?? ADMIN_DEFAULT_LIMITS[colKey]) + 200,
+    }));
+  }, []);
+
+  // Cleanup all active Admin listeners on unmount
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isAdmin || !showAdminDashboard) {
+    const activeMap = adminActiveUnsubsRef.current;
+    return () => {
+      (Object.keys(activeMap) as AdminCollectionKey[]).forEach((key) => {
+        activeMap[key]?.unsub();
+        delete activeMap[key];
+      });
+    };
+  }, []);
+
+  // Admin Subscriptions — lazy-loaded strictly for the active Admin section with diff-based cleanup
+  useEffect(() => {
+    const activeMap = adminActiveUnsubsRef.current;
+    if (!verifiedAuthUid || !isAdmin || !showAdminDashboard) {
+      (Object.keys(activeMap) as AdminCollectionKey[]).forEach((key) => {
+        activeMap[key]?.unsub();
+        delete activeMap[key];
+      });
       setAdminEvents([]);
       setAdminBanners([]);
       setAdminDonations([]);
@@ -991,49 +1246,133 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       setAdminCampaigns([]);
       setAdminActivityLogs([]);
       setAdminRolePermissions([]);
+      setAdminLimits({});
+      setAdminRawCounts({});
       return;
     }
-    const unsubs = [
-      subscribeAllEventsAdmin(setAdminEvents),
-      subscribeAllBannersAdmin(setAdminBanners),
-      subscribeDonationsAdminMerged(setAdminDonations),
-      subscribeAllUsersAdmin(setAdminUsers),
-      subscribeAdminsList(setAdminRecords),
-      subscribeAllInteqalAdmin(setAdminInteqalAnnouncements),
-      subscribeExpiredListingStatsAdmin(setExpiredListingStats),
-      subscribeListingReportsAdmin(setAdminListingReports),
-      subscribeModerationHistoryAdmin(setModerationHistory),
-      subscribeOrganizersAdmin(setAdminOrganizers),
-      subscribePreachersAdmin(setAdminPreachers),
-      subscribeWorldwideLocationsAdmin(setAdminWorldwideLocations),
-      subscribePricingRulesAdmin(setAdminPricingRules),
-      subscribeTransactionsAdmin(setAdminTransactions),
-      subscribeBusinessesAdmin(setAdminBusinesses),
-      subscribeBusinessPromotionsAdmin(setAdminBusinessPromotions),
-      subscribePromotionPlacementsAdmin(setAdminPromotionPlacements),
-      subscribePromotionPackagesAdmin(setAdminPromotionPackages),
-      subscribePromotionPricingAdmin(setAdminPromotionPricingRules),
-      subscribePromotionPaymentsAdmin(setAdminPromotionPayments),
-      subscribeDonationCampaignsAdmin(setAdminDonationCampaigns),
-      subscribeCmsPagesAdmin(setAdminCmsPages),
-      subscribeNotificationCampaignsAdmin(setAdminCampaigns),
-      subscribeAdminActivityLogs(setAdminActivityLogs),
-      subscribeRolePermissionsAdmin(setAdminRolePermissions),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, [authReady, firebaseUser, isAdmin, showAdminDashboard]);
 
-  // Run one-time non-destructive legacy event migration when admin opens dashboard
+    const needed = new Set<AdminCollectionKey>(
+      getAdminCollectionsForSection(adminActiveSection)
+    );
+
+    // Unsubscribe listeners no longer required for the active section
+    (Object.keys(activeMap) as AdminCollectionKey[]).forEach((key) => {
+      if (!needed.has(key)) {
+        activeMap[key]?.unsub();
+        delete activeMap[key];
+      }
+    });
+
+    const recordRawCount = (key: AdminCollectionKey) => (count: number) => {
+      setAdminRawCounts((prev) => (prev[key] === count ? prev : { ...prev, [key]: count }));
+    };
+
+    const subscribeByKey = (
+      key: AdminCollectionKey,
+      maxLimit: number
+    ): (() => void) => {
+      const opts = { maxLimit, onRawCount: recordRawCount(key) };
+      switch (key) {
+        case 'events':
+          return subscribeAllEventsAdmin(setAdminEvents, opts);
+        case 'banners':
+          return subscribeAllBannersAdmin(setAdminBanners, opts);
+        case 'donations':
+          return subscribeDonationsAdminMerged(setAdminDonations, opts);
+        case 'users':
+          return subscribeAllUsersAdmin(setAdminUsers, opts);
+        case 'admins':
+          return subscribeAdminsList(setAdminRecords, opts);
+        case 'inteqal':
+          return subscribeAllInteqalAdmin(setAdminInteqalAnnouncements, opts);
+        case 'expiredListingStats':
+          return subscribeExpiredListingStatsAdmin(setExpiredListingStats, opts);
+        case 'reports':
+          return subscribeListingReportsAdmin(setAdminListingReports, opts);
+        case 'moderationHistory':
+          return subscribeModerationHistoryAdmin(setModerationHistory, opts);
+        case 'organizers':
+          return subscribeOrganizersAdmin(setAdminOrganizers, opts);
+        case 'preachers':
+          return subscribePreachersAdmin(setAdminPreachers, opts);
+        case 'worldwideLocations':
+          return subscribeWorldwideLocationsAdmin(setAdminWorldwideLocations, opts);
+        case 'pricingRules':
+          return subscribePricingRulesAdmin(setAdminPricingRules, opts);
+        case 'transactions':
+          return subscribeTransactionsAdmin(setAdminTransactions, opts);
+        case 'businesses':
+          return subscribeBusinessesAdmin(setAdminBusinesses, opts);
+        case 'businessPromotions':
+          return subscribeBusinessPromotionsAdmin(setAdminBusinessPromotions, opts);
+        case 'promotionPlacements':
+          return subscribePromotionPlacementsAdmin(setAdminPromotionPlacements, opts);
+        case 'promotionPackages':
+          return subscribePromotionPackagesAdmin(setAdminPromotionPackages, opts);
+        case 'promotionPricingRules':
+          return subscribePromotionPricingAdmin(setAdminPromotionPricingRules, opts);
+        case 'promotionPayments':
+          return subscribePromotionPaymentsAdmin(setAdminPromotionPayments, opts);
+        case 'donationCampaigns':
+          return subscribeDonationCampaignsAdmin(setAdminDonationCampaigns, opts);
+        case 'cmsPages':
+          return subscribeCmsPagesAdmin(setAdminCmsPages, opts);
+        case 'notificationCampaigns':
+          return subscribeNotificationCampaignsAdmin(setAdminCampaigns, opts);
+        case 'activityLogs':
+          return subscribeAdminActivityLogs(setAdminActivityLogs, opts);
+        case 'rolePermissions':
+          return subscribeRolePermissionsAdmin(setAdminRolePermissions, opts);
+      }
+    };
+
+    // Attach newly needed listeners or re-attach only the listener whose limit expanded
+    needed.forEach((key) => {
+      const desiredLimit = adminLimits[key] ?? ADMIN_DEFAULT_LIMITS[key];
+      const existing = activeMap[key];
+      if (existing && existing.limit === desiredLimit) {
+        return;
+      }
+      if (existing) {
+        existing.unsub();
+      }
+      activeMap[key] = {
+        limit: desiredLimit,
+        unsub: subscribeByKey(key, desiredLimit),
+      };
+    });
+  }, [verifiedAuthUid, isAdmin, showAdminDashboard, adminActiveSection, adminLimits]);
+
+  // Run one-time non-destructive legacy event migration when admin opens dashboard (7-day persisted cooldown)
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isAdmin || !showAdminDashboard || legacyMigrationRanRef.current) {
+    if (!verifiedAuthUid || !isAdmin || !showAdminDashboard || legacyMigrationRanRef.current) {
       return;
+    }
+    const MIGRATION_KEY = 'shia_updates_legacy_ev_migration_v1_at';
+    const MIGRATION_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+    try {
+      const lastRun = Number(localStorage.getItem(MIGRATION_KEY) || '0');
+      if (Number.isFinite(lastRun) && lastRun > 0 && Date.now() - lastRun < MIGRATION_COOLDOWN_MS) {
+        legacyMigrationRanRef.current = true;
+        return;
+      }
+    } catch {
+      // Ignore storage errors
     }
     legacyMigrationRanRef.current = true;
-    void migrateLegacyEventsToCanonicalCategories().catch(() => {
-      // Allow retry if transient error
-      legacyMigrationRanRef.current = false;
-    });
-  }, [authReady, firebaseUser, isAdmin, showAdminDashboard]);
+    void migrateLegacyEventsToCanonicalCategories()
+      .then(() => {
+        try {
+          localStorage.setItem(MIGRATION_KEY, String(Date.now()));
+        } catch {
+          // Ignore storage errors
+        }
+      })
+      .catch(() => {
+        // Allow retry if transient error
+        legacyMigrationRanRef.current = false;
+      });
+  }, [verifiedAuthUid, isAdmin, showAdminDashboard]);
 
   // Effective Data (Live Firestore or Starter Preview when DB is not yet seeded by admin)
   const categories = useMemo(
@@ -1210,13 +1549,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   useEffect(() => {
     const runCheck = () => {
-      setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled));
+      setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled, Date.now(), lang));
       setScheduledReminderCount(getScheduledRemindersCount());
     };
     runCheck();
     const timerId = window.setInterval(runCheck, 30_000);
     return () => window.clearInterval(timerId);
-  }, [eventRemindersEnabled, userAttendanceMap, events]);
+  }, [eventRemindersEnabled, userAttendanceMap, events, lang]);
 
   const handleToggleEventReminders = useCallback(
     async (next: boolean) => {
@@ -1229,7 +1568,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           // Ignore Notification API permission errors
         }
       }
-      setDueReminderNotifs(evaluateDueEventReminders(next));
+      setDueReminderNotifs(evaluateDueEventReminders(next, Date.now(), lang));
       setScheduledReminderCount(getScheduledRemindersCount());
 
       if (isVerifiedSignedIn && firebaseUser && userProfile) {
@@ -1600,7 +1939,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       })
       .catch(() => {
         if (cancelled) return;
-        setInviteGateError('Ye Khaas Dawat link band kar diya gaya hai ya valid nahi hai.');
+        setInviteGateError(t.privateInvite.invalidDefaultError);
       })
       .finally(() => {
         if (!cancelled) setResolvingInvite(false);
@@ -2410,7 +2749,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     try {
       if (providerIds.includes('password')) {
         if (!currentUser.email || !passwordForReauth) {
-          throw new Error('Apna current password darj karein.');
+          throw new Error(t.profileUi.enterPasswordError);
         }
         await reauthenticateWithCredential(
           currentUser,
@@ -2435,16 +2774,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           ? String((err as { code?: string }).code || '')
           : '';
       if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
-        throw new Error('Galat password. Kripya sahi password darj karein.');
+        throw new Error(t.profileUi.wrongCurrentPassword);
       }
       if (code === 'auth/too-many-requests') {
-        throw new Error('Bahut zyada koshish ki gayi. Thodi der baad dobara try karein.');
+        throw new Error(t.profileUi.tooManyAttempts);
       }
       if (code === 'auth/requires-recent-login') {
-        throw new Error('Security ke liye dubara login karke account delete karein.');
+        throw new Error(t.profileUi.reloginToDelete);
       }
       if (code === 'auth/popup-closed-by-user') {
-        throw new Error('Google verification cancel kar di gayi.');
+        throw new Error(t.profileUi.googleVerifyCancelled);
       }
       throw err;
     }
@@ -2533,11 +2872,14 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     }
   };
 
-  const handleChangeTextSize = (nextSize: TextSizePreference) => {
+  const handleChangeTextSize = (nextSize: AppTextSize) => {
     setTextSize(nextSize);
-    setUserProfile((prev) => (prev ? { ...prev, textSizePreference: nextSize } : prev));
+    const firestoreValue = appToFirestoreTextSize(nextSize);
+    setUserProfile((prev) => (prev ? { ...prev, textSizePreference: firestoreValue } : prev));
     if (firebaseUser && isFirebaseUserVerified(firebaseUser)) {
-      void updateUserDisplayPreferences(firebaseUser.uid, { textSizePreference: nextSize });
+      void updateUserDisplayPreferences(firebaseUser.uid, {
+        textSizePreference: firestoreValue,
+      });
     }
   };
 
@@ -3496,6 +3838,21 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       ? userProfile.dailySubmissionLimit
       : 3;
 
+  const truncatedAdminCollections = useMemo(() => {
+    if (!showAdminDashboard || !isAdmin) return [];
+    return getAdminCollectionsForSection(adminActiveSection)
+      .filter((key) => {
+        const limitVal = adminLimits[key] ?? ADMIN_DEFAULT_LIMITS[key];
+        const rawCount = adminRawCounts[key] ?? 0;
+        return rawCount >= limitVal;
+      })
+      .map((key) => ({
+        key,
+        label: ADMIN_COLLECTION_LABELS[key],
+        limit: adminLimits[key] ?? ADMIN_DEFAULT_LIMITS[key],
+      }));
+  }, [showAdminDashboard, isAdmin, adminActiveSection, adminLimits, adminRawCounts]);
+
   // Full-Screen Web Admin Dashboard View (rendered inside APIProvider so EventFormModal & Map can run seamlessly)
   const adminDashboardView =
     showAdminDashboard && isAdmin && firebaseUser ? (
@@ -3521,6 +3878,9 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         shiaOccasionOverrides={shiaOccasionOverrides}
         appSettings={appSettings}
         initialSection={adminInitialSection}
+        onActiveSectionChange={handleAdminSectionChange}
+        truncatedCollections={truncatedAdminCollections}
+        onLoadMoreCollection={handleLoadMoreAdminCollection}
         organizers={adminOrganizers}
         preachers={adminPreachers}
         worldwideLocations={adminWorldwideLocations}
@@ -3541,15 +3901,19 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         onExitAdmin={() => {
           setShowAdminDashboard(false);
           setAdminInitialSection('overview');
+          setAdminActiveSection('overview');
         }}
         onGoToHome={() => {
           setShowAdminDashboard(false);
           setAdminInitialSection('overview');
+          setAdminActiveSection('overview');
           navigateToTab('home');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onLogout={() => {
           setShowAdminDashboard(false);
+          setAdminInitialSection('overview');
+          setAdminActiveSection('overview');
           void handleSignOut();
         }}
         onCreateEvent={() => handleOpenCreateEvent()}
@@ -3677,15 +4041,75 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
     <div
       role="status"
       data-testid="offline-banner"
-      className="bg-slate-800 border-b border-slate-700 text-[#FAF7F0] px-3 py-1.5 text-xs font-medium flex items-center justify-center gap-2 text-center"
+      className="bg-slate-800 border-b border-slate-700 text-bg px-3 py-1.5 text-xs font-medium flex items-center justify-center gap-2 text-center"
     >
-      <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-      <span>Internet nahi hai, purana data dikh raha hai</span>
+      <Icon icon={WifiOff} size="sm" className="text-amber-300" />
+      <span>{t.commonMisc.offlineBanner}</span>
     </div>
   ) : null;
 
+  const isDesktopOverlayActive =
+    showEventForm ||
+    showBusinessAdPage ||
+    showSupportCommunityPage ||
+    detailRoute !== null ||
+    showInteqalForm;
+
+  const desktopActiveSection: DesktopNavActiveSection = isDesktopOverlayActive
+    ? 'none'
+    : activeTab === 'home'
+    ? 'home'
+    : activeTab === 'calendar'
+    ? 'calendar'
+    : activeTab === 'explore'
+    ? 'explore'
+    : activeTab === 'profile'
+    ? profileSubPage === 'help'
+      ? 'about'
+      : 'profile'
+    : 'none';
+
+  const scrollToElementWhenReady = (elementId: string) => {
+    window.setTimeout(() => {
+      document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  };
+
+  const handleDesktopNavigatePrayer = () => {
+    if (isDesktopOverlayActive || activeTab !== 'home') {
+      navigateToTab('home');
+      scrollToElementWhenReady('desktop-prayer-section');
+    } else {
+      document
+        .getElementById('desktop-prayer-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleDesktopNavigateAbout = () => {
+    requestLeaveActiveForm(() => {
+      executeNavigateToTab('profile');
+      handleProfileSubPageChange('help');
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDesktopNavigateContact = () => {
+    if (activeTab === 'profile' && profileSubPage === 'help' && !isDesktopOverlayActive) {
+      document
+        .getElementById('contact-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      requestLeaveActiveForm(() => {
+        executeNavigateToTab('profile');
+        handleProfileSubPageChange('help');
+      });
+      scrollToElementWhenReady('contact-section');
+    }
+  };
+
   const appTree = (
-    <div className="min-h-screen bg-[#FAF7F0] text-[#263238] pb-24">
+    <div className="min-h-screen bg-bg text-text-primary pb-24 lg:pb-0 flex flex-col">
       <div className="sticky top-0 z-40">
         {offlineBannerNode}
         {mapsQuotaExceeded && (
@@ -3715,12 +4139,54 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               aria-label={t.actions.close}
               className="p-1 rounded-lg hover:bg-amber-200/60 text-amber-900 cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <Icon icon={X} size="sm" />
             </button>
           </div>
         )}
-        {/* Unified Top Bar (Logo on Home only; Back arrow + Page Title on other pages; City Pill on Home & Search only) */}
-        <header className="bg-[#FAF7F0]/95 backdrop-blur-md border-b border-[#BD984B]/35 shadow-[0_2px_10px_-6px_rgba(7,91,69,0.12)]">
+        {/* Desktop-only Single-Row Portal Top Navigation */}
+        <DesktopTopNav
+          lang={lang}
+          activeSection={desktopActiveSection}
+          activeCityName={activeHeaderCityName}
+          radiusKm={radiusKm}
+          isSignedIn={isVerifiedSignedIn}
+          userDisplayName={userProfile?.displayName || firebaseUser?.displayName || undefined}
+          unreadNotifCount={unreadNotifCount}
+          activityDotColor={activityIndicator.color}
+          onNavigateHome={() => {
+            navigateToTab('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateCalendar={() => {
+            navigateToTab('calendar');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigatePrayer={handleDesktopNavigatePrayer}
+          onNavigateAbout={handleDesktopNavigateAbout}
+          onNavigateContact={handleDesktopNavigateContact}
+          onNavigateSearch={() => {
+            navigateToTab('explore');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenCityModal={() => setShowCityModal(true)}
+          onOpenAddEvent={() => {
+            if (showEventForm && !editingEvent) return;
+            handleOpenCreateEvent();
+          }}
+          onNavigateNotifications={() => {
+            requestLeaveActiveForm(() => {
+              executeNavigateToTab('profile');
+              handleProfileSubPageChange('activity');
+            });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateProfile={() => {
+            navigateToTab('profile');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+        {/* Unified Top Bar (Mobile/Tablet preserved verbatim; hidden on desktop lg+) */}
+        <header className="lg:hidden bg-bg/95 backdrop-blur-md border-b border-accent/35 shadow-[0_2px_10px_-6px_rgba(7,91,69,0.12)]">
         <div className="max-w-[1200px] mx-auto px-3 sm:px-6 min-h-14 sm:min-h-16 py-2 flex items-center justify-between gap-3">
           {/* Left: Home Logo OR Back Arrow + Dynamic Page Title */}
           <div className="min-h-[44px] min-w-0 flex items-center gap-1.5 sm:gap-2.5">
@@ -3738,9 +4204,9 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 }
                 aria-label={t.actions.back}
                 title={t.actions.back}
-                className="w-10 h-10 min-w-[40px] min-h-[40px] bg-transparent border-0 text-[#075B45] hover:text-[#054635] active:opacity-70 flex items-center justify-center cursor-pointer transition-colors shrink-0 -ml-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] rounded-full"
+                className="w-12 h-12 min-w-12 min-h-12 bg-transparent border-0 text-primary hover:bg-surface-subtle active:opacity-70 flex items-center justify-center cursor-pointer transition-colors shrink-0 -ml-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <Icon icon={ArrowLeft} size="lg" />
               </button>
             )}
 
@@ -3749,7 +4215,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
                 title="Shia Updates"
-                className="min-h-[44px] min-w-0 flex items-center gap-2 text-base sm:text-lg leading-none font-bold tracking-tight text-[#075B45] cursor-pointer"
+                className="min-h-12 min-w-0 flex items-center gap-2 ds-topbar-title text-primary cursor-pointer"
               >
                 <img
                   src="/assets/shia-updates-logo-green.webp"
@@ -3759,8 +4225,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 <span className="truncate">Shia Updates</span>
               </button>
             ) : (
-              <h1 className="text-base sm:text-lg leading-tight font-bold tracking-tight text-[#075B45] truncate">
-                {pendingInviteToken ? 'Khaas Dawat' : headerConfig.title}
+              <h1 className="ds-topbar-title text-primary truncate">
+                {pendingInviteToken ? t.privateInvite.badge : headerConfig.title}
               </h1>
             )}
           </div>
@@ -3784,9 +4250,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                     reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
                   });
                   if (res.autoFlaggedForReview) {
-                    setEventUpdateToast(
-                      'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
-                    );
+                    setEventUpdateToast(t.report.autoReviewToast);
                   }
                   return {
                     autoFlagged: res.autoFlaggedForReview,
@@ -3821,9 +4285,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                     reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
                   });
                   if (res.autoFlaggedForReview) {
-                    setEventUpdateToast(
-                      'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
-                    );
+                    setEventUpdateToast(t.report.autoReviewToast);
                   }
                   return {
                     autoFlagged: res.autoFlaggedForReview,
@@ -3838,11 +4300,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 type="button"
                 onClick={() => setShowCityModal(true)}
                 aria-label={`Location: ${activeHeaderCityName}, ${radiusKm} km`}
-                className="min-h-[40px] max-w-[165px] sm:max-w-[220px] px-3 sm:px-3.5 py-1.5 rounded-full border border-[#BD984B]/50 bg-[#FFFDF8] hover:border-[#075B45] hover:bg-[#F4EFE2] text-xs sm:text-sm font-semibold text-[#075B45] inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-[0_1px_4px_-2px_rgba(7,91,69,0.12)] whitespace-nowrap"
+                className="min-h-[40px] max-w-[165px] sm:max-w-[220px] px-3 sm:px-3.5 py-1.5 rounded-full border border-accent/50 bg-surface hover:border-primary hover:bg-surface-subtle text-xs sm:text-sm font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-[0_1px_4px_-2px_rgba(7,91,69,0.12)] whitespace-nowrap"
               >
-                <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#BD984B] shrink-0" />
+                <Icon icon={MapPin} size="sm" className="sm:w-4 sm:h-4 text-accent" />
                 <span className="truncate">{activeHeaderCityName}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#755718] shrink-0" />
+                <Icon icon={ChevronDown} size="sm" className="text-accent-ink" />
               </button>
             )}
           </div>
@@ -3852,16 +4314,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
       {firebaseUser && !isFirebaseUserVerified(firebaseUser) && (
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
-          <div className="p-4 rounded-2xl bg-[#FFFDF8] border border-[#BD984B]/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
+          <div className="p-4 rounded-2xl bg-surface border border-accent/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
             <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-[#BD984B] shrink-0 mt-0.5" />
+              <Icon icon={Mail} size="md" className="text-accent mt-0.5" />
               <div className="space-y-0.5">
-                <div className="text-sm font-semibold text-[#263238]">
+                <div className="text-sm font-semibold text-text-primary">
                   {t.auth.verifyTitle} ({firebaseUser.email})
                 </div>
-                <p className="text-xs text-[#4E5B61]">{t.auth.verifyMessage}</p>
+                <p className="text-xs text-text-secondary">{t.auth.verifyMessage}</p>
                 {verifyBannerMsg && (
-                  <p className="text-xs font-medium text-[#075B45] pt-1">{verifyBannerMsg}</p>
+                  <p className="text-xs font-medium text-primary pt-1">{verifyBannerMsg}</p>
                 )}
               </div>
             </div>
@@ -3869,15 +4331,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               <button
                 type="button"
                 onClick={() => void handleRefreshVerification()}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-xs font-semibold hover:bg-[#054635] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-primary text-bg text-xs font-semibold hover:bg-primary-hover inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <Icon icon={RefreshCw} size="sm" />
                 <span>{t.auth.refreshVerify}</span>
               </button>
               <button
                 type="button"
                 onClick={() => void handleResendVerification()}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-medium text-[#263238] hover:bg-[#F2ECE0] cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[38px] px-3 py-1.5 rounded-xl border border-accent/45 bg-bg text-xs font-medium text-text-primary hover:bg-surface-subtle cursor-pointer whitespace-nowrap transition-colors"
               >
                 {t.auth.resendVerify}
               </button>
@@ -3891,7 +4353,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between">
             <span>{authError}</span>
             <button type="button" onClick={() => setAuthError(null)} className="cursor-pointer">
-              <X className="w-4 h-4" />
+              <Icon icon={X} size="sm" />
             </button>
           </div>
         </div>
@@ -3901,19 +4363,19 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
           <div
             role="status"
-            className="p-3.5 rounded-xl bg-[#FFFDF8] border border-[#075B45]/35 text-sm font-medium text-[#075B45] flex items-center justify-between gap-3 shadow-xs"
+            className="p-3.5 rounded-xl bg-surface border border-primary/35 text-sm font-medium text-primary flex items-center justify-between gap-3 shadow-xs"
           >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#075B45]" />
+              <Icon icon={CheckCircle2} size="sm" className="text-primary" />
               <span>{eventUpdateToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setEventUpdateToast(null)}
               aria-label={t.actions.close}
-              className="cursor-pointer text-[#075B45] hover:opacity-75"
+              className="cursor-pointer text-primary hover:opacity-75"
             >
-              <X className="w-4 h-4" />
+              <Icon icon={X} size="sm" />
             </button>
           </div>
         </div>
@@ -3927,20 +4389,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-3">
             <div
               role="status"
-              className="p-3.5 sm:p-4 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/55 text-xs sm:text-sm text-[#263238] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+              className="p-3.5 sm:p-4 rounded-xl bg-surface border border-accent/55 text-xs sm:text-sm text-text-primary flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
             >
               <div className="flex items-start gap-2.5">
-                <Lock className="w-4 h-4 shrink-0 text-[#075B45] mt-0.5" />
+                <Icon icon={Lock} size="sm" className="text-primary mt-0.5" />
                 <div>
-                  <div className="font-bold text-[#075B45]">
-                    {lang === 'hi'
-                      ? 'कॉन्टैक्ट नंबर प्राइवेसी अपडेट'
-                      : 'Contact Number Privacy Update'}
+                  <div className="font-bold text-primary">
+                    {t.contactPrivacy.privacyUpdateTitle}
                   </div>
-                  <p className="text-xs text-[#4E5B61] leading-relaxed mt-0.5">
-                    {lang === 'hi'
-                      ? 'सुरक्षा के लिए आपकी पुरानी लिस्टिंग के नंबर अब डिफ़ॉल्ट रूप से "छुपा हुआ" कर दिए गए हैं। आप अपनी लिस्टिंग एडिट करके कभी भी इसे बदल सकते हैं।'
-                      : 'Hifazat ke liye aapki purani listings ke contact numbers ab default "Chhupa hua" kar diye gaye hain. Aap apni listing edit karke kabhi bhi ise badal sakte hain.'}
+                  <p className="text-xs text-text-secondary leading-relaxed mt-0.5">
+                    {t.contactPrivacy.privacyUpdateBody}
                   </p>
                 </div>
               </div>
@@ -3954,16 +4412,16 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                       setProfileSubPage('activity');
                     });
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-[#075B45] text-white text-xs font-semibold hover:bg-[#054635] cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover cursor-pointer"
                 >
-                  {lang === 'hi' ? 'लिस्टिंग देखें' : 'Listings Dekhein'}
+                  {t.contactPrivacy.viewListings}
                 </button>
                 <button
                   type="button"
                   onClick={handleDismissContactPrivacyNotice}
-                  className="px-3 py-1.5 rounded-lg border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-semibold text-[#263238] hover:bg-[#F2ECE0] cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-accent/45 bg-bg text-xs font-semibold text-text-primary hover:bg-surface-subtle cursor-pointer"
                 >
-                  {lang === 'hi' ? 'समझ गया' : 'Samajh gaya'}
+                  {t.contactPrivacy.gotIt}
                 </button>
               </div>
             </div>
@@ -3971,7 +4429,97 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         )}
 
       {/* Main Content Container */}
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-6 sm:pt-5 sm:pb-8 overflow-x-clip">
+      <main className="flex-1 w-full max-w-[1200px] lg:max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-6 sm:pt-5 sm:pb-8 overflow-x-clip">
+        {showHeaderSubBack && (
+          <div className="hidden lg:flex items-center justify-between gap-4 pb-4 mb-5 border-b border-border">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={
+                  pendingInviteToken
+                    ? () => {
+                        setPendingInviteToken(null);
+                        setInviteGateError(null);
+                        navigateToTab('home');
+                      }
+                    : handleHeaderBack
+                }
+                aria-label={t.actions.back}
+                className="h-9 px-3 rounded-xl border border-border bg-surface hover:border-primary/50 hover:text-primary text-sm font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+              >
+                <Icon icon={ArrowLeft} size="sm" />
+                <span>{t.actions.back}</span>
+              </button>
+              <h1 className="font-heading text-xl font-bold text-primary truncate">
+                {pendingInviteToken ? t.privateInvite.badge : headerConfig.title}
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {detailRoute?.kind === 'event' && activeSelectedEvent && (
+                <EventHeaderMenu
+                  event={activeSelectedEvent}
+                  lang={lang}
+                  isSignedIn={isVerifiedSignedIn}
+                  onRequireSignIn={() => handleRequireAuth('login')}
+                  onSubmitReport={async (reason, details) => {
+                    const res = await submitListingReport({
+                      targetType: 'event',
+                      targetId: activeSelectedEvent.id,
+                      targetTitle: activeSelectedEvent.title,
+                      targetCity: activeSelectedEvent.city,
+                      reason,
+                      details,
+                      reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
+                    });
+                    if (res.autoFlaggedForReview) {
+                      setEventUpdateToast(t.report.autoReviewToast);
+                    }
+                    return {
+                      autoFlagged: res.autoFlaggedForReview,
+                      reportCount: res.reportCount,
+                    };
+                  }}
+                />
+              )}
+
+              {detailRoute?.kind === 'inteqal' && activeSelectedInteqal && (
+                <InteqalHeaderMenu
+                  item={activeSelectedInteqal}
+                  lang={lang}
+                  isPublisher={Boolean(
+                    isVerifiedSignedIn &&
+                      (isAdmin || firebaseUser?.uid === activeSelectedInteqal.submittedByUid)
+                  )}
+                  isAdmin={isAdmin}
+                  isSignedIn={isVerifiedSignedIn}
+                  onEdit={handleEditInteqal}
+                  onDelete={handleDeleteInteqal}
+                  onRequireSignIn={() => handleRequireAuth('login')}
+                  onNotify={(msg) => setEventUpdateToast(msg)}
+                  onSubmitReport={async (reason, details) => {
+                    const res = await submitListingReport({
+                      targetType: 'inteqal',
+                      targetId: activeSelectedInteqal.id,
+                      targetTitle: activeSelectedInteqal.deceasedName,
+                      targetCity: activeSelectedInteqal.city,
+                      reason,
+                      details,
+                      reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
+                    });
+                    if (res.autoFlaggedForReview) {
+                      setEventUpdateToast(t.report.autoReviewToast);
+                    }
+                    return {
+                      autoFlagged: res.autoFlaggedForReview,
+                      reportCount: res.reportCount,
+                    };
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        )}
         <div
           key={
             detailRoute
@@ -3990,40 +4538,40 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         >
         {pendingInviteToken ? (
           !authReady || resolvingInvite ? (
-            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-10 sm:p-12 text-center space-y-3 shadow-xs">
-              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
-              <p className="text-sm font-medium text-[#263238]">Khaas Dawat verify ho rahi hai...</p>
+            <div className="max-w-xl mx-auto bg-surface rounded-3xl border border-accent/40 p-10 sm:p-12 text-center space-y-3 shadow-xs">
+              <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              <p className="text-sm font-medium text-text-primary">{t.privateInvite.verifying}</p>
             </div>
           ) : !isVerifiedSignedIn ? (
-            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/45 p-7 sm:p-10 text-center space-y-5 shadow-xs">
-              <div className="w-14 h-14 rounded-2xl bg-[#263238] text-[#FAF7F0] mx-auto flex items-center justify-center shadow-xs">
-                <Lock className="w-6 h-6 text-[#BD984B]" />
+            <div className="max-w-xl mx-auto bg-surface rounded-3xl border border-accent/45 p-7 sm:p-10 text-center space-y-5 shadow-xs">
+              <div className="ds-icon-box bg-text-primary text-bg mx-auto shadow-xs">
+                <Icon icon={Lock} size="md" className="text-accent" />
               </div>
               <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EFE2] border border-[#BD984B]/40 text-xs font-bold text-[#755718]">
-                  <Lock className="w-3 h-3" />
-                  <span>Khaas Dawat (Private Event)</span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-subtle border border-accent/40 text-xs font-bold text-accent-ink">
+                  <Icon icon={Lock} size="sm" />
+                  <span>{t.privateInvite.privateBadgeFull}</span>
                 </span>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#075B45] pt-1">
-                  Link kholne ke liye login zaroori hai
+                <h1 className="text-xl sm:text-2xl font-bold text-primary pt-1">
+                  {t.privateInvite.loginRequiredTitle}
                 </h1>
-                <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
-                  Yeh ek Khaas Dawat hai jo sirf invited mehmaano ke liye hai. Event ki tafseelat dekhne ke liye pehle apne account se login karein.
+                <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+                  {t.privateInvite.loginRequiredDesc}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => handleRequireAuth('login')}
-                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0] text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-bg text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <LogIn className="w-4 h-4" />
+                  <Icon icon={LogIn} size="sm" />
                   <span>{t.auth.loginButton}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRequireAuth('register')}
-                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl border border-[#BD984B]/55 bg-[#FAF7F0] hover:bg-[#F2ECE0] text-sm font-semibold text-[#263238] cursor-pointer transition-colors"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl border border-accent/55 bg-bg hover:bg-surface-subtle text-sm font-semibold text-text-primary cursor-pointer transition-colors"
                 >
                   {t.auth.registerButton}
                 </button>
@@ -4036,22 +4584,22 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                     setInviteGateError(null);
                     navigateToTab('home');
                   }}
-                  className="text-xs font-semibold text-[#4E5B61] hover:text-[#075B45] underline cursor-pointer"
+                  className="text-xs font-semibold text-text-secondary hover:text-primary underline cursor-pointer"
                 >
-                  Home par wapas jayein
+                  {t.privateInvite.backToHome}
                 </button>
               </div>
             </div>
           ) : (
-            <div className="max-w-xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/45 p-7 sm:p-10 text-center space-y-4 shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 text-red-700 mx-auto flex items-center justify-center">
-                <Lock className="w-5 h-5" />
+            <div className="max-w-xl mx-auto bg-surface rounded-3xl border border-accent/45 p-7 sm:p-10 text-center space-y-4 shadow-xs">
+              <div className="ds-icon-box bg-danger-soft border border-danger/25 text-danger mx-auto">
+                <Icon icon={Lock} size="md" />
               </div>
-              <h1 className="text-lg sm:text-xl font-bold text-[#263238]">
-                Invite Link Kaam Nahi Kar Raha
+              <h1 className="text-lg sm:text-xl font-bold text-text-primary">
+                {t.privateInvite.invalidTitle}
               </h1>
-              <p className="text-sm text-[#4E5B61]">
-                {inviteGateError || 'Ye Khaas Dawat link band kar diya gaya hai ya valid nahi hai.'}
+              <p className="text-sm text-text-secondary">
+                {inviteGateError || t.privateInvite.invalidDefaultError}
               </p>
               <button
                 type="button"
@@ -4060,10 +4608,10 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   setInviteGateError(null);
                   navigateToTab('home');
                 }}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Home par wapas jayein</span>
+                <Icon icon={ArrowLeft} size="sm" />
+                <span>{t.privateInvite.backToHome}</span>
               </button>
             </div>
           )
@@ -4167,8 +4715,8 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 setDirectFetchedEvent(updated);
                 setEventUpdateToast(
                   nextVisibility === 'public'
-                    ? 'Event ab Aam Dawat (Public) ke liye Pending approval mein bhej diya gaya hai.'
-                    : 'Event ab Khaas Dawat (Private) ban gaya hai aur live hai.'
+                    ? t.privateInvite.switchedToPublicToast
+                    : t.privateInvite.switchedToPrivateToast
                 );
               }}
               onSubmitAttendance={async (eventId, status) => {
@@ -4200,7 +4748,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 ) {
                   void Notification.requestPermission().catch(() => undefined);
                 }
-                setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled));
+                setDueReminderNotifs(evaluateDueEventReminders(eventRemindersEnabled, Date.now(), lang));
                 setScheduledReminderCount(getScheduledRemindersCount());
               }}
               onSubmitReport={async (reason, details) => {
@@ -4214,9 +4762,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   reporterName: userProfile?.displayName || firebaseUser?.displayName || undefined,
                 });
                 if (res.autoFlaggedForReview) {
-                  setEventUpdateToast(
-                    'Shukriya. 3 reports hone ke baad ye listing Admin review mein bhej di gayi hai.'
-                  );
+                  setEventUpdateToast(t.report.autoReviewToast);
                 }
                 return {
                   autoFlagged: res.autoFlaggedForReview,
@@ -4226,22 +4772,22 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               onRequireSignIn={handleRequireAuth}
             />
           ) : !publicEventsLoaded || !authReady || directLookupSettledKey !== activeLookupKey ? (
-            <div className="max-w-4xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-12 text-center space-y-3 shadow-xs">
-              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
-              <p className="text-sm text-[#4E5B61]">Loading event details...</p>
+            <div className="max-w-4xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center space-y-3 shadow-xs">
+              <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              <p className="text-sm text-text-secondary">Loading event details...</p>
             </div>
           ) : (
-            <div className="max-w-2xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
-              <h1 className="text-xl font-bold text-[#075B45]">Event not found</h1>
-              <p className="text-sm text-[#4E5B61]">
+            <div className="max-w-2xl mx-auto bg-surface rounded-3xl border border-accent/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
+              <h1 className="text-xl font-bold text-primary">Event not found</h1>
+              <p className="text-sm text-text-secondary">
                 This event listing may have been removed or is not publicly visible.
               </p>
               <button
                 type="button"
                 onClick={handleDetailBack}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <Icon icon={ArrowLeft} size="sm" />
                 <span>{t.actions.back}</span>
               </button>
             </div>
@@ -4263,22 +4809,22 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               onRequireSignIn={() => handleRequireAuth('login')}
             />
           ) : !inteqalLoaded || !authReady || directLookupSettledKey !== activeLookupKey ? (
-            <div className="max-w-3xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-12 text-center space-y-3 shadow-xs">
-              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
-              <p className="text-sm text-[#4E5B61]">Loading Inteqal details...</p>
+            <div className="max-w-3xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center space-y-3 shadow-xs">
+              <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              <p className="text-sm text-text-secondary">Loading Inteqal details...</p>
             </div>
           ) : (
-            <div className="max-w-2xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
-              <h1 className="text-xl font-bold text-[#075B45]">Inteqal unavailable</h1>
-              <p className="text-sm text-[#4E5B61]">
+            <div className="max-w-2xl mx-auto bg-surface rounded-3xl border border-accent/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
+              <h1 className="text-xl font-bold text-primary">Inteqal unavailable</h1>
+              <p className="text-sm text-text-secondary">
                 This Inteqal listing may have expired or is no longer publicly visible.
               </p>
               <button
                 type="button"
                 onClick={handleDetailBack}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <Icon icon={ArrowLeft} size="sm" />
                 <span>{t.actions.back}</span>
               </button>
             </div>
@@ -4290,34 +4836,41 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               lang={lang}
             />
           ) : !bannersLoaded || !authReady || directLookupSettledKey !== activeLookupKey ? (
-            <div className="max-w-4xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-12 text-center space-y-3 shadow-xs">
-              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
-              <p className="text-sm text-[#4E5B61]">Loading announcement...</p>
+            <div className="max-w-4xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center space-y-3 shadow-xs">
+              <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              <p className="text-sm text-text-secondary">Loading announcement...</p>
             </div>
           ) : (
-            <div className="max-w-2xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
-              <h1 className="text-xl font-bold text-[#075B45]">Listing not found</h1>
-              <p className="text-sm text-[#4E5B61]">
+            <div className="max-w-2xl mx-auto bg-surface rounded-3xl border border-accent/40 p-8 sm:p-10 text-center space-y-4 shadow-xs">
+              <h1 className="text-xl font-bold text-primary">Listing not found</h1>
+              <p className="text-sm text-text-secondary">
                 This community banner or business promotion is no longer active.
               </p>
               <button
                 type="button"
                 onClick={handleDetailBack}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <Icon icon={ArrowLeft} size="sm" />
                 <span>{t.actions.back}</span>
               </button>
             </div>
           )
         ) : showEventForm ? (
           pendingEditEventId && !editingEvent && isVerifiedSignedIn ? (
-            <div className="max-w-4xl mx-auto bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-12 text-center space-y-3 shadow-xs">
-              <Loader2 className="w-7 h-7 animate-spin text-[#075B45] mx-auto" />
-              <p className="text-sm text-[#4E5B61]">Loading event for editing...</p>
+            <div className="max-w-4xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center space-y-3 shadow-xs">
+              <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              <p className="text-sm text-text-secondary">{t.commonMisc.loadingEventForEdit}</p>
             </div>
           ) : (
-            <EventFormModal
+            <Suspense
+              fallback={
+                <div className="max-w-4xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center shadow-xs">
+                  <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+                </div>
+              }
+            >
+              <EventFormModal
               key={
                 editingEvent
                   ? `edit-${editingEvent.id}`
@@ -4439,11 +4992,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                   setEventUpdateToast(
                     payload.status === 'published'
                       ? isPrivatePayload
-                        ? 'Khaas Dawat live ho gayi! Ab aap invite link share kar sakte hain.'
+                        ? t.eventForm.privateLiveTitle
                         : isAdmin
-                        ? 'Admin listing publish hokar live ho gayi!'
+                        ? t.commonMisc.eventPublishedAdminToast
                         : isVerifiedOrganizerUser
-                        ? 'Verified Organizer: Aapka event Pending approval mein bhej diya gaya hai.'
+                        ? t.commonMisc.eventPendingVerifiedToast
                         : 'Your listing has been submitted for approval (Pending).'
                       : draftToastMessage
                   );
@@ -4557,15 +5110,31 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 } catch {
                   // Ignore history restrictions
                 }
-                void fetchEventById(savedId).then((ev) => {
-                  if (ev) setDirectFetchedEvent(ev);
-                });
+                const existingLocal =
+                  organizerEvents.find((e) => e.id === savedId) ||
+                  liveEvents.find((e) => e.id === savedId) ||
+                  adminEvents.find((e) => e.id === savedId);
+                if (existingLocal) {
+                  setDirectFetchedEvent(existingLocal);
+                } else {
+                  void fetchEventById(savedId).then((ev) => {
+                    if (ev) setDirectFetchedEvent(ev);
+                  });
+                }
                 window.scrollTo({ top: 0, behavior: 'auto' });
               }}
-            />
+              />
+            </Suspense>
           )
         ) : showInteqalForm ? (
-          <InteqalAnnouncementForm
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto bg-surface rounded-3xl border border-slate-300 p-12 text-center shadow-xs">
+                <Icon icon={Loader2} size="lg" className="animate-spin text-mourning mx-auto" />
+              </div>
+            }
+          >
+            <InteqalAnnouncementForm
             lang={lang}
             isSignedIn={isVerifiedSignedIn}
             uid={firebaseUser?.uid || ''}
@@ -4661,29 +5230,24 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 setSelectedInteqalSnapshot(record);
                 setDirectFetchedInteqal(record);
                 if (isInteqalPubliclyActive(record)) {
-                  setEventUpdateToast(
-                    'Inteqal updated and publicly active until 24 hours after Namaz-e-Janaza.'
-                  );
+                  setEventUpdateToast(t.commonMisc.inteqalUpdatedActiveToast);
                   navigateToTab('explore', { exploreCategory: 'cat_intaqal' });
                 } else {
-                  setEventUpdateToast(
-                    'Inteqal updated. Because its funeral + 24h window has elapsed, it remains visible only in My Events.'
-                  );
+                  setEventUpdateToast(t.commonMisc.inteqalUpdatedExpiredToast);
                   setMyEventsSubTab('my-events');
                   navigateToTab('my-events');
                 }
               } else {
                 setRecentPublishedInteqalRef(record.paymentReference);
                 if (record.moderationStatus === 'approved' && isVerifiedOrganizerUser && !isAdmin) {
-                  setEventUpdateToast(
-                    'Verified Organizer: Inteqal announcement auto-approve hokar live ho gaya!'
-                  );
+                  setEventUpdateToast(t.commonMisc.inteqalAutoApprovedToast);
                 }
                 navigateToTab('explore', { exploreCategory: 'cat_intaqal' });
               }
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-          />
+            />
+          </Suspense>
         ) : showBusinessAdPage ? (
           <PromoteBusinessPage
             lang={lang}
@@ -4774,7 +5338,14 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             onSelectInteqalById={handleSelectInteqalById}
           />
         ) : activeTab === 'calendar' ? (
-          <CalendarView
+          <Suspense
+            fallback={
+              <div className="max-w-5xl mx-auto bg-surface rounded-3xl border border-accent/40 p-12 text-center shadow-xs">
+                <Icon icon={Loader2} size="lg" className="animate-spin text-primary mx-auto" />
+              </div>
+            }
+          >
+            <CalendarView
             events={radiusEvents}
             categories={categories}
             inteqalAnnouncements={inteqalAnnouncements}
@@ -4803,9 +5374,11 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             onSelectInteqalById={handleSelectInteqalById}
             onOpenAdminCalendar={() => {
               setAdminInitialSection('hijriCalendar');
+              setAdminActiveSection('hijriCalendar');
               setShowAdminDashboard(true);
             }}
-          />
+            />
+          </Suspense>
         ) : activeTab === 'my-events' ? (
           <MyEventsView
             events={allUserActivityEvents}
@@ -4925,6 +5498,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
             onOpenBusinessAd={handleOpenPromoteBusiness}
             onOpenAdminPanel={() => {
               setAdminInitialSection('overview');
+              setAdminActiveSection('overview');
               setShowAdminDashboard(true);
             }}
             onSelectEvent={handleOpenEventDetail}
@@ -4938,10 +5512,42 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
         </div>
       </main>
 
-      {/* Unified Fixed Bottom Navigation Bar (Mobile & Desktop: Home, Calendar, +, Search, Profile) */}
+      {/* Desktop-only Community Portal Footer */}
+      <DesktopFooter
+        lang={lang}
+        activeCityName={activeHeaderCityName}
+        supportEmail={adminPlatformSettings.supportEmail}
+        onNavigateHome={() => {
+          navigateToTab('home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigateCalendar={() => {
+          navigateToTab('calendar');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigateSearch={() => {
+          navigateToTab('explore');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onNavigatePrayer={handleDesktopNavigatePrayer}
+        onNavigateInteqal={() => {
+          navigateToTab('explore', { exploreCategory: 'cat_intaqal' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenAddEvent={() => {
+          if (showEventForm && !editingEvent) return;
+          handleOpenCreateEvent();
+        }}
+        onOpenPromoteBusiness={handleOpenPromoteBusiness}
+        onOpenDonate={handleOpenSupportCommunity}
+        onNavigateAbout={handleDesktopNavigateAbout}
+        onNavigateContact={handleDesktopNavigateContact}
+      />
+
+      {/* Unified Fixed Bottom Navigation Bar (Mobile & Tablet preserved verbatim; hidden on desktop lg+) */}
       <nav
         aria-label="Primary Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 bg-[#FAF7F0]/95 backdrop-blur-md border-t border-[#BD984B]/40 shadow-[0_-4px_16px_-6px_rgba(7,91,69,0.14)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-bg/95 backdrop-blur-md border-t border-accent/40 shadow-[0_-4px_16px_-6px_rgba(7,91,69,0.14)]"
       >
         <div className="max-w-[1200px] mx-auto px-1 sm:px-6 grid grid-cols-5 min-h-[4rem] items-stretch">
           {/* 1. Home */}
@@ -4960,18 +5566,18 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 onClick={() => navigateToTab('home')}
                 className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                   active
-                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
-                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                    ? 'text-primary font-semibold bg-primary/6'
+                    : 'text-text-secondary hover:text-text-primary font-medium'
                 }`}
               >
                 {active && (
                   <span
-                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-accent"
                     aria-hidden="true"
                   />
                 )}
-                <Home className="w-[1.25rem] h-[1.25rem] shrink-0" />
-                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                <Icon icon={Home} size="lg" />
+                <span className="text-xs leading-tight tracking-tight text-center truncate max-w-full">
                   {t.nav.home}
                 </span>
               </button>
@@ -4994,18 +5600,18 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 onClick={() => navigateToTab('calendar')}
                 className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                   active
-                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
-                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                    ? 'text-primary font-semibold bg-primary/6'
+                    : 'text-text-secondary hover:text-text-primary font-medium'
                 }`}
               >
                 {active && (
                   <span
-                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-accent"
                     aria-hidden="true"
                   />
                 )}
-                <Calendar className="w-[1.25rem] h-[1.25rem] shrink-0" />
-                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                <Icon icon={Calendar} size="lg" />
+                <span className="text-xs leading-tight tracking-tight text-center truncate max-w-full">
                   {t.nav.calendar}
                 </span>
               </button>
@@ -5026,13 +5632,13 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               className="group flex flex-col items-center justify-center cursor-pointer focus:outline-none"
             >
               <span
-                className={`-mt-4 w-12 h-12 sm:w-[3.25rem] sm:h-[3.25rem] rounded-[16px] bg-[#075B45] group-hover:bg-[#054635] border-2 border-[#BD984B] text-white shadow-[0_6px_16px_-4px_rgba(7,91,69,0.45)] flex items-center justify-center transition-transform group-active:scale-95 ${
-                  showEventForm ? 'ring-2 ring-[#BD984B]/45' : ''
+                className={`-mt-4 w-12 h-12 rounded-2xl bg-primary group-hover:bg-primary-hover border-2 border-accent text-white shadow-md flex items-center justify-center transition-transform group-active:scale-95 ${
+                  showEventForm ? 'ring-2 ring-accent/45' : ''
                 }`}
               >
-                <Plus className="w-6 h-6 stroke-[2.5]" />
+                <Icon icon={Plus} size="lg" />
               </span>
-              <span className="mt-0.5 text-[0.72rem] leading-tight font-semibold text-[#075B45] tracking-tight">
+              <span className="mt-0.5 text-xs leading-tight font-semibold text-primary tracking-tight">
                 Add
               </span>
             </button>
@@ -5054,18 +5660,18 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 onClick={() => navigateToTab('explore')}
                 className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                   active
-                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
-                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                    ? 'text-primary font-semibold bg-primary/6'
+                    : 'text-text-secondary hover:text-text-primary font-medium'
                 }`}
               >
                 {active && (
                   <span
-                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-accent"
                     aria-hidden="true"
                   />
                 )}
-                <Search className="w-[1.25rem] h-[1.25rem] shrink-0" />
-                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                <Icon icon={Search} size="lg" />
+                <span className="text-xs leading-tight tracking-tight text-center truncate max-w-full">
                   {t.nav.explore}
                 </span>
               </button>
@@ -5085,7 +5691,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               activityIndicator.color === 'red'
                 ? 'bg-red-500'
                 : activityIndicator.color === 'maroon'
-                ? 'bg-[#800020]'
+                ? 'bg-maroon'
                 : activityIndicator.color === 'green'
                 ? 'bg-emerald-600'
                 : null;
@@ -5101,27 +5707,27 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
                 onClick={() => navigateToTab('profile')}
                 className={`relative min-h-[48px] py-1.5 px-1 min-w-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                   active
-                    ? 'text-[#075B45] font-semibold bg-[#075B45]/6'
-                    : 'text-[#4E5B61] hover:text-[#263238] font-medium'
+                    ? 'text-primary font-semibold bg-primary/6'
+                    : 'text-text-secondary hover:text-text-primary font-medium'
                 }`}
               >
                 {active && (
                   <span
-                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-[#BD984B]"
+                    className="absolute top-0 inset-x-3 h-[2.5px] rounded-b-full bg-accent"
                     aria-hidden="true"
                   />
                 )}
                 <span className="relative inline-flex items-center justify-center">
-                  <UserIcon className="w-[1.25rem] h-[1.25rem] shrink-0" />
+                  <Icon icon={UserIcon} size="lg" />
                   {dotColorClass && (
                     <span
                       data-testid="profile-unread-dot"
-                      className={`absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full ${dotColorClass} ring-2 ring-[#FAF7F0]`}
+                      className={`absolute -top-0.5 -right-1 w-2.5 h-2.5 rounded-full ${dotColorClass} ring-2 ring-bg`}
                       aria-hidden="true"
                     />
                   )}
                 </span>
-                <span className="text-[0.72rem] leading-tight tracking-tight text-center truncate max-w-full">
+                <span className="text-xs leading-tight tracking-tight text-center truncate max-w-full">
                   {t.nav.profile}
                 </span>
               </button>
@@ -5131,6 +5737,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       </nav>
 
       <PWAInstallPrompt
+        lang={lang}
         hidden={Boolean(
           showEventForm ||
             showInteqalForm ||
@@ -5183,21 +5790,21 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       )}
       {pendingLeaveAction && (
         <div
-          className="fixed inset-0 z-50 bg-[#043D2E]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-primary-deep/55 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPendingLeaveAction(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="discard-event-title"
-            className="bg-[#FFFDF8] w-full max-w-md rounded-2xl border border-[#BD984B]/50 shadow-2xl p-5 sm:p-6 space-y-4"
+            className="bg-surface w-full max-w-md rounded-2xl border border-accent/50 shadow-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
-              <h2 id="discard-event-title" className="text-lg font-bold text-[#075B45]">
+              <h2 id="discard-event-title" className="text-lg font-bold text-primary">
                 Discard unsaved changes?
               </h2>
-              <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
+              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
                 You have unsaved details in this form. Leaving now will discard your changes.
               </p>
             </div>
@@ -5205,7 +5812,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
               <button
                 type="button"
                 onClick={() => setPendingLeaveAction(null)}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/45 bg-bg text-sm font-semibold text-text-primary hover:bg-surface-subtle cursor-pointer transition-colors"
               >
                 Keep Editing
               </button>
@@ -5257,6 +5864,7 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
 
   const welcomeView = showWelcomeScreen ? (
     <WelcomeScreen
+      lang={lang}
       onLogin={() => handleRequireAuth('login')}
       onSignUp={() => handleRequireAuth('register')}
       onBrowseAsGuest={() => {
@@ -5300,7 +5908,15 @@ export default function App({ initialMapsApiKey = '' }: { initialMapsApiKey?: st
       {(adminDashboardView || welcomeView) && offlineBannerNode && (
         <div className="sticky top-0 z-50">{offlineBannerNode}</div>
       )}
-      {adminDashboardView || welcomeView || appTree}
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-bg flex items-center justify-center p-6">
+            <Icon icon={Loader2} size="lg" className="animate-spin text-primary" />
+          </div>
+        }
+      >
+        {adminDashboardView || welcomeView || appTree}
+      </Suspense>
       {authModalOverlay}
     </>
   );

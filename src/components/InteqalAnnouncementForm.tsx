@@ -25,7 +25,7 @@ import {
   type LanguageCode,
   type ParkingAvailability,
 } from '../types';
-import { TRANSLATIONS } from '../i18n/translations';
+import { interpolate, TRANSLATIONS } from '../i18n/translations';
 import {
   fetchListingPrivateContact,
   type InteqalEditableFields,
@@ -52,6 +52,7 @@ import {
   validateFatehaDateOfDeath,
   validateInteqalBurialDate,
 } from '../utils/eventDateValidation';
+import { Icon } from './ui';
 
 const RELATION_OPTIONS = [
   'Son',
@@ -174,7 +175,7 @@ export function InteqalAnnouncementForm({
   const listingMode = appSettings?.listingMode === 'paid' ? 'paid' : 'free';
   const requiresDailyLimit = !canManageAll && Boolean(isVerifiedOrganizer) && !isEditing;
   const isDailyLimitReached = requiresDailyLimit && dailySubmissionCount >= maxDailySubmissions;
-  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const DAILY_LIMIT_ERROR = t.inteqalForm.dailyLimitReached;
 
   const initialRel = resolveInitialRelationState(editingAnnouncement?.applicantRelation);
 
@@ -186,15 +187,15 @@ export function InteqalAnnouncementForm({
   );
   const [thumbnailUrl, setThumbnailUrl] = useState(editingAnnouncement?.thumbnailUrl || '');
   const [photoFileName, setPhotoFileName] = useState(
-    editingAnnouncement?.imageUrl || editingAnnouncement?.photoUrl ? 'Marhoom / Marhooma Photo' : ''
+    editingAnnouncement?.imageUrl || editingAnnouncement?.photoUrl
+      ? t.inteqalForm.deceasedPhotoLabel
+      : ''
   );
   const [rawSourcePhoto, setRawSourcePhoto] = useState<RawPhotoHandoff | null>(() =>
     initialRawPhoto || null
   );
   const [ratioRecropNotice, setRatioRecropNotice] = useState<string | null>(() =>
-    initialRawPhoto?.ratioChanged
-      ? 'Category badalne se photo ka ratio badla hai, dobara crop karein.'
-      : null
+    initialRawPhoto?.ratioChanged ? t.inteqalForm.categoryChangedRecrop : null
   );
   const handedOffToEventRef = useRef(false);
   const rawSourcePhotoRef = useRef(rawSourcePhoto);
@@ -275,7 +276,7 @@ export function InteqalAnnouncementForm({
     if (!initialRawPhoto || isEditing || photoUrl || handedOffCropTriggeredRef.current) return;
     handedOffCropTriggeredRef.current = true;
     const noticeMsg = initialRawPhoto.ratioChanged
-      ? 'Category badalne se photo ka ratio badla hai, dobara crop karein.'
+      ? t.inteqalForm.categoryChangedRecrop
       : undefined;
     cropReqCounterRef.current += 1;
     setInitialCropRequest({
@@ -305,7 +306,7 @@ export function InteqalAnnouncementForm({
     setThumbnailUrl(editingAnnouncement.thumbnailUrl || '');
     setPhotoFileName(
       editingAnnouncement.imageUrl || editingAnnouncement.photoUrl
-        ? 'Marhoom / Marhooma Photo'
+        ? t.inteqalForm.deceasedPhotoLabel
         : ''
     );
     setDeceasedName(editingAnnouncement.deceasedName || '');
@@ -401,7 +402,7 @@ export function InteqalAnnouncementForm({
     if (stepNum === 2) {
       if (!photoUrl.trim()) {
         setDeceasedValidationAttempted(true);
-        setErrorMsg('Inteqal listing ke liye marhoom/marhooma ki 3:4 portrait photo zaroori hai.');
+        setErrorMsg(t.inteqalForm.photoRequiredError);
         return false;
       }
     } else if (stepNum === 3) {
@@ -431,11 +432,11 @@ export function InteqalAnnouncementForm({
         return false;
       }
       if (!burialTime.trim()) {
-        setErrorMsg('Please specify the Namaz-e-Janaza time.');
+        setErrorMsg(t.inteqalForm.janazaTimeRequiredError);
         return false;
       }
       if (previewExpiryMs === null) {
-        setErrorMsg('Please enter a valid burial date and Namaz-e-Janaza time.');
+        setErrorMsg(t.inteqalForm.invalidBurialScheduleError);
         return false;
       }
     } else if (stepNum === 4) {
@@ -446,17 +447,15 @@ export function InteqalAnnouncementForm({
         graveyardLocation.trim().length < 3 ||
         city.trim().length < 2
       ) {
-        setErrorMsg(
-          'Please search and select the graveyard location on Google Maps or tap Auto Locate (GPS), and confirm the Qabristan name.'
-        );
+        setErrorMsg(t.inteqalForm.graveyardLocationRequiredError);
         return false;
       }
       if (applicantName.trim().length < 2 || applicantContact.trim().length < 6) {
-        setErrorMsg('Please enter valid applicant name and contact number.');
+        setErrorMsg(t.inteqalForm.applicantDetailsRequiredError);
         return false;
       }
       if (resolvedRelation.length < 2) {
-        setErrorMsg('Please specify the relation of applicant with the deceased person.');
+        setErrorMsg(t.inteqalForm.applicantRelationRequiredError);
         return false;
       }
     }
@@ -578,39 +577,39 @@ export function InteqalAnnouncementForm({
   if (submittedApprovedRecord) {
     return (
       <div className="max-w-2xl mx-auto">
-        <section className="bg-[#FFFDF8] rounded-3xl border border-slate-300 shadow-xs p-6 sm:p-8 text-center space-y-6">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center justify-center text-emerald-700">
-            <CheckCircle2 className="w-7 h-7" />
+        <section className="bg-surface rounded-3xl border border-slate-300 shadow-xs p-6 sm:p-8 text-center space-y-6">
+          <div className="mx-auto ds-icon-box bg-emerald-50 border border-emerald-300 text-emerald-700">
+            <Icon icon={CheckCircle2} size="md" />
           </div>
 
           <div className="space-y-2 max-w-lg mx-auto">
             <div
-              className="font-arabic text-[1rem] sm:text-[1.125rem] font-medium text-slate-600 leading-[1.8] py-0.5"
+              className="font-arabic text-base sm:text-lg font-medium text-slate-600 leading-[1.8] py-0.5"
               dir="rtl"
               lang="ar"
             >
               إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ
             </div>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-bold uppercase tracking-wider text-emerald-800">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              <Icon icon={CheckCircle2} size="sm" className="text-emerald-700" />
               <span>Approved & Live · Verified Organizer</span>
             </span>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#111827]">
-              Inteqal Announcement Live ho gaya
+            <h2 className="text-xl sm:text-2xl font-bold text-mourning-deep">
+              {t.inteqalForm.liveTitle}
             </h2>
-            <p className="text-sm text-[#4E5B61] leading-relaxed">
-              Verified Organizer status ke saath yeh Inteqal ittilaa auto-approve hokar seedha live ho gayi hai.
+            <p className="text-sm text-text-secondary leading-relaxed">
+              {t.inteqalForm.liveDesc}
             </p>
           </div>
 
-          <div className="max-w-md mx-auto rounded-2xl border border-slate-200 bg-[#FAF7F0] p-4 text-left space-y-1.5 text-xs sm:text-sm">
-            <div className="font-bold text-[#111827] text-base">
+          <div className="max-w-md mx-auto rounded-2xl border border-slate-200 bg-bg p-4 text-left space-y-1.5 text-xs sm:text-sm">
+            <div className="font-bold text-mourning-deep text-base">
               {submittedApprovedRecord.deceasedName}
             </div>
-            <div className="text-[#4E5B61]">
+            <div className="text-text-secondary">
               Namaz-e-Janaza: {submittedApprovedRecord.burialDate} · {submittedApprovedRecord.burialTime}
             </div>
-            <div className="text-[#4E5B61]">
+            <div className="text-text-secondary">
               Qabristan: {submittedApprovedRecord.graveyardName}, {submittedApprovedRecord.city}
             </div>
           </div>
@@ -622,18 +621,18 @@ export function InteqalAnnouncementForm({
                 onPublished(submittedApprovedRecord);
                 onBrowseInteqalSection();
               }}
-              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-mourning text-white text-sm font-semibold hover:bg-mourning-deep inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
-              <ListChecks className="w-4 h-4" />
-              <span>Inteqal Section dekhein</span>
+              <Icon icon={ListChecks} size="sm" />
+              <span>{t.inteqalForm.viewInteqalSection}</span>
             </button>
             <button
               type="button"
               onClick={onBack}
-              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-sm font-semibold text-[#111827] hover:bg-[#EFECE2] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border border-slate-300 bg-bg text-sm font-semibold text-mourning-deep hover:bg-surface-subtle inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
-              <Home className="w-4 h-4 text-[#1F2937]" />
-              <span>Back to Home</span>
+              <Icon icon={Home} size="sm" className="text-mourning" />
+              <span>{t.privateInvite.backToHome}</span>
             </button>
           </div>
         </section>
@@ -644,40 +643,41 @@ export function InteqalAnnouncementForm({
   if (submittedPendingRecord) {
     return (
       <div className="max-w-2xl mx-auto">
-        <section className="bg-[#FFFDF8] rounded-3xl border border-slate-300 shadow-xs p-6 sm:p-8 text-center space-y-6">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-slate-100 border border-slate-300 flex items-center justify-center text-[#1F2937]">
-            <Clock className="w-7 h-7" />
+        <section className="bg-surface rounded-3xl border border-slate-300 shadow-xs p-6 sm:p-8 text-center space-y-6">
+          <div className="mx-auto ds-icon-box bg-mourning-tint border border-mourning-border text-mourning">
+            <Icon icon={Clock} size="md" />
           </div>
 
           <div className="space-y-2 max-w-lg mx-auto">
             <div
-              className="font-arabic text-[1rem] sm:text-[1.125rem] font-medium text-slate-600 leading-[1.8] py-0.5"
+              className="font-arabic text-base sm:text-lg font-medium text-slate-600 leading-[1.8] py-0.5"
               dir="rtl"
               lang="ar"
             >
               إِنَّا لِلَّهِ وَإِنَّا إِلَيْهِ رَاجِعُونَ
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-xs font-bold uppercase tracking-wider text-[#1F2937]">
-              <Clock className="w-3.5 h-3.5 text-[#1F2937]" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-xs font-bold uppercase tracking-wider text-mourning">
+              <Icon icon={Clock} size="sm" className="text-mourning" />
               <span>Pending Approval · Urgent</span>
             </span>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#111827]">
-              Inteqal Announcement Submit ho gaya
+            <h2 className="text-xl sm:text-2xl font-bold text-mourning-deep">
+              {t.inteqalForm.submittedTitle}
             </h2>
-            <p className="text-sm text-[#4E5B61] leading-relaxed">
-              Yeh Inteqal ittilaa Admin ke{' '}
-              <strong className="text-[#111827]">Urgent Pending Approvals</strong> queue mein bhej di gayi hai. Approval ke foran baad yeh live dikhai degi.
+            <p className="text-sm text-text-secondary leading-relaxed">
+              {t.inteqalForm.submittedDescPrefix}
+              <strong className="text-mourning-deep">{t.inteqalForm.urgentPendingQueue}</strong>
+              {t.inteqalForm.submittedDescSuffix}
             </p>
           </div>
 
-          <div className="max-w-md mx-auto rounded-2xl border border-slate-200 bg-[#FAF7F0] p-4 text-left space-y-1.5 text-xs sm:text-sm">
-            <div className="font-bold text-[#111827] text-base">
+          <div className="max-w-md mx-auto rounded-2xl border border-slate-200 bg-bg p-4 text-left space-y-1.5 text-xs sm:text-sm">
+            <div className="font-bold text-mourning-deep text-base">
               {submittedPendingRecord.deceasedName}
             </div>
-            <div className="text-[#4E5B61]">
+            <div className="text-text-secondary">
               Namaz-e-Janaza: {submittedPendingRecord.burialDate} · {submittedPendingRecord.burialTime}
             </div>
-            <div className="text-[#4E5B61]">
+            <div className="text-text-secondary">
               Qabristan: {submittedPendingRecord.graveyardName}, {submittedPendingRecord.city}
             </div>
           </div>
@@ -687,19 +687,19 @@ export function InteqalAnnouncementForm({
               <button
                 type="button"
                 onClick={onViewMyListings}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-mourning text-white text-sm font-semibold hover:bg-mourning-deep inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <ListChecks className="w-4 h-4" />
-                <span>My Listings dekhein</span>
+                <Icon icon={ListChecks} size="sm" />
+                <span>{t.inteqalForm.viewMyListings}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onBack}
-              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-sm font-semibold text-[#111827] hover:bg-[#EFECE2] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border border-slate-300 bg-bg text-sm font-semibold text-mourning-deep hover:bg-surface-subtle inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
-              <Home className="w-4 h-4 text-[#1F2937]" />
-              <span>Back to Home</span>
+              <Icon icon={Home} size="sm" className="text-mourning" />
+              <span>{t.privateInvite.backToHome}</span>
             </button>
           </div>
         </section>
@@ -710,9 +710,9 @@ export function InteqalAnnouncementForm({
   return (
     <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6 pb-6 sm:pb-4">
       {/* Sober Bereavement Header */}
-      <div className="bg-[#1F2937] text-slate-100 rounded-2xl border border-slate-700 px-5 py-4 shadow-xs space-y-1">
+      <div className="bg-mourning text-slate-100 rounded-2xl border border-slate-700 px-5 py-4 shadow-xs space-y-1">
         <div
-          className="font-arabic text-[1.0625rem] sm:text-[1.125rem] font-medium text-slate-200 text-center leading-[1.8] py-0.5"
+          className="font-arabic text-base sm:text-lg font-medium text-slate-200 text-center leading-[1.8] py-0.5"
           dir="rtl"
           lang="ar"
         >
@@ -725,14 +725,14 @@ export function InteqalAnnouncementForm({
       </div>
 
       {!isSignedIn && (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-slate-300 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="text-xs sm:text-sm text-[#263238]">
+        <div className="bg-surface rounded-2xl border border-slate-300 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="text-xs sm:text-sm text-text-primary">
             Please sign in with your account to submit an Inteqal announcement.
           </div>
           <button
             type="button"
             onClick={onRequireSignIn}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1F2937] text-white text-xs sm:text-sm font-semibold hover:bg-[#111827] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-mourning text-white text-xs sm:text-sm font-semibold hover:bg-mourning-deep cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             {t.actions.loginOrSignup}
           </button>
@@ -745,21 +745,27 @@ export function InteqalAnnouncementForm({
           className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm space-y-1 shadow-xs"
         >
           <div className="font-bold tabular-nums">
-            Aaj ki limit: {maxDailySubmissions}/{maxDailySubmissions} listings
+            {interpolate(t.inteqalForm.dailyLimitBadge, {
+              count: maxDailySubmissions,
+              max: maxDailySubmissions,
+            })}
           </div>
           <div className="flex items-start gap-2 font-medium">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-amber-700" />
             <span>{DAILY_LIMIT_ERROR}</span>
           </div>
         </div>
       )}
 
       {isSignedIn && requiresDailyLimit && !isDailyLimitReached && (
-        <div className="px-4 py-3 rounded-xl bg-[#FAF7F0] border border-slate-300 text-xs sm:text-sm text-[#263238] flex flex-wrap items-center justify-between gap-2">
-          <strong className="text-[#111827] tabular-nums">
-            Aaj ki limit: {Math.min(dailySubmissionCount, maxDailySubmissions)}/{maxDailySubmissions} listings
+        <div className="px-4 py-3 rounded-xl bg-bg border border-slate-300 text-xs sm:text-sm text-text-primary flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-mourning-deep tabular-nums">
+            {interpolate(t.inteqalForm.dailyLimitBadge, {
+              count: Math.min(dailySubmissionCount, maxDailySubmissions),
+              max: maxDailySubmissions,
+            })}
           </strong>
-          <span className="text-xs text-[#4E5B61]">Resets at 12:00 AM</span>
+          <span className="text-xs text-text-secondary">Resets at 12:00 AM</span>
         </div>
       )}
 
@@ -768,16 +774,16 @@ export function InteqalAnnouncementForm({
           role="alert"
           className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs sm:text-sm text-red-800 font-medium flex items-start gap-2"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+          <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-red-700" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* 5-Step Wizard Progress Bar */}
-      <div className="bg-[#FFFDF8] rounded-2xl border border-slate-300 p-3.5 sm:p-4 space-y-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111827]">
+      <div className="bg-surface rounded-2xl border border-slate-300 p-3.5 sm:p-4 space-y-3 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-mourning-deep">
           <span>Step {wizardStep} of 5</span>
-          <span className="text-[#4E5B61]">
+          <span className="text-text-secondary">
             {wizardStep === 1
               ? 'Category'
               : wizardStep === 2
@@ -823,12 +829,12 @@ export function InteqalAnnouncementForm({
                     }
                   }
                 }}
-                className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap text-center ${
+                className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs sm:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap text-center ${
                   active
-                    ? 'bg-[#1F2937] text-[#FAF7F0] border-[#1F2937] shadow-xs'
+                    ? 'bg-mourning text-bg border-mourning shadow-xs'
                     : completed
-                    ? 'bg-[#075B45]/10 text-[#075B45] border-[#075B45]/30'
-                    : 'bg-[#FAF7F0] text-[#4E5B61] border-slate-300'
+                    ? 'bg-primary/10 text-primary border-primary/30'
+                    : 'bg-bg text-text-secondary border-slate-300'
                 }`}
               >
                 {item.label}
@@ -841,19 +847,19 @@ export function InteqalAnnouncementForm({
       <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
         {/* Step 1: Category */}
         {wizardStep === 1 && (
-          <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2 text-base font-bold text-[#111827] pb-3 border-b border-slate-200">
-              <FileText className="w-4 h-4 text-[#1F2937]" />
-              <span>1. Category Chunein</span>
+          <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2 text-base font-bold text-mourning-deep pb-3 border-b border-slate-200">
+              <Icon icon={FileText} size="sm" className="text-mourning" />
+              <span>{t.inteqalForm.stepCategoryHeading}</span>
             </div>
 
             {!isEditing && selectableCategories.length > 0 && onSwitchToEventForm ? (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">Event Category *</label>
+                <label className="block text-sm font-semibold text-text-primary">Event Category <span className="ds-required">*</span></label>
                 <select
                   value={inteqalCategoryId}
                   onChange={(e) => handleCategoryChangeInStep1(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                  className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                 >
                   {selectableCategories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -863,51 +869,52 @@ export function InteqalAnnouncementForm({
                 </select>
               </div>
             ) : (
-              <div className="rounded-xl bg-[#FAF7F0] border border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+              <div className="rounded-xl bg-bg border border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold text-[#4E5B61]">Category</div>
-                  <div className="text-sm font-bold text-[#111827] mt-0.5">{t.inteqal.menuTitle}</div>
+                  <div className="text-xs font-semibold text-text-secondary">Category</div>
+                  <div className="text-sm font-bold text-mourning-deep mt-0.5">{t.inteqal.menuTitle}</div>
                 </div>
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-200 text-[#1F2937]">
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-200 text-mourning">
                   3:4 Portrait
                 </span>
               </div>
             )}
 
-            <div className="rounded-xl bg-[#FAF7F0] border border-slate-200 px-3.5 py-2.5 text-xs text-[#4E5B61] leading-relaxed">
-              Agla step <strong className="text-[#111827]">Photo Upload</strong> hai: Inteqal ke liye{' '}
-              <strong className="text-[#111827]">Photo 3:4 (passport jaisi) rahegi</strong> (Zaroori).
+            <div className="rounded-xl bg-bg border border-slate-200 px-3.5 py-2.5 text-xs text-text-secondary leading-relaxed">
+              {t.inteqalForm.nextStepDescPrefix}
+              <strong className="text-mourning-deep">{t.inteqalForm.photoRatioBold}</strong>{' '}
+              {t.inteqalForm.requiredParen}.
             </div>
           </section>
         )}
 
         {/* Step 2: Mandatory 3:4 Portrait Photo Upload */}
         {wizardStep === 2 && (
-          <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
+          <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2 text-base font-bold text-[#111827]">
-                <ImageIcon className="w-4 h-4 text-[#1F2937]" />
-                <span>2. Photo Upload</span>
+              <div className="flex items-center gap-2 text-base font-bold text-mourning-deep">
+                <Icon icon={ImageIcon} size="sm" className="text-mourning" />
+                <span>2. {t.eventForm.photoUploadLabel}</span>
               </div>
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[#1F2937]">
-                3:4 Portrait · Zaroori
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-mourning">
+                {t.inteqalForm.portraitRequiredTag}
               </span>
             </div>
 
             {/* 3:4 Ratio Guide + Small Empty Frame */}
-            <div className="rounded-2xl border border-slate-300 bg-[#FAF7F0] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4">
+            <div className="rounded-2xl border border-slate-300 bg-bg p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4">
               <div
                 aria-hidden="true"
-                className="w-11 aspect-[3/4] shrink-0 rounded-lg border-2 border-dashed border-slate-400 bg-[#FFFDF8] flex items-center justify-center text-[10px] font-bold text-slate-600"
+                className="w-11 aspect-[3/4] shrink-0 rounded-lg border-2 border-dashed border-slate-400 bg-surface flex items-center justify-center text-xs font-bold text-slate-600"
               >
                 3:4
               </div>
               <div className="min-w-0 space-y-0.5">
-                <div className="text-xs sm:text-sm font-bold text-[#111827]">
-                  Photo 3:4 (passport jaisi) rahegi
+                <div className="text-xs sm:text-sm font-bold text-mourning-deep">
+                  {t.inteqalForm.photoRatioTitle}
                 </div>
-                <p className="text-[11px] sm:text-xs text-[#4E5B61] leading-snug">
-                  600 × 800 px · WebP · 150 KB se kam · Inteqal ke liye zaroori
+                <p className="text-xs sm:text-xs text-text-secondary leading-snug">
+                  {t.inteqalForm.photoSpecsHint}
                 </p>
               </div>
             </div>
@@ -918,7 +925,7 @@ export function InteqalAnnouncementForm({
                 className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-xs sm:text-sm text-amber-950 space-y-2.5"
               >
                 <div className="flex items-start gap-2 font-semibold">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                  <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-amber-700" />
                   <span>{ratioRecropNotice}</span>
                 </div>
                 {rawSourcePhoto && !photoUrl && (
@@ -933,9 +940,9 @@ export function InteqalAnnouncementForm({
                         notice: ratioRecropNotice,
                       });
                     }}
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#1F2937] text-white text-xs font-semibold hover:bg-[#111827] cursor-pointer transition-colors"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-mourning text-white text-xs font-semibold hover:bg-mourning-deep cursor-pointer transition-colors"
                   >
-                    Dobara Crop Karein
+                    {t.inteqalForm.recropPhoto}
                   </button>
                 )}
               </div>
@@ -955,7 +962,7 @@ export function InteqalAnnouncementForm({
               outputFormat="image/webp"
               compressionQuality={0.85}
               showFaceGuide
-              faceGuideText="Chehra frame ke beech mein rakhein"
+              faceGuideText={t.inteqalForm.faceGuideCenter}
               soberTheme
               required
               value={photoUrl}
@@ -991,7 +998,7 @@ export function InteqalAnnouncementForm({
               label={t.deceased.photoLabel}
               ctaLabel={t.deceased.photoCta}
               changeLabel={t.deceased.photoChange}
-              hint="3:4 passport portrait (600 × 800 px) · WebP · < 150 KB"
+              hint={t.inteqalForm.photoSpecsShortHint}
             />
           </section>
         )}
@@ -1023,19 +1030,19 @@ export function InteqalAnnouncementForm({
               showValidationErrors={deceasedValidationAttempted}
               fullNameRequired
               compactRelationship
-              fatherOrMotherLabel="Father / Mother's Full Name"
-              fatherOrMotherPlaceholder="Walid ya Walida ka poora naam"
+              fatherOrMotherLabel={t.inteqalForm.parentFullNameLabel}
+              fatherOrMotherPlaceholder={t.inteqalForm.parentPlaceholder}
             />
 
-            <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-5">
-              <div className="flex items-center gap-2 text-base font-bold text-[#111827] pb-3 border-b border-slate-200">
-                <Calendar className="w-4 h-4 text-[#1F2937]" />
+            <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-5">
+              <div className="flex items-center gap-2 text-base font-bold text-mourning-deep pb-3 border-b border-slate-200">
+                <Icon icon={Calendar} size="sm" className="text-mourning" />
                 <span>Age, Inteqal Date & Namaz-e-Janaza</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.ageOptional}
                   </label>
                   <input
@@ -1044,12 +1051,12 @@ export function InteqalAnnouncementForm({
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     placeholder={t.inteqal.agePlaceholder}
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.birthDateOptional}
                   </label>
                   <input
@@ -1057,7 +1064,7 @@ export function InteqalAnnouncementForm({
                     max={today}
                     value={birthDate}
                     onChange={(e) => handleBirthDateChange(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   />
                 </div>
 
@@ -1091,7 +1098,7 @@ export function InteqalAnnouncementForm({
                     minDateErrorMessage={NON_FATEHA_PAST_DATE_ERROR}
                   />
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#263238]">
+                    <label className="block text-sm font-semibold text-text-primary">
                       {t.inteqal.burialTime} *
                     </label>
                     <input
@@ -1099,13 +1106,13 @@ export function InteqalAnnouncementForm({
                       required
                       value={burialTime}
                       onChange={(e) => setBurialTime(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                      className="w-full min-h-12 px-3 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                     />
                   </div>
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     Namaz-e-Janaza Place (Optional)
                   </label>
                   <input
@@ -1114,16 +1121,16 @@ export function InteqalAnnouncementForm({
                     value={janazaPlace}
                     onChange={(e) => setJanazaPlace(e.target.value)}
                     placeholder="e.g. Khoja Shia Masjid, Dongri / Residence"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   />
                 </div>
               </div>
 
               {previewExpiryMs !== null && (
-                <div className="rounded-xl bg-slate-100 border border-slate-300 px-3.5 py-2.5 flex items-center gap-2 text-xs text-[#263238]">
-                  <Clock className="w-4 h-4 text-[#1F2937] shrink-0" />
-                  <span className="font-medium text-[#1F2937]">
-                    Janaza ke 24 ghante baad tak live
+                <div className="rounded-xl bg-slate-100 border border-slate-300 px-3.5 py-2.5 flex items-center gap-2 text-xs text-text-primary">
+                  <Icon icon={Clock} size="sm" className="text-mourning" />
+                  <span className="font-medium text-mourning">
+                    {t.inteqalForm.liveFor24hAfterJanaza}
                   </span>
                 </div>
               )}
@@ -1134,9 +1141,9 @@ export function InteqalAnnouncementForm({
         {/* Step 4: Qabristan & Location + Applicant & Contact Privacy */}
         {wizardStep === 4 && (
           <>
-            <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
-              <div className="flex items-center gap-2 text-base font-bold text-[#111827] pb-3 border-b border-slate-200">
-                <MapPin className="w-4 h-4 text-[#1F2937]" />
+            <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
+              <div className="flex items-center gap-2 text-base font-bold text-mourning-deep pb-3 border-b border-slate-200">
+                <Icon icon={MapPin} size="sm" className="text-mourning" />
                 <span>{t.inteqal.graveyardName} & Location</span>
               </div>
 
@@ -1177,7 +1184,7 @@ export function InteqalAnnouncementForm({
               />
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">
+                <label className="block text-sm font-semibold text-text-primary">
                   {t.inteqal.graveyardName} *
                 </label>
                 <input
@@ -1186,59 +1193,59 @@ export function InteqalAnnouncementForm({
                   maxLength={BLUEPRINT_LIMITS.inteqalGraveyardMax}
                   value={graveyardName}
                   onChange={(e) => setGraveyardName(e.target.value)}
-                  placeholder="e.g. Rahmatabad Kabrastan / Khoja Kabrastan"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                  placeholder={t.inteqalForm.graveyardPlaceholder}
+                  className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">
-                  Parking (Optional)
+                <label className="block text-sm font-semibold text-text-primary">
+                  {t.inteqalForm.parkingOptionalLabel}
                 </label>
                 <select
                   value={parkingAvailability}
                   onChange={(e) => setParkingAvailability(e.target.value as ParkingAvailability | '')}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                  className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                 >
-                  <option value="">Select Parking (Optional)</option>
-                  <option value="available">Available</option>
-                  <option value="limited">Limited</option>
-                  <option value="not_available">Not available</option>
+                  <option value="">{t.inteqalForm.parkingSelectOption}</option>
+                  <option value="available">{t.inteqalForm.parkingAvailableOption}</option>
+                  <option value="limited">{t.inteqalForm.parkingLimitedOption}</option>
+                  <option value="not_available">{t.inteqalForm.parkingNotAvailableOption}</option>
                   {parkingAvailability === 'two_wheeler' && (
-                    <option value="two_wheeler">Two-Wheeler (Purani setting)</option>
+                    <option value="two_wheeler">{t.inteqalForm.legacyTwoWheeler}</option>
                   )}
                   {parkingAvailability === 'two_and_four_wheeler' && (
                     <option value="two_and_four_wheeler">
-                      Two &amp; Four-Wheeler (Purani setting)
+                      {t.inteqalForm.legacyTwoAndFourWheeler}
                     </option>
                   )}
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">
-                  Parking Note (Optional)
+                <label className="block text-sm font-semibold text-text-primary">
+                  {t.inteqalForm.parkingNoteOptionalLabel}
                 </label>
                 <input
                   type="text"
                   maxLength={BLUEPRINT_LIMITS.inteqalParkingNoteMax}
                   value={parkingNote}
                   onChange={(e) => setParkingNote(e.target.value)}
-                  placeholder="e.g. Gate ke paas 2-wheeler space hai"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                  placeholder={t.inteqalForm.parkingNotePlaceholder}
+                  className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                 />
               </div>
             </section>
 
-            <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
-              <div className="flex items-center gap-2 text-base font-bold text-[#111827] pb-3 border-b border-slate-200">
-                <Phone className="w-4 h-4 text-[#1F2937]" />
-                <span>Applicant Details & Contact Privacy</span>
+            <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
+              <div className="flex items-center gap-2 text-base font-bold text-mourning-deep pb-3 border-b border-slate-200">
+                <Icon icon={Phone} size="sm" className="text-mourning" />
+                <span>{t.inteqalForm.applicantSectionTitle}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.applicantName} *
                   </label>
                   <input
@@ -1247,13 +1254,13 @@ export function InteqalAnnouncementForm({
                     maxLength={BLUEPRINT_LIMITS.inteqalNameMax}
                     value={applicantName}
                     onChange={(e) => setApplicantName(e.target.value)}
-                    placeholder="Your full name"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    placeholder={t.inteqalForm.applicantNamePlaceholder}
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.applicantContact} *
                   </label>
                   <input
@@ -1263,7 +1270,7 @@ export function InteqalAnnouncementForm({
                     value={applicantContact}
                     onChange={(e) => setApplicantContact(e.target.value)}
                     placeholder="+91 98..."
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   />
                 </div>
 
@@ -1278,13 +1285,13 @@ export function InteqalAnnouncementForm({
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.applicantRelation} *
                   </label>
                   <select
                     value={relationSelect}
                     onChange={(e) => setRelationSelect(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                   >
                     {RELATION_OPTIONS.map((rel) => (
                       <option key={rel} value={rel}>
@@ -1300,13 +1307,13 @@ export function InteqalAnnouncementForm({
                       value={customRelation}
                       onChange={(e) => setCustomRelation(e.target.value)}
                       placeholder={t.inteqal.otherRelationPlaceholder}
-                      className="mt-2 w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                      className="mt-2 w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning"
                     />
                   )}
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#263238]">
+                  <label className="block text-sm font-semibold text-text-primary">
                     {t.inteqal.condolenceNotice}
                   </label>
                   <textarea
@@ -1315,7 +1322,7 @@ export function InteqalAnnouncementForm({
                     value={condolenceNotice}
                     onChange={(e) => setCondolenceNotice(e.target.value)}
                     placeholder={t.inteqal.condolencePlaceholder}
-                    className="w-full p-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937]"
+                    className="w-full p-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning min-h-12"
                   />
                 </div>
               </div>
@@ -1326,11 +1333,11 @@ export function InteqalAnnouncementForm({
         {/* Step 5: Live Inteqal Card Preview & Submission */}
         {wizardStep === 5 && (
           <>
-            <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
+            <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                <div className="flex items-center gap-2 text-base font-bold text-[#111827]">
-                  <ImageIcon className="w-4 h-4 text-[#1F2937]" />
-                  <span>Card Preview</span>
+                <div className="flex items-center gap-2 text-base font-bold text-mourning-deep">
+                  <Icon icon={ImageIcon} size="sm" className="text-mourning" />
+                  <span>{t.inteqalForm.cardPreviewTitle}</span>
                 </div>
                 <button
                   type="button"
@@ -1338,7 +1345,7 @@ export function InteqalAnnouncementForm({
                     setWizardStep(2);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="min-h-[34px] px-3 py-1 rounded-lg border border-slate-300 bg-[#FAF7F0] text-xs font-semibold text-[#263238] hover:bg-[#EFECE2] cursor-pointer transition-colors"
+                  className="min-h-[34px] px-3 py-1 rounded-lg border border-slate-300 bg-bg text-xs font-semibold text-text-primary hover:bg-surface-subtle cursor-pointer transition-colors"
                 >
                   Change / Re-crop Photo
                 </button>
@@ -1349,9 +1356,9 @@ export function InteqalAnnouncementForm({
                   relationSelect === 'Other' ? customRelation.trim() : relationSelect;
                 const previewAnnouncement: InteqalAnnouncement = {
                   id: editingAnnouncement?.id || 'preview-inteqal',
-                  deceasedName: deceasedName.trim() || 'Marhoom / Marhooma',
-                  fatherName: fatherName.trim() || 'Walid / Walida',
-                  motherOrFatherName: fatherName.trim() || 'Walid / Walida',
+                  deceasedName: deceasedName.trim() || t.inteqalForm.deceasedFallback,
+                  fatherName: fatherName.trim() || t.inteqalForm.parentFallback,
+                  motherOrFatherName: fatherName.trim() || t.inteqalForm.parentFallback,
                   photoUrl: photoUrl.trim(),
                   imageUrl: photoUrl.trim(),
                   thumbnailUrl: thumbnailUrl.trim() || photoUrl.trim(),
@@ -1399,43 +1406,43 @@ export function InteqalAnnouncementForm({
             </section>
 
             {isEditing && editingAnnouncement ? (
-              <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
+              <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                  <div className="flex items-center gap-2 text-base font-bold text-[#111827]">
-                    <ShieldCheck className="w-4 h-4 text-[#1F2937]" />
-                    <span>Update Inteqal Announcement</span>
+                  <div className="flex items-center gap-2 text-base font-bold text-mourning-deep">
+                    <Icon icon={ShieldCheck} size="sm" className="text-mourning" />
+                    <span>{t.inteqalForm.updateInteqalHeading}</span>
                   </div>
-                  <span className="text-xs font-mono-tabular font-semibold text-[#1F2937]">
+                  <span className="text-xs font-mono-tabular font-semibold text-mourning">
                     {editingAnnouncement.paymentReference}
                   </span>
                 </div>
               </section>
             ) : (
-              <section className="bg-[#FFFDF8] rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
+              <section className="bg-surface rounded-2xl border border-slate-300 shadow-xs p-5 sm:p-6 space-y-4 text-sm">
                 <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200">
-                  <div className="flex items-center gap-2 text-base font-bold text-[#111827]">
-                    <ShieldCheck className="w-4 h-4 text-[#1F2937]" />
+                  <div className="flex items-center gap-2 text-base font-bold text-mourning-deep">
+                    <Icon icon={ShieldCheck} size="sm" className="text-mourning" />
                     <span>
                       {canManageAll
-                        ? 'Direct Admin Publishing'
+                        ? t.inteqalForm.directAdminPublishHeading
                         : isVerifiedOrganizer
                         ? 'Verified Organizer · Admin Review'
                         : 'Urgent Admin Review & Submission'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-[#111827] tabular-nums">
+                  <div className="text-sm font-bold text-mourning-deep tabular-nums">
                     Free
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#FAF7F0] border border-slate-200 p-3.5 flex items-start gap-2.5 text-xs text-[#4E5B61]">
+                <div className="rounded-xl bg-bg border border-slate-200 p-3.5 flex items-start gap-2.5 text-xs text-text-secondary">
                   {isVerifiedOrganizer || canManageAll ? (
-                    <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                    <Icon icon={ShieldCheck} size="sm" className="text-success mt-0.5" />
                   ) : (
-                    <Clock className="w-4 h-4 text-[#1F2937] shrink-0 mt-0.5" />
+                    <Icon icon={Clock} size="sm" className="text-mourning mt-0.5" />
                   )}
                   <div>
-                    <div className="font-semibold text-[#263238]">
+                    <div className="font-semibold text-text-primary">
                       {canManageAll
                         ? 'Direct Admin Publishing'
                         : isVerifiedOrganizer
@@ -1446,10 +1453,12 @@ export function InteqalAnnouncementForm({
                       {canManageAll
                         ? 'Admin submissions go live immediately for 24 hours after Namaz-e-Janaza.'
                         : isVerifiedOrganizer
-                        ? `Verified Organizer badge ke saath aapki Inteqal listing Pending review mein jayegi (rozana max ${maxDailySubmissions} listings). Admin approval ke baad yeh live ho jayegi.`
+                        ? interpolate(t.inteqalForm.verifiedSubmissionNote, {
+                            max: maxDailySubmissions,
+                          })
                         : listingMode === 'paid'
-                        ? 'Abhi sabhi Inteqal listings bilkul free hain. Urgent priority ke saath Pending queue mein bheja jayega.'
-                        : 'Inteqal announcements ko Urgent priority ke saath Pending queue mein bheja jata hai. Approval ke baad yeh live ho jayega.'}
+                        ? t.inteqalForm.freeUrgentNote
+                        : t.inteqalForm.urgentPendingNote}
                     </p>
                   </div>
                 </div>
@@ -1472,14 +1481,14 @@ export function InteqalAnnouncementForm({
         )}
 
         {/* Persistent Step Navigation Bar */}
-        <div className="bg-[#FFFDF8] rounded-2xl border border-slate-300 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
+        <div className="bg-surface rounded-2xl border border-slate-300 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
           <button
             type="button"
             disabled={submitting}
             onClick={handlePrevStep}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#EFECE2] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors sm:order-1"
+            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-bg text-sm font-semibold text-text-primary hover:bg-surface-subtle inline-flex items-center justify-center gap-2 cursor-pointer transition-colors sm:order-1"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <Icon icon={ArrowLeft} size="sm" />
             <span>Back</span>
           </button>
 
@@ -1488,18 +1497,18 @@ export function InteqalAnnouncementForm({
               type="button"
               disabled={submitting}
               onClick={handleNextStep}
-              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs sm:order-2"
+              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-mourning text-white text-sm font-semibold hover:bg-mourning-deep inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs sm:order-2"
             >
               <span>Next</span>
-              <ArrowRight className="w-4 h-4" />
+              <Icon icon={ArrowRight} size="sm" />
             </button>
           ) : (
             <button
               type="submit"
               disabled={submitting || isDailyLimitReached}
-              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors shadow-xs sm:order-2"
+              className="min-h-[46px] px-6 py-2.5 rounded-xl bg-mourning text-white text-sm font-semibold hover:bg-mourning-deep inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors shadow-xs sm:order-2"
             >
-              <CheckCircle2 className="w-4 h-4" />
+              <Icon icon={CheckCircle2} size="sm" />
               <span>
                 {submitting
                   ? isEditing

@@ -44,7 +44,7 @@ import type {
   ShabbedariAnjumanGroup,
 } from '../types';
 import { BLUEPRINT_LIMITS } from '../types';
-import { TRANSLATIONS } from '../i18n/translations';
+import { interpolate, TRANSLATIONS } from '../i18n/translations';
 import { POSTER_PRESETS, resolveCategorySubcategories } from '../data/seedData';
 import { fetchListingPrivateContact } from '../services/firestoreService';
 import { normalizeContactVisibility } from '../utils/contactPrivacy';
@@ -90,6 +90,7 @@ import {
   normalizeEventAudienceType,
   normalizeEventCategoryFields,
 } from '../utils/categoryMigration';
+import { Icon } from './ui';
 
 interface EventFormModalProps {
   lang: LanguageCode;
@@ -333,9 +334,7 @@ export function EventFormModal({
     notice?: string;
   } | null>(null);
   const [ratioRecropNotice, setRatioRecropNotice] = useState<string | null>(() =>
-    initialRawPhoto?.ratioChanged
-      ? 'Category badalne se photo ka ratio badla hai, dobara crop karein.'
-      : null
+    initialRawPhoto?.ratioChanged ? t.eventForm.categoryChangedRecrop : null
   );
   const [needsRecropForRatio, setNeedsRecropForRatio] = useState<boolean>(() =>
     Boolean(initialRawPhoto?.ratioChanged)
@@ -800,7 +799,7 @@ export function EventFormModal({
         setWizardStep(parsed.wizardStep);
       }
       setHasLocalDraft(true);
-      setDraftNotice('Pichhla saved draft restore ho gaya hai.');
+      setDraftNotice(t.eventForm.draftRestored);
     } catch {
       // Ignore malformed draft payload
     }
@@ -984,7 +983,7 @@ export function EventFormModal({
     requiresQuotaSlot &&
     !editingEvent?.submissionQuotaCounted &&
     dailySubmissionCount >= maxDailySubmissions;
-  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const DAILY_LIMIT_ERROR = t.eventForm.dailyLimitReached;
   const showMehfilReciters = !isFateha && isMehfilCategory(selectedCategory);
   const showMajlisReciters = !isFateha && isMajlisCategory(selectedCategory);
   const showShabbedariGroups = !isFateha && isShabbedariCategory(selectedCategory);
@@ -1001,7 +1000,7 @@ export function EventFormModal({
     if (!initialRawPhoto || initialRawCropTriggeredRef.current || !categoryId) return;
     initialRawCropTriggeredRef.current = true;
     const noticeMsg = initialRawPhoto.ratioChanged
-      ? 'Category badalne se photo ka ratio badla hai, dobara crop karein.'
+      ? t.eventForm.categoryChangedRecrop
       : undefined;
     cropReqCounterRef.current += 1;
     setCropRequest({
@@ -1077,7 +1076,7 @@ export function EventFormModal({
         if (!rawSourcePhoto) {
           setRawSourcePhoto({ src: cropSource.src, fileName: cropSource.fileName });
         }
-        const recropMsg = 'Category badalne se photo ka ratio badla hai, dobara crop karein.';
+        const recropMsg = t.eventForm.categoryChangedRecrop;
         setRatioRecropNotice(recropMsg);
         setNeedsRecropForRatio(true);
         setWizardStep(2);
@@ -1234,7 +1233,7 @@ export function EventFormModal({
       return null;
     }
     if (needsRecropForRatio) {
-      setErrorMsg('Category badalne se photo ka ratio badla hai, dobara crop karein.');
+      setErrorMsg(t.eventForm.categoryChangedRecrop);
       setWizardStep(2);
       return null;
     }
@@ -1811,7 +1810,7 @@ export function EventFormModal({
     setErrorMsg(null);
     setHasLocalDraft(false);
     setDraftAutoSavedAt(null);
-    setDraftNotice('Draft discard kar diya gaya hai.');
+    setDraftNotice(t.eventForm.draftDiscarded);
     savedSuccessfullyRef.current = false;
     onDirtyChange?.(false);
   };
@@ -1839,7 +1838,7 @@ export function EventFormModal({
       }
     } else if (stepNum === 2) {
       if (needsRecropForRatio) {
-        errors.photo = 'Category badalne se photo ka ratio badla hai, dobara crop karein.';
+        errors.photo = t.eventForm.categoryChangedRecrop;
       }
     } else if (stepNum === 3) {
       if (chosenCat) {
@@ -1861,7 +1860,7 @@ export function EventFormModal({
           }
         }
         if (!isFatehaChosen && title.trim().length < 3) {
-          errors.title = 'Event Title zaroori hai (kam se kam 3 letters).';
+          errors.title = t.eventForm.errTitleRequired;
         }
       }
       const submitTodayIst = getIstTodayDateStr();
@@ -1880,7 +1879,7 @@ export function EventFormModal({
           errors.endDate = endVal.error || END_DATE_BEFORE_START_ERROR;
         }
         if (!startTime) {
-          errors.startTime = 'Event Start Time zaroori hai.';
+          errors.startTime = t.eventForm.errStartTimeRequired;
         }
         if (isShabbedariCategory(chosenCat)) {
           const dangling = anjumanGroups.some(
@@ -1894,7 +1893,7 @@ export function EventFormModal({
       }
     } else if (stepNum === 4) {
       if (contactNumber.trim().length < 6) {
-        errors.contactNumber = 'Valid Contact Number darj karein (kam se kam 6 digits).';
+        errors.contactNumber = t.eventForm.errContactRequired;
       }
       if (!isFatehaChosen) {
         const hasVenueGpsOrSearch =
@@ -1906,7 +1905,7 @@ export function EventFormModal({
           mapQuery.trim().length >= 3 ||
           (isEditMode && Boolean(editingEvent?.city?.trim()));
         if (!hasVenueGpsOrSearch || city.trim().length < 2) {
-          errors.location = 'Venue location (Google Maps / GPS) aur City zaroori hai.';
+          errors.location = t.eventForm.errLocationRequired;
         }
       }
     }
@@ -1999,20 +1998,20 @@ export function EventFormModal({
     });
   };
 
-  const cardBorderCls = isFateha ? 'border-slate-300' : 'border-[#BD984B]/40';
-  const cardDividerCls = isFateha ? 'border-slate-200' : 'border-[#BD984B]/25';
+  const cardBorderCls = isFateha ? 'border-slate-300' : 'border-accent/40';
+  const cardDividerCls = isFateha ? 'border-slate-200' : 'border-accent/25';
   const inputBorderCls = isFateha
-    ? 'border-slate-300 focus:border-[#1F2937] focus:ring-[#1F2937]/15'
-    : 'border-[#BD984B]/45 focus:border-[#075B45] focus:ring-[#075B45]/15';
-  const accentIconCls = isFateha ? 'text-[#1F2937]' : 'text-[#BD984B]';
+    ? 'border-slate-300 focus:border-mourning focus:ring-mourning/15'
+    : 'border-accent/45 focus:border-primary focus:ring-primary/15';
+  const accentIconCls = isFateha ? 'text-mourning' : 'text-accent';
 
   return (
     <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6 pb-6 sm:pb-4">
       {!isSignedIn ? (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/50 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)]">
+        <div className="bg-surface rounded-2xl border border-accent/50 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)]">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#075B45]">Sign in required to create an event</h2>
-            <p className="text-xs sm:text-sm text-[#4E5B61]">
+            <h2 className="text-base font-bold text-primary">Sign in required to create an event</h2>
+            <p className="text-xs sm:text-sm text-text-secondary">
               Please sign in with a verified account to submit, save drafts, or publish an event on Shia Updates.
             </p>
           </div>
@@ -2020,7 +2019,7 @@ export function EventFormModal({
             <button
               type="button"
               onClick={onRequireSignIn}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               {t.actions.loginOrSignup}
             </button>
@@ -2035,7 +2034,7 @@ export function EventFormModal({
                   role="alert"
                   className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-900 text-xs sm:text-sm font-semibold flex items-start gap-2.5 shadow-xs"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                  <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-red-700" />
                   <span>{BLOCKED_ACCOUNT_ERROR}</span>
                 </div>
               ) : isDailyLimitReached ? (
@@ -2044,32 +2043,38 @@ export function EventFormModal({
                   className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm space-y-1 shadow-xs"
                 >
                   <div className="font-bold tabular-nums">
-                    Aaj ki limit: {maxDailySubmissions}/{maxDailySubmissions} listings
+                    {interpolate(t.eventForm.dailyLimitBadge, {
+                      count: maxDailySubmissions,
+                      max: maxDailySubmissions,
+                    })}
                   </div>
                   <div className="flex items-start gap-2 font-medium">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                    <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-amber-700" />
                     <span>{DAILY_LIMIT_ERROR}</span>
                   </div>
                 </div>
               ) : requiresQuotaSlot && !editingEvent?.submissionQuotaCounted ? (
-                <div className={`px-4 py-3 rounded-xl bg-[#FAF7F0] border ${cardBorderCls} text-xs sm:text-sm text-[#263238] flex flex-wrap items-center justify-between gap-2`}>
-                  <strong className="text-[#075B45] tabular-nums">
-                    Aaj ki limit: {Math.min(dailySubmissionCount, maxDailySubmissions)}/{maxDailySubmissions} listings
+                <div className={`px-4 py-3 rounded-xl bg-bg border ${cardBorderCls} text-xs sm:text-sm text-text-primary flex flex-wrap items-center justify-between gap-2`}>
+                  <strong className="text-primary tabular-nums">
+                    {interpolate(t.eventForm.dailyLimitBadge, {
+                      count: Math.min(dailySubmissionCount, maxDailySubmissions),
+                      max: maxDailySubmissions,
+                    })}
                   </strong>
-                  <span className="text-xs text-[#4E5B61]">Resets at 12:00 AM</span>
+                  <span className="text-xs text-text-secondary">Resets at 12:00 AM</span>
                 </div>
               ) : null}
 
               {step === 'form' && (
-                <div className={`px-4 py-2.5 rounded-xl bg-[#FFFDF8] border ${cardBorderCls} flex flex-wrap items-center justify-between gap-2 text-xs`}>
-                  <div className="flex items-center gap-2 text-[#4E5B61] min-w-0">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#075B45] shrink-0" />
+                <div className={`px-4 py-2.5 rounded-xl bg-surface border ${cardBorderCls} flex flex-wrap items-center justify-between gap-2 text-xs`}>
+                  <div className="flex items-center gap-2 text-text-secondary min-w-0">
+                    <Icon icon={CheckCircle2} size="sm" className="text-primary" />
                     <span className="truncate">
                       {draftNotice
                         ? draftNotice
                         : draftAutoSavedAt
                         ? `Auto-saved at ${draftAutoSavedAt}`
-                        : 'Auto-save on — aapka form automatically save hota rahega.'}
+                        : t.eventForm.autoSaveOn}
                     </span>
                   </div>
                   {(hasLocalDraft || isFormDirty) && (
@@ -2079,8 +2084,8 @@ export function EventFormModal({
                       onClick={handleDiscardLocalDraft}
                       className="min-h-[34px] px-3 py-1 rounded-lg border border-red-200 bg-red-50/70 text-xs font-semibold text-red-700 hover:bg-red-100 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Draft discard karein</span>
+                      <Icon icon={RotateCcw} size="sm" />
+                      <span>{t.eventForm.discardDraft}</span>
                     </button>
                   )}
                 </div>
@@ -2102,7 +2107,7 @@ export function EventFormModal({
                   role="alert"
                   className="p-4 rounded-2xl bg-red-50 border border-red-300 text-red-800 text-xs sm:text-sm font-medium flex items-start gap-2.5 shadow-xs"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                  <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-red-700" />
                   <span>{errorMsg}</span>
                 </div>
               )}
@@ -2110,77 +2115,79 @@ export function EventFormModal({
           )}
 
           {step === 'submitted' ? (
-            <section className={`bg-[#FFFDF8] rounded-3xl border ${cardBorderCls} shadow-[0_4px_20px_-6px_rgba(7,91,69,0.12)] p-6 sm:p-8 text-center space-y-6`}>
+            <section className={`bg-surface rounded-3xl border ${cardBorderCls} shadow-[0_4px_20px_-6px_rgba(7,91,69,0.12)] p-6 sm:p-8 text-center space-y-6`}>
               {submittedSummary?.isPrivate ? (
                 <>
-                  <div className="mx-auto w-16 h-16 rounded-2xl bg-[#075B45]/10 border border-[#075B45]/30 flex items-center justify-center text-[#075B45]">
-                    <Lock className="w-8 h-8" />
+                  <div className="mx-auto ds-icon-box bg-primary/10 border border-primary/25 text-primary">
+                    <Icon icon={Lock} size="md" />
                   </div>
 
                   <div className="space-y-2 max-w-lg mx-auto">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#075B45]/10 border border-[#075B45]/30 text-xs font-bold uppercase tracking-wider text-[#075B45]">
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Khaas Dawat (Private) · Live</span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 border border-primary/30 text-xs font-bold uppercase tracking-wider text-primary">
+                      <Icon icon={Lock} size="sm" />
+                      <span>{t.eventForm.privateLiveBadge}</span>
                     </span>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#075B45]">
-                      Khaas Dawat Turant Live ho gayi!
+                    <h2 className="text-xl sm:text-2xl font-bold text-primary">
+                      {t.eventForm.privateLiveTitle}
                     </h2>
-                    <p className="text-sm text-[#4E5B61] leading-relaxed">
-                      Ye event Home, Search ya Calendar mein nahi dikhega. Sirf invited log aapke private link se (login karne ke baad) dekh sakenge.
+                    <p className="text-sm text-text-secondary leading-relaxed">
+                      {t.eventForm.privateLiveDesc}
                     </p>
                   </div>
                 </>
               ) : submittedSummary?.autoApproved ? (
                 <>
-                  <div className="mx-auto w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-300 flex items-center justify-center text-emerald-700">
-                    <CheckCircle2 className="w-8 h-8" />
+                  <div className="mx-auto ds-icon-box bg-emerald-50 border border-emerald-300 text-emerald-700">
+                    <Icon icon={CheckCircle2} size="md" />
                   </div>
 
                   <div className="space-y-2 max-w-lg mx-auto">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-bold uppercase tracking-wider text-emerald-800">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <Icon icon={CheckCircle2} size="sm" />
                       <span>Status: Approved & Live</span>
                     </span>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#075B45]">
-                      Event Submit aur Live ho gaya!
+                    <h2 className="text-xl sm:text-2xl font-bold text-primary">
+                      {t.eventForm.publicLiveTitle}
                     </h2>
-                    <p className="text-sm text-[#4E5B61] leading-relaxed">
+                    <p className="text-sm text-text-secondary leading-relaxed">
                       {isPrivilegedManager
-                        ? 'Admin submission seedha approve hokar live ho gayi hai aur sabko dikhai de rahi hai.'
-                        : 'Verified Organizer — Aapka event submit hote hi auto-approve hokar live ho gaya hai!'}
+                        ? t.eventForm.publicLiveAdminDesc
+                        : t.eventForm.publicLiveVerifiedDesc}
                     </p>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="mx-auto w-16 h-16 rounded-2xl bg-amber-50 border border-amber-300 flex items-center justify-center text-amber-700">
-                    <Clock className="w-8 h-8" />
+                  <div className="mx-auto ds-icon-box bg-amber-50 border border-amber-300 text-amber-700">
+                    <Icon icon={Clock} size="md" />
                   </div>
 
                   <div className="space-y-2 max-w-lg mx-auto">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 border border-amber-300 text-xs font-bold uppercase tracking-wider text-amber-800">
-                      <Clock className="w-3.5 h-3.5" />
+                      <Icon icon={Clock} size="sm" />
                       <span>Status: Pending</span>
                     </span>
-                    <h2 className="text-xl sm:text-2xl font-bold text-[#075B45]">
-                      Event Approval ke liye Submit ho gaya!
+                    <h2 className="text-xl sm:text-2xl font-bold text-primary">
+                      {t.eventForm.pendingTitle}
                     </h2>
-                    <p className="text-sm text-[#4E5B61] leading-relaxed">
-                      Aapki listing abhi <strong className="text-amber-800">Pending</strong> status mein hai. Approval ke baad event live hoga aur sabko dikhne lagega.
+                    <p className="text-sm text-text-secondary leading-relaxed">
+                      {t.eventForm.pendingDescPrefix}
+                      <strong className="text-amber-800">{t.eventForm.pendingWord}</strong>
+                      {t.eventForm.pendingDescSuffix}
                     </p>
                   </div>
                 </>
               )}
 
               {submittedSummary && (
-                <div className={`max-w-md mx-auto rounded-2xl border ${cardBorderCls} bg-[#FAF7F0] p-4 text-left space-y-1.5 text-xs sm:text-sm`}>
-                  <div className={`text-[11px] font-bold uppercase tracking-wider ${isFateha ? 'text-[#4E5B61]' : 'text-[#BD984B]'}`}>
+                <div className={`max-w-md mx-auto rounded-2xl border ${cardBorderCls} bg-bg p-4 text-left space-y-1.5 text-xs sm:text-sm`}>
+                  <div className={`text-xs font-bold uppercase tracking-wider ${isFateha ? 'text-text-secondary' : 'text-accent'}`}>
                     {submittedSummary.categoryLabel}
                   </div>
-                  <div className="font-bold text-[#075B45] text-base break-words">
+                  <div className="font-bold text-primary text-base break-words">
                     {submittedSummary.title}
                   </div>
-                  <div className="text-[#4E5B61] flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="text-text-secondary flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span>{submittedSummary.dateLabel}</span>
                     {submittedSummary.city && <span>· {submittedSummary.city}</span>}
                   </div>
@@ -2188,11 +2195,13 @@ export function EventFormModal({
               )}
 
               {submittedSummary?.isPrivate && submittedSummary.inviteUrl && (
-                <div className="max-w-md mx-auto rounded-2xl border border-[#075B45]/25 bg-[#075B45]/5 p-4 text-left space-y-3">
-                  <div className="text-xs font-semibold text-[#075B45]">
-                    {`${(organizerName || defaultOrganizerName || 'Organizer').trim()} ne aapko khaas dawat di hai.`}
+                <div className="max-w-md mx-auto rounded-2xl border border-primary/25 bg-primary/5 p-4 text-left space-y-3">
+                  <div className="text-xs font-semibold text-primary">
+                    {interpolate(t.eventForm.privateInviteText, {
+                      name: (organizerName || defaultOrganizerName || 'Organizer').trim(),
+                    })}
                   </div>
-                  <div className="text-[11px] text-[#4E5B61] break-all bg-white rounded-xl border border-[#BD984B]/30 px-3 py-2 font-mono">
+                  <div className="text-xs text-text-secondary break-all bg-white rounded-xl border border-accent/30 px-3 py-2 font-mono">
                     {submittedSummary.inviteUrl}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -2200,9 +2209,9 @@ export function EventFormModal({
                       href={buildWhatsAppShareHref(submittedSummary.inviteShareText || submittedSummary.inviteUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-xs font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-primary text-bg text-xs font-semibold hover:bg-primary-hover inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
                     >
-                      <MessageCircle className="w-4 h-4" />
+                      <Icon icon={MessageCircle} size="sm" />
                       <span>Invite on WhatsApp</span>
                     </a>
                     <button
@@ -2217,12 +2226,12 @@ export function EventFormModal({
                           }
                         });
                       }}
-                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-[#BD984B]/50 bg-white hover:bg-[#FAF7F0] text-xs font-semibold text-[#263238] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl border border-accent/50 bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                     >
                       {copiedInviteLink ? (
-                        <Check className="w-4 h-4 text-[#075B45]" />
+                        <Icon icon={Check} size="sm" className="text-primary" />
                       ) : (
-                        <Copy className="w-4 h-4 text-[#075B45]" />
+                        <Icon icon={Copy} size="sm" className="text-primary" />
                       )}
                       <span>{copiedInviteLink ? 'Invite Copied!' : 'Copy Invite Link'}</span>
                     </button>
@@ -2235,18 +2244,18 @@ export function EventFormModal({
                   <button
                     type="button"
                     onClick={onViewMyListings}
-                    className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors"
+                    className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors"
                   >
-                    <ListChecks className="w-4 h-4" />
-                    <span>My Listings dekhein</span>
+                    <Icon icon={ListChecks} size="sm" />
+                    <span>{t.eventForm.viewMyListings}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onBackToHome || onClose}
-                  className={`w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border ${cardBorderCls} bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors`}
+                  className={`w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-xl border ${cardBorderCls} bg-bg text-sm font-semibold text-text-primary hover:bg-surface-subtle inline-flex items-center justify-center gap-2 cursor-pointer transition-colors`}
                 >
-                  <Home className="w-4 h-4 text-[#075B45]" />
+                  <Icon icon={Home} size="sm" className="text-primary" />
                   <span>Back to Home</span>
                 </button>
               </div>
@@ -2254,10 +2263,10 @@ export function EventFormModal({
           ) : step === 'form' ? (
             <div className="space-y-5 sm:space-y-6">
               {/* 5-Step Wizard Progress Header */}
-              <div className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} p-3.5 sm:p-4 space-y-3 shadow-xs`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#075B45]">
+              <div className={`bg-surface rounded-2xl border ${cardBorderCls} p-3.5 sm:p-4 space-y-3 shadow-xs`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-primary">
                   <span>Step {wizardStep} of 5</span>
-                  <span className={isFateha ? 'text-[#4E5B61]' : 'text-[#755718]'}>
+                  <span className={isFateha ? 'text-text-secondary' : 'text-accent-ink'}>
                     {wizardStep === 1
                       ? 'Category & Subcategory'
                       : wizardStep === 2
@@ -2304,14 +2313,14 @@ export function EventFormModal({
                             }
                           }
                         }}
-                        className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap text-center ${
+                        className={`flex-1 min-w-[calc(33%-6px)] sm:min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs sm:text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap text-center ${
                           active
-                            ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-xs'
+                            ? 'bg-primary text-bg border-primary shadow-xs'
                             : completed
-                            ? 'bg-[#075B45]/10 text-[#075B45] border-[#075B45]/30'
+                            ? 'bg-primary/10 text-primary border-primary/30'
                             : isFateha
-                            ? 'bg-[#FAF7F0] text-[#4E5B61] border-slate-300'
-                            : 'bg-[#FAF7F0] text-[#4E5B61] border-[#BD984B]/30'
+                            ? 'bg-bg text-text-secondary border-slate-300'
+                            : 'bg-bg text-text-secondary border-accent/30'
                         }`}
                       >
                         {item.label}
@@ -2323,25 +2332,25 @@ export function EventFormModal({
 
               {/* Step 1: Category & Subcategory Selection ONLY */}
               {wizardStep === 1 && (
-                <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                  <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-[#111827]' : 'text-[#075B45]'} pb-3 border-b ${cardDividerCls}`}>
-                    <FileText className={`w-4 h-4 ${accentIconCls}`} />
-                    <span>1. Category aur Subcategory Chunein</span>
+                <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                  <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-mourning-deep' : 'text-primary'} pb-3 border-b ${cardDividerCls}`}>
+                    <Icon icon={FileText} size="sm" className={accentIconCls} />
+                    <span>{t.eventForm.stepCategoryHeading}</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className={categoryId && availableSubcategories.length > 0 ? 'space-y-1.5' : 'sm:col-span-2 space-y-1.5'}>
-                      <label className="block text-xs font-semibold text-[#263238]">Event Category *</label>
+                      <label className="block text-sm font-semibold text-text-primary">Event Category <span className="ds-required">*</span></label>
                       <select
                         value={categoryId}
                         onChange={(e) => handleCategoryChange(e.target.value)}
-                        className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${
+                        className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${
                           fieldErrors.categoryId
                             ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
                             : inputBorderCls
                         }`}
                       >
-                        <option value="">-- Category Chunein / Select Category --</option>
+                        <option value="">{t.eventForm.selectCategoryPlaceholder}</option>
                         {selectableCategories.map((c) => (
                           <option key={c.id} value={c.id}>
                             {getCategoryLabel(c, lang)}
@@ -2355,7 +2364,7 @@ export function EventFormModal({
 
                     {categoryId && availableSubcategories.length > 0 && (
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#263238]">
+                        <label className="block text-sm font-semibold text-text-primary">
                           {isFateha ? 'Esal E Sawab Sub-Type *' : 'Subcategory *'}
                         </label>
                         <select
@@ -2369,7 +2378,7 @@ export function EventFormModal({
                             }
                             setDeceasedValidationAttempted(false);
                           }}
-                          className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${
+                          className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${
                             fieldErrors.subcategory
                               ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
                               : inputBorderCls
@@ -2389,7 +2398,7 @@ export function EventFormModal({
 
                     {categoryId && effectiveSubcategory === 'Other' && (
                       <div className="sm:col-span-2 space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#263238]">
+                        <label className="block text-sm font-semibold text-text-primary">
                           Custom Name (Optional)
                         </label>
                         <input
@@ -2397,15 +2406,15 @@ export function EventFormModal({
                           maxLength={BLUEPRINT_LIMITS.subcategoryCustomNameMax}
                           value={subcategoryCustomName}
                           onChange={(e) => setSubcategoryCustomName(e.target.value)}
-                          placeholder="e.g. Soyem, Dasva, Bisva, Qurani Khwani (khali chhodne par 'Other' dikhega)"
-                          className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${inputBorderCls}`}
+                          placeholder={t.eventForm.customSubcategoryPlaceholder}
+                          className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${inputBorderCls}`}
                         />
                       </div>
                     )}
 
                     {isFateha && activeInteqalAnnouncements.length > 0 && (
-                      <div className="sm:col-span-2 space-y-1.5 rounded-xl border border-slate-200 bg-[#FAF7F0] p-3.5">
-                        <label className="block text-xs font-semibold text-[#263238]">
+                      <div className="sm:col-span-2 space-y-1.5 rounded-xl border border-slate-200 bg-bg p-3.5">
+                        <label className="block text-sm font-semibold text-text-primary">
                           Link Active Inteqal Listing (Optional)
                         </label>
                         <select
@@ -2440,7 +2449,7 @@ export function EventFormModal({
                               }
                             }
                           }}
-                          className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FFFDF8] text-[#263238] text-xs sm:text-sm focus:outline-none focus:border-[#1F2937]"
+                          className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-surface text-text-primary text-base sm:text-base focus:outline-none focus:border-mourning"
                         >
                           <option value="">None — Standalone Esal E Sawab Listing</option>
                           {activeInteqalAnnouncements.map((ann) => {
@@ -2453,7 +2462,7 @@ export function EventFormModal({
                             );
                           })}
                         </select>
-                        <p className="text-[11px] text-[#4E5B61]">
+                        <p className="text-xs text-text-secondary">
                           Select an active Inteqal post to link Teeja, Chaliswa, Barsi, or Esal E Sawab directly to it.
                         </p>
                       </div>
@@ -2461,11 +2470,12 @@ export function EventFormModal({
                   </div>
 
                   {categoryId && (
-                    <div className="rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 px-3.5 py-2.5 text-xs text-[#4E5B61] leading-relaxed">
-                      Agla step <strong className="text-[#263238]">Photo Upload</strong> hai:{' '}
+                    <div className="rounded-xl bg-bg border border-accent/30 px-3.5 py-2.5 text-xs text-text-secondary leading-relaxed">
+                      {t.eventForm.nextStepLabel}{' '}
+                      <strong className="text-text-primary">{t.eventForm.photoUploadLabel}</strong>:{' '}
                       {isFateha
-                        ? 'Esal E Sawab ke liye Photo 3:4 (passport jaisi) rahegi (Optional).'
-                        : 'Is category ke liye Photo 16:9 (landscape) rahegi (Optional).'}
+                        ? t.eventForm.nextStepFatehaDesc
+                        : t.eventForm.nextStepLandscapeDesc}
                     </div>
                   )}
                 </section>
@@ -2473,39 +2483,39 @@ export function EventFormModal({
 
               {/* Step 2: Dedicated Photo Upload Step with Ratio Frame & Auto Re-crop Support */}
               {wizardStep === 2 && (
-                <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                    <div className="flex items-center gap-2 text-base font-bold text-[#111827]">
-                      <ImageIcon className={`w-4 h-4 ${isFateha ? 'text-[#1F2937]' : 'text-[#BD984B]'}`} />
+                    <div className="flex items-center gap-2 text-base font-bold text-mourning-deep">
+                      <Icon icon={ImageIcon} size="sm" className={isFateha ? 'text-mourning' : 'text-accent'} />
                       <span>2. Photo Upload</span>
                     </div>
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#FAF7F0] border border-[#BD984B]/35 text-[#4E5B61]">
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-bg border border-accent/35 text-text-secondary">
                       {isFateha ? '3:4 Portrait · Optional' : '16:9 Landscape · Optional'}
                     </span>
                   </div>
 
                   {/* Category-based Ratio Guide + Small Empty Frame */}
-                  <div className={`rounded-2xl border ${cardBorderCls} bg-[#FAF7F0] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4`}>
+                  <div className={`rounded-2xl border ${cardBorderCls} bg-bg p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4`}>
                     <div
                       aria-hidden="true"
-                      className={`shrink-0 rounded-lg border-2 border-dashed flex items-center justify-center bg-[#FFFDF8] text-[10px] font-bold ${
+                      className={`shrink-0 rounded-lg border-2 border-dashed flex items-center justify-center bg-surface text-xs font-bold ${
                         isFateha
                           ? 'w-11 aspect-[3/4] border-slate-400 text-slate-600'
-                          : 'w-20 aspect-video border-[#075B45]/50 text-[#075B45]'
+                          : 'w-20 aspect-video border-primary/50 text-primary'
                       }`}
                     >
                       {isFateha ? '3:4' : '16:9'}
                     </div>
                     <div className="min-w-0 space-y-0.5">
-                      <div className="text-xs sm:text-sm font-bold text-[#111827]">
+                      <div className="text-xs sm:text-sm font-bold text-mourning-deep">
                         {isFateha
-                          ? 'Photo 3:4 (passport jaisi) rahegi'
-                          : 'Photo 16:9 (landscape) rahegi'}
+                          ? t.eventForm.photoRatioPortraitNote
+                          : t.eventForm.photoRatioLandscapeNote}
                       </div>
-                      <p className="text-[11px] sm:text-xs text-[#4E5B61] leading-snug">
+                      <p className="text-xs sm:text-xs text-text-secondary leading-snug">
                         {isFateha
-                          ? '600 × 800 px · WebP · 150 KB se kam · Optional'
-                          : '1280 × 720 px · WebP · 200 KB se kam · Optional'}
+                          ? '600 × 800 px · WebP · < 150 KB · Optional'
+                          : '1280 × 720 px · WebP · < 200 KB · Optional'}
                       </p>
                     </div>
                   </div>
@@ -2517,7 +2527,7 @@ export function EventFormModal({
                       className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-3 text-xs sm:text-sm text-amber-950 space-y-2.5"
                     >
                       <div className="flex items-start gap-2 font-semibold">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                        <Icon icon={AlertCircle} size="sm" className="mt-0.5 text-amber-700" />
                         <span>{ratioRecropNotice}</span>
                       </div>
                       {rawSourcePhoto && (
@@ -2533,9 +2543,9 @@ export function EventFormModal({
                                 notice: ratioRecropNotice,
                               });
                             }}
-                            className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#075B45] text-[#FAF7F0] text-xs font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
+                            className="min-h-12 px-3.5 py-1.5 rounded-lg bg-primary text-bg text-xs font-semibold hover:bg-primary-hover cursor-pointer transition-colors"
                           >
-                            Dobara Crop Karein
+                            {t.eventForm.recropPhoto}
                           </button>
                           <button
                             type="button"
@@ -2554,9 +2564,9 @@ export function EventFormModal({
                               setRawSourcePhoto(null);
                               setCropRequest(null);
                             }}
-                            className="min-h-[36px] px-3.5 py-1.5 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer transition-colors"
+                            className="min-h-12 px-3.5 py-1.5 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer transition-colors"
                           >
-                            Photo Hataein
+                            {t.actions.delete}
                           </button>
                         </div>
                       )}
@@ -2583,7 +2593,7 @@ export function EventFormModal({
                     outputFormat="image/webp"
                     compressionQuality={0.88}
                     showFaceGuide={isFateha}
-                    faceGuideText={isFateha ? 'Chehra frame ke beech mein rakhein' : undefined}
+                    faceGuideText={isFateha ? t.eventForm.faceGuideCenter : undefined}
                     soberTheme={isFateha}
                     deferCrop={false}
                     externalCropRequest={cropRequest}
@@ -2598,14 +2608,14 @@ export function EventFormModal({
                     }}
                     label={
                       isFateha
-                        ? 'Marhoom / Marhooma Photo (3:4 Portrait · WebP < 150 KB)'
+                        ? t.eventForm.deceasedPhotoUploadLabel
                         : 'Event Image (16:9 Landscape · WebP · < 200 KB)'
                     }
                     ctaLabel="Upload Photo (Optional)"
                     hint={
                       isFateha
                         ? '3:4 passport portrait (600 × 800 px) · WebP · < 150 KB · Optional'
-                        : '16:9 crop to 1280 × 720 px · WebP format · 200 KB se kam · Optional'
+                        : '16:9 crop to 1280 × 720 px · WebP · < 200 KB · Optional'
                     }
                     value={isFateha ? deceasedPhoto || uploadedImageUrl : uploadedImageUrl}
                     fileName={uploadedFileName || rawSourcePhoto?.fileName || 'Custom event image'}
@@ -2644,16 +2654,16 @@ export function EventFormModal({
               {/* Step 3: Event Title / Deceased Details, Date & Time, Audience & Reciters */}
               {wizardStep === 3 && (
                 <>
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-[#111827]' : 'text-[#075B45]'} pb-3 border-b ${cardDividerCls}`}>
-                      <FileText className={`w-4 h-4 ${accentIconCls}`} />
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-mourning-deep' : 'text-primary'} pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={FileText} size="sm" className={accentIconCls} />
                       <span>{isFateha ? 'Deceased Person Details' : 'Event Title & Details'}</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {categoryId && deceasedRequirementMode === 'conditional' && (
                         <div className="sm:col-span-2">
-                          <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/40 cursor-pointer">
+                          <label className="flex items-start gap-3 p-3.5 rounded-xl bg-bg border border-accent/40 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={includeDeceasedForConditional}
@@ -2661,13 +2671,13 @@ export function EventFormModal({
                                 setIncludeDeceasedForConditional(e.target.checked);
                                 setDeceasedValidationAttempted(false);
                               }}
-                              className="mt-0.5 w-4 h-4 accent-[#075B45] cursor-pointer shrink-0"
+                              className="mt-0.5 w-4 h-4 accent-primary cursor-pointer shrink-0"
                             />
                             <div>
-                              <div className="text-xs sm:text-sm font-semibold text-[#075B45]">
+                              <div className="text-xs sm:text-sm font-semibold text-primary">
                                 {t.deceased.conditionalToggleLabel}
                               </div>
-                              <p className="text-xs text-[#4E5B61] mt-0.5">
+                              <p className="text-xs text-text-secondary mt-0.5">
                                 {t.deceased.conditionalToggleHint}
                               </p>
                             </div>
@@ -2677,7 +2687,7 @@ export function EventFormModal({
 
                       {categoryId && !isFateha && (
                         <div className="sm:col-span-2 space-y-1.5">
-                          <label className="block text-xs font-semibold text-[#263238]">Event Title *</label>
+                          <label className="block text-sm font-semibold text-text-primary">Event Title <span className="ds-required">*</span></label>
                           <input
                             type="text"
                             value={title}
@@ -2686,10 +2696,10 @@ export function EventFormModal({
                               clearFieldError('title');
                             }}
                             placeholder="e.g. Majlis-e-Aza & Dua-e-Kumail"
-                            className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${
+                            className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${
                               fieldErrors.title
                                 ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
-                                : 'border-[#BD984B]/45 focus:border-[#075B45] focus:ring-[#075B45]/15'
+                                : 'border-accent/45 focus:border-primary focus:ring-primary/15'
                             }`}
                           />
                           {fieldErrors.title && (
@@ -2750,9 +2760,9 @@ export function EventFormModal({
                     </div>
                   </section>
 
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-[#111827]' : 'text-[#075B45]'} pb-3 border-b ${cardDividerCls}`}>
-                      <Calendar className={`w-4 h-4 ${accentIconCls}`} />
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-mourning-deep' : 'text-primary'} pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={Calendar} size="sm" className={accentIconCls} />
                       <span>{isFateha ? 'Date of Death, Time & Visibility Duration' : 'Event Date & Time'}</span>
                     </div>
 
@@ -2782,28 +2792,28 @@ export function EventFormModal({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-semibold text-[#263238]">
+                            <label className="block text-sm font-semibold text-text-primary">
                               Majlis / Esal E Sawab Time (Optional)
                             </label>
                             <input
                               type="time"
                               value={startTime}
                               onChange={(e) => setStartTime(e.target.value)}
-                              className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#1F2937] focus:ring-2 focus:ring-[#1F2937]/15"
+                              className="w-full min-h-12 px-3.5 rounded-xl border border-slate-300 bg-bg text-text-primary focus:outline-none focus:border-mourning focus:ring-2 focus:ring-mourning/15"
                             />
                           </div>
 
-                          <div className="sm:col-span-2 rounded-2xl border border-slate-300 bg-[#FAF7F0] p-4 space-y-3">
+                          <div className="sm:col-span-2 rounded-2xl border border-slate-300 bg-bg p-4 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <label className="block text-xs font-semibold text-[#111827]">
+                                <label className="block text-sm font-semibold text-mourning-deep">
                                   Esal E Sawab Visibility Duration (Days) *
                                 </label>
-                                <p className="text-[11px] text-[#4E5B61] mt-0.5">
+                                <p className="text-xs text-text-secondary mt-0.5">
                                   Viewers will see this Esal E Sawab listing for the selected days (Free).
                                 </p>
                               </div>
-                              <span className="text-xs font-semibold text-[#1F2937] tabular-nums">
+                              <span className="text-xs font-semibold text-mourning tabular-nums">
                                 {isLegacyPublishedFatehaWithoutDuration
                                   ? editingEvent?.endDate
                                     ? `Till ${formatReadableDate(editingEvent.endDate, lang)}`
@@ -2818,7 +2828,7 @@ export function EventFormModal({
                             </div>
 
                             {!canEditFatehaDuration ? (
-                              <div className="p-3 rounded-xl bg-[#FFFDF8] border border-slate-200 text-xs text-[#263238]">
+                              <div className="p-3 rounded-xl bg-surface border border-slate-200 text-xs text-text-primary">
                                 {isLegacyPublishedFatehaWithoutDuration ? (
                                   editingEvent?.endDate ? (
                                     <>
@@ -2850,15 +2860,15 @@ export function EventFormModal({
                                         }}
                                         className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                                           selected
-                                            ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-xs'
-                                            : 'bg-[#FFFDF8] text-[#263238] border-slate-300 hover:border-[#075B45]'
+                                            ? 'bg-primary text-bg border-primary shadow-xs'
+                                            : 'bg-surface text-text-primary border-slate-300 hover:border-primary'
                                         }`}
                                       >
                                         <div className="flex items-center justify-between gap-1">
                                           <span className="text-xs sm:text-sm font-bold">{pkg.label}</span>
                                           <span
                                             className={`text-xs sm:text-sm font-bold ${
-                                              selected ? 'text-[#FAF7F0]' : 'text-[#075B45]'
+                                              selected ? 'text-bg' : 'text-primary'
                                             }`}
                                           >
                                             Free
@@ -2866,8 +2876,8 @@ export function EventFormModal({
                                         </div>
                                         {pkg.tag && (
                                           <div
-                                            className={`text-[10px] mt-0.5 ${
-                                              selected ? 'text-[#FAF7F0]/85' : 'text-[#4E5B61]'
+                                            className={`text-xs mt-0.5 ${
+                                              selected ? 'text-bg/85' : 'text-text-secondary'
                                             }`}
                                           >
                                             {pkg.tag}
@@ -2882,10 +2892,10 @@ export function EventFormModal({
                                   <button
                                     type="button"
                                     onClick={() => setCustomFatehaMode((prev) => !prev)}
-                                    className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer self-start transition-colors ${
+                                    className={`min-h-12 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer self-start transition-colors ${
                                       customFatehaMode
-                                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                                        : 'bg-[#FFFDF8] border-slate-300 text-[#075B45] hover:border-[#075B45]'
+                                        ? 'bg-primary text-bg border-primary'
+                                        : 'bg-surface border-slate-300 text-primary hover:border-primary'
                                     }`}
                                   >
                                     {customFatehaMode ? 'Custom Days Selected' : 'Or Choose Custom Days (1–90)'}
@@ -2893,16 +2903,16 @@ export function EventFormModal({
 
                                   {customFatehaMode && (
                                     <div className="flex items-center gap-2">
-                                      <label className="text-xs font-medium text-[#263238]">Days:</label>
+                                      <label className="text-sm font-medium text-text-primary">Days:</label>
                                       <input
                                         type="number"
                                         min={FATEHA_MIN_DAYS}
                                         max={FATEHA_MAX_DAYS}
                                         value={safeFatehaDays}
                                         onChange={(e) => setFatehaDays(clampFatehaDays(Number(e.target.value)))}
-                                        className="w-24 h-9 px-2.5 rounded-xl border border-slate-300 bg-[#FFFDF8] text-sm font-semibold text-[#263238] tabular-nums focus:outline-none focus:border-[#075B45]"
+                                        className="w-24 min-h-12 px-2.5 rounded-xl border border-slate-300 bg-surface text-base font-semibold text-text-primary tabular-nums focus:outline-none focus:border-primary"
                                       />
-                                      <span className="text-xs font-bold text-[#075B45]">
+                                      <span className="text-xs font-bold text-primary">
                                         · Free
                                       </span>
                                     </div>
@@ -2959,7 +2969,7 @@ export function EventFormModal({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-semibold text-[#263238]">Event Start Time *</label>
+                            <label className="block text-sm font-semibold text-text-primary">Event Start Time <span className="ds-required">*</span></label>
                             <input
                               type="time"
                               value={startTime}
@@ -2967,10 +2977,10 @@ export function EventFormModal({
                                 setStartTime(e.target.value);
                                 clearFieldError('startTime');
                               }}
-                              className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${
+                              className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${
                                 fieldErrors.startTime
                                   ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
-                                  : 'border-[#BD984B]/45 focus:border-[#075B45] focus:ring-[#075B45]/15'
+                                  : 'border-accent/45 focus:border-primary focus:ring-primary/15'
                               }`}
                             />
                             {fieldErrors.startTime && (
@@ -2979,32 +2989,32 @@ export function EventFormModal({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-semibold text-[#263238]">
+                            <label className="block text-sm font-semibold text-text-primary">
                               Event End Time (Optional)
                             </label>
                             <input
                               type="time"
                               value={endTime}
                               onChange={(e) => setEndTime(e.target.value)}
-                              className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                              className="w-full min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                             />
                           </div>
 
                           <div className="sm:col-span-2">
-                            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] cursor-pointer hover:border-[#075B45]/50 transition-colors">
+                            <label className="flex items-start gap-3 p-3.5 rounded-xl border border-accent/40 bg-bg cursor-pointer hover:border-primary/50 transition-colors">
                               <input
                                 type="checkbox"
                                 checked={repeatWeekly}
                                 onChange={(e) => setRepeatWeekly(e.target.checked)}
-                                className="mt-0.5 w-4 h-4 accent-[#075B45] shrink-0"
+                                className="mt-0.5 w-4 h-4 accent-primary shrink-0"
                               />
                               <span className="space-y-0.5">
-                                <span className="flex items-center gap-1.5 text-xs font-bold text-[#075B45]">
-                                  <RotateCcw className="w-3.5 h-3.5 text-[#BD984B]" />
-                                  <span>Har hafte dohraein (Repeat Weekly)</span>
+                                <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                                  <Icon icon={RotateCcw} size="sm" className="text-accent" />
+                                  <span>{t.eventForm.repeatWeeklyLabel}</span>
                                 </span>
-                                <span className="block text-[11px] text-[#4E5B61] leading-relaxed">
-                                  Event khatam hone ke baad agle hafte ki date (+7 days) par naya event apne aap ban jayega.
+                                <span className="block text-xs text-text-secondary leading-relaxed">
+                                  {t.eventForm.repeatWeeklyHint}
                                 </span>
                               </span>
                             </label>
@@ -3016,17 +3026,17 @@ export function EventFormModal({
 
                   {!isFateha && (
                     <>
-                      <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-                        <div className="flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b border-[#BD984B]/25">
-                          <Users className="w-4 h-4 text-[#BD984B]" />
+                      <section className="bg-surface rounded-2xl border border-accent/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
+                        <div className="flex items-center gap-2 text-base font-bold text-primary pb-3 border-b border-accent/25">
+                          <Icon icon={Users} size="sm" className="text-accent" />
                           <span>Audience Information</span>
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-[#263238]">Audience *</label>
+                          <label className="block text-sm font-semibold text-text-primary">Audience <span className="ds-required">*</span></label>
                           <select
                             value={audienceType}
                             onChange={(e) => setAudienceType(e.target.value as AudienceType)}
-                            className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                           >
                             <option value="both">{t.audience.both}</option>
                             <option value="men">{t.audience.men}</option>
@@ -3035,15 +3045,15 @@ export function EventFormModal({
                         </div>
                       </section>
 
-                      <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-                        <div className="flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b border-[#BD984B]/25">
-                          <Mic className="w-4 h-4 text-[#BD984B]" />
+                      <section className="bg-surface rounded-2xl border border-accent/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
+                        <div className="flex items-center gap-2 text-base font-bold text-primary pb-3 border-b border-accent/25">
+                          <Icon icon={Mic} size="sm" className="text-accent" />
                           <span>Preacher / Lecturer Details</span>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="sm:col-span-2 space-y-1.5">
-                            <label className="block text-xs font-semibold text-[#263238]">
+                            <label className="block text-sm font-semibold text-text-primary">
                               Preacher / Lecturer Name (Optional)
                             </label>
                             <input
@@ -3051,17 +3061,17 @@ export function EventFormModal({
                               value={preacherName}
                               onChange={(e) => setPreacherName(e.target.value)}
                               placeholder="Maulana / Zakira..."
-                              className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                              className="w-full min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                             />
                           </div>
 
                           {showMehfilReciters && (
-                            <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35">
+                            <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-bg border border-accent/35">
                               <div className="flex items-center justify-between gap-2">
-                                <label className="text-xs font-semibold text-[#075B45]">
+                                <label className="text-sm font-semibold text-primary">
                                   Madhkhwan / Shayar Name
                                 </label>
-                                <span className="text-[11px] text-[#4E5B61] tabular-nums">
+                                <span className="text-xs text-text-secondary tabular-nums">
                                   {madhkhwanList.length} / {BLUEPRINT_LIMITS.reciterListMax}
                                 </span>
                               </div>
@@ -3074,16 +3084,16 @@ export function EventFormModal({
                                       value={name}
                                       onChange={(e) => updateReciterRow(setMadhkhwanList, idx, e.target.value)}
                                       placeholder={`Madhkhwan / Shayar ${idx + 1} name`}
-                                      className="flex-1 h-10 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-[#263238] focus:outline-none focus:border-[#075B45]"
+                                      className="flex-1 min-h-12 px-3.5 rounded-xl border border-accent/45 bg-surface text-text-primary focus:outline-none focus:border-primary"
                                     />
                                     {madhkhwanList.length > 1 && (
                                       <button
                                         type="button"
                                         onClick={() => removeReciterRow(setMadhkhwanList, idx)}
                                         aria-label="Remove Madhkhwan/Shayar"
-                                        className="w-10 h-10 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#4E5B61] hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                                        className="w-10 h-10 rounded-xl border border-accent/40 bg-surface text-text-secondary hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
                                       >
-                                        <X className="w-4 h-4" />
+                                        <Icon icon={X} size="sm" />
                                       </button>
                                     )}
                                   </div>
@@ -3093,9 +3103,9 @@ export function EventFormModal({
                                 <button
                                   type="button"
                                   onClick={() => addReciterRow(setMadhkhwanList)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#075B45]/35 bg-[#FFFDF8] text-xs font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-primary/35 bg-surface text-xs font-semibold text-primary hover:bg-primary/5 inline-flex items-center gap-1.5 cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
+                                  <Icon icon={Plus} size="sm" />
                                   <span>Add more Madhkhwan/Shayar</span>
                                 </button>
                               )}
@@ -3103,12 +3113,12 @@ export function EventFormModal({
                           )}
 
                           {showMajlisReciters && (
-                            <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35">
+                            <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-bg border border-accent/35">
                               <div className="flex items-center justify-between gap-2">
-                                <label className="text-xs font-semibold text-[#075B45]">
+                                <label className="text-sm font-semibold text-primary">
                                   Nauhakhwan Name
                                 </label>
-                                <span className="text-[11px] text-[#4E5B61] tabular-nums">
+                                <span className="text-xs text-text-secondary tabular-nums">
                                   {nauhakhwanList.length} / {BLUEPRINT_LIMITS.reciterListMax}
                                 </span>
                               </div>
@@ -3121,16 +3131,16 @@ export function EventFormModal({
                                       value={name}
                                       onChange={(e) => updateReciterRow(setNauhakhwanList, idx, e.target.value)}
                                       placeholder={`Nauhakhwan ${idx + 1} name`}
-                                      className="flex-1 h-10 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-[#263238] focus:outline-none focus:border-[#075B45]"
+                                      className="flex-1 min-h-12 px-3.5 rounded-xl border border-accent/45 bg-surface text-text-primary focus:outline-none focus:border-primary"
                                     />
                                     {nauhakhwanList.length > 1 && (
                                       <button
                                         type="button"
                                         onClick={() => removeReciterRow(setNauhakhwanList, idx)}
                                         aria-label="Remove Nauhakhwan"
-                                        className="w-10 h-10 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#4E5B61] hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                                        className="w-10 h-10 rounded-xl border border-accent/40 bg-surface text-text-secondary hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
                                       >
-                                        <X className="w-4 h-4" />
+                                        <Icon icon={X} size="sm" />
                                       </button>
                                     )}
                                   </div>
@@ -3140,9 +3150,9 @@ export function EventFormModal({
                                 <button
                                   type="button"
                                   onClick={() => addReciterRow(setNauhakhwanList)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#075B45]/35 bg-[#FFFDF8] text-xs font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-primary/35 bg-surface text-xs font-semibold text-primary hover:bg-primary/5 inline-flex items-center gap-1.5 cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
+                                  <Icon icon={Plus} size="sm" />
                                   <span>Add more Nauhakhwan</span>
                                 </button>
                               )}
@@ -3150,17 +3160,17 @@ export function EventFormModal({
                           )}
 
                           {showShabbedariGroups && (
-                            <div className="sm:col-span-2 space-y-3 p-3.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35">
+                            <div className="sm:col-span-2 space-y-3 p-3.5 rounded-xl bg-bg border border-accent/35">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <div className="text-xs font-semibold text-[#075B45]">
+                                  <div className="text-xs font-semibold text-primary">
                                     Anjuman / Sangat & Nauhakhwan (Azadari & Pursa)
                                   </div>
-                                  <p className="text-[11px] text-[#4E5B61] mt-0.5">
+                                  <p className="text-xs text-text-secondary mt-0.5">
                                     Add each participating Anjuman / Sangat and their Nauhakhwan reciters.
                                   </p>
                                 </div>
-                                <span className="text-[11px] text-[#4E5B61] tabular-nums">
+                                <span className="text-xs text-text-secondary tabular-nums">
                                   {anjumanGroups.length} / {BLUEPRINT_LIMITS.anjumanGroupMax}
                                 </span>
                               </div>
@@ -3169,11 +3179,11 @@ export function EventFormModal({
                                 {anjumanGroups.map((group, groupIdx) => (
                                   <div
                                     key={`anjuman-group-${groupIdx}`}
-                                    className="p-3.5 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/35 space-y-3"
+                                    className="p-3.5 rounded-xl bg-surface border border-accent/35 space-y-3"
                                   >
                                     <div className="space-y-1.5">
                                       <div className="flex items-center justify-between gap-2">
-                                        <label className="text-xs font-semibold text-[#263238]">
+                                        <label className="text-sm font-semibold text-text-primary">
                                           Anjuman / Sangat {anjumanGroups.length > 1 ? `#${groupIdx + 1}` : ''}
                                         </label>
                                         {anjumanGroups.length > 1 && (
@@ -3181,9 +3191,9 @@ export function EventFormModal({
                                             type="button"
                                             onClick={() => removeAnjumanGroup(groupIdx)}
                                             aria-label={`Remove Anjuman / Sangat ${groupIdx + 1}`}
-                                            className="px-2 py-1 rounded-lg text-[11px] font-medium text-red-700 hover:bg-red-50 inline-flex items-center gap-1 cursor-pointer"
+                                            className="px-2 py-1 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50 inline-flex items-center gap-1 cursor-pointer"
                                           >
-                                            <Trash2 className="w-3.5 h-3.5" />
+                                            <Icon icon={Trash2} size="sm" />
                                             <span>Remove</span>
                                           </button>
                                         )}
@@ -3194,16 +3204,16 @@ export function EventFormModal({
                                         value={group.anjumanName}
                                         onChange={(e) => updateAnjumanGroupName(groupIdx, e.target.value)}
                                         placeholder={`Anjuman / Sangat ${groupIdx + 1} name`}
-                                        className="w-full h-10 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45]"
+                                        className="w-full min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary"
                                       />
                                     </div>
 
-                                    <div className="space-y-2 pt-2 border-t border-[#BD984B]/20">
+                                    <div className="space-y-2 pt-2 border-t border-accent/20">
                                       <div className="flex items-center justify-between gap-2">
-                                        <label className="text-xs font-semibold text-[#263238]">
+                                        <label className="text-sm font-semibold text-text-primary">
                                           Nauhakhwan
                                         </label>
-                                        <span className="text-[11px] text-[#4E5B61] tabular-nums">
+                                        <span className="text-xs text-text-secondary tabular-nums">
                                           {group.nauhakhwanNames.length} / {BLUEPRINT_LIMITS.reciterListMax}
                                         </span>
                                       </div>
@@ -3221,16 +3231,16 @@ export function EventFormModal({
                                                 updateGroupNauhakhwan(groupIdx, nauIdx, e.target.value)
                                               }
                                               placeholder={`Nauhakhwan ${nauIdx + 1} name`}
-                                              className="flex-1 h-10 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45]"
+                                              className="flex-1 min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary"
                                             />
                                             {group.nauhakhwanNames.length > 1 && (
                                               <button
                                                 type="button"
                                                 onClick={() => removeGroupNauhakhwan(groupIdx, nauIdx)}
                                                 aria-label="Remove Nauhakhwan"
-                                                className="w-10 h-10 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#4E5B61] hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                                                className="w-10 h-10 rounded-xl border border-accent/40 bg-surface text-text-secondary hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
                                               >
-                                                <X className="w-4 h-4" />
+                                                <Icon icon={X} size="sm" />
                                               </button>
                                             )}
                                           </div>
@@ -3240,9 +3250,9 @@ export function EventFormModal({
                                         <button
                                           type="button"
                                           onClick={() => addGroupNauhakhwan(groupIdx)}
-                                          className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[#075B45]/35 bg-[#FAF7F0] text-xs font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 cursor-pointer"
+                                          className="min-h-12 px-3 py-1.5 rounded-lg border border-primary/35 bg-bg text-xs font-semibold text-primary hover:bg-primary/5 inline-flex items-center gap-1.5 cursor-pointer"
                                         >
-                                          <Plus className="w-3.5 h-3.5" />
+                                          <Icon icon={Plus} size="sm" />
                                           <span>Nauhakhwan</span>
                                         </button>
                                       )}
@@ -3255,9 +3265,9 @@ export function EventFormModal({
                                 <button
                                   type="button"
                                   onClick={addAnjumanGroup}
-                                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#075B45]/35 bg-[#FFFDF8] text-xs font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-primary/35 bg-surface text-xs font-semibold text-primary hover:bg-primary/5 inline-flex items-center gap-1.5 cursor-pointer"
                                 >
-                                  <Plus className="w-3.5 h-3.5" />
+                                  <Icon icon={Plus} size="sm" />
                                   <span>Add Anjuman/Sangat</span>
                                 </button>
                               )}
@@ -3273,15 +3283,15 @@ export function EventFormModal({
               {/* Step 4: Contact, Privacy, Venue/GPS, Niyaz/Parking & Additional Notes */}
               {wizardStep === 4 && (
                 <>
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b ${cardDividerCls}`}>
-                      <Phone className={`w-4 h-4 ${accentIconCls}`} />
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold text-primary pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={Phone} size="sm" className={accentIconCls} />
                       <span>{isFateha ? 'Family / Applicant & Contact Information' : 'Organizer & Contact Information'}</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#263238]">
+                        <label className="block text-sm font-semibold text-text-primary">
                           {isFateha ? 'Family / Applicant Name (Optional)' : 'Organizer / Anjuman (Optional)'}
                         </label>
                         <input
@@ -3289,12 +3299,12 @@ export function EventFormModal({
                           value={organizerName}
                           onChange={(e) => setOrganizerName(e.target.value)}
                           placeholder={isFateha ? 'Family member or applicant name' : 'Anjuman / Committee name'}
-                          className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none ${inputBorderCls}`}
+                          className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none ${inputBorderCls}`}
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-[#263238]">Contact Number *</label>
+                        <label className="block text-sm font-semibold text-text-primary">Contact Number <span className="ds-required">*</span></label>
                         <input
                           type="tel"
                           value={contactNumber}
@@ -3303,7 +3313,7 @@ export function EventFormModal({
                             clearFieldError('contactNumber');
                           }}
                           placeholder="+91 98..."
-                          className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none focus:ring-2 ${
+                          className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none focus:ring-2 ${
                             fieldErrors.contactNumber
                               ? 'border-red-500 focus:border-red-600 focus:ring-red-200'
                               : inputBorderCls
@@ -3326,9 +3336,9 @@ export function EventFormModal({
                     </div>
                   </section>
 
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b ${cardDividerCls}`}>
-                      <MapPin className={`w-4 h-4 ${accentIconCls}`} />
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold text-primary pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={MapPin} size="sm" className={accentIconCls} />
                       <span>{isFateha ? 'Graveyard & GPS Location' : 'Venue & GPS Location'}</span>
                     </div>
 
@@ -3388,8 +3398,8 @@ export function EventFormModal({
                       </div>
 
                       <div className="sm:col-span-2 space-y-1">
-                        <label className="text-xs font-semibold text-[#263238]">
-                          {isFateha ? `${t.details.graveyardName} (Optional)` : 'Venue Name (Optional)'}
+                        <label className="text-sm font-semibold text-text-primary">
+                          {isFateha ? `${t.details.graveyardName} (Optional)` : t.commonMisc.venueNameOptionalLabel}
                         </label>
                         <input
                           type="text"
@@ -3397,22 +3407,22 @@ export function EventFormModal({
                           onChange={(e) => setVenueName(e.target.value)}
                           placeholder={
                             isFateha
-                              ? 'e.g. Rahmatabad Kabrastan / Khoja Kabrastan'
+                              ? t.inteqalForm.graveyardPlaceholder
                               : 'e.g. Mughal Masjid & Imambargah'
                           }
-                          className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none ${inputBorderCls}`}
+                          className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none ${inputBorderCls}`}
                         />
                       </div>
                     </div>
                   </section>
 
                   {(!isFateha || showParkingAvailability) && (
-                    <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
-                      <div className="flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b border-[#BD984B]/25">
+                    <section className="bg-surface rounded-2xl border border-accent/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4">
+                      <div className="flex items-center gap-2 text-base font-bold text-primary pb-3 border-b border-accent/25">
                         {!isFateha ? (
-                          <UtensilsCrossed className="w-4 h-4 text-[#BD984B]" />
+                          <Icon icon={UtensilsCrossed} size="sm" className="text-accent" />
                         ) : (
-                          <Car className="w-4 h-4 text-[#BD984B]" />
+                          <Icon icon={Car} size="sm" className="text-accent" />
                         )}
                         <span>
                           {showParkingAvailability
@@ -3423,8 +3433,8 @@ export function EventFormModal({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {!isFateha && (
-                          <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35">
-                            <label className="block text-xs font-semibold text-[#075B45]">
+                          <div className="sm:col-span-2 space-y-2 p-3.5 rounded-xl bg-bg border border-accent/35">
+                            <label className="block text-sm font-semibold text-primary">
                               {t.details.foodAndNiyaz} (Optional)
                             </label>
                             <div className="grid grid-cols-2 gap-2.5">
@@ -3442,8 +3452,8 @@ export function EventFormModal({
                                   }
                                   className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                                     niyazOption === opt.value
-                                      ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-sm'
-                                      : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
+                                      ? 'bg-primary text-bg border-primary shadow-sm'
+                                      : 'bg-surface text-text-primary border-accent/40 hover:bg-surface-subtle'
                                   }`}
                                 >
                                   {opt.label}
@@ -3455,7 +3465,7 @@ export function EventFormModal({
 
                         {showParkingAvailability && (
                           <div className="sm:col-span-2 space-y-1.5">
-                            <label className="block text-xs font-semibold text-[#263238]">
+                            <label className="block text-sm font-semibold text-text-primary">
                               {t.details.parkingLabel} (Optional)
                             </label>
                             <select
@@ -3465,9 +3475,9 @@ export function EventFormModal({
                                   e.target.value as EventParkingAvailability | ''
                                 )
                               }
-                              className="w-full h-11 px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45]"
+                              className="w-full min-h-12 px-3.5 rounded-xl border border-accent/45 bg-bg text-text-primary focus:outline-none focus:border-primary"
                             >
-                              <option value="">Select Parking Availability (Optional)</option>
+                              <option value="">{t.inteqalForm.parkingSelectOption}</option>
                               <option value="two_wheeler">{t.details.parkingTwoWheeler}</option>
                               <option value="two_and_four_wheeler">{t.details.parkingBoth}</option>
                               <option value="not_available">{t.details.parkingNotAvailable}</option>
@@ -3478,14 +3488,14 @@ export function EventFormModal({
                     </section>
                   )}
 
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b ${cardDividerCls}`}>
-                      <FileText className={`w-4 h-4 ${accentIconCls}`} />
-                      <span>Additional Information</span>
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold text-primary pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={FileText} size="sm" className={accentIconCls} />
+                      <span>{t.commonMisc.additionalInfoTitle}</span>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#263238]">
-                        Additional Notes (Optional)
+                      <label className="block text-sm font-semibold text-text-primary">
+                        {t.commonMisc.additionalNotesOptionalLabel}
                       </label>
                       <textarea
                         rows={4}
@@ -3497,7 +3507,7 @@ export function EventFormModal({
                             ? 'Write the request for Sura-e-Fateha, Esal-e-Sawab details, or condolence message in your own words...'
                             : 'Write any additional information about the event, schedule, seating arrangements, or instructions in your own words...'
                         }
-                        className={`w-full p-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none resize-y ${inputBorderCls}`}
+                        className={`w-full p-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none resize-y ${inputBorderCls}`}
                       />
                     </div>
                   </section>
@@ -3507,12 +3517,12 @@ export function EventFormModal({
               {/* Step 5: Visibility, Live Card Preview & Submit */}
               {wizardStep === 5 && (
                 <>
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
-                    <div className={`flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b ${cardDividerCls}`}>
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                    <div className={`flex items-center gap-2 text-base font-bold text-primary pb-3 border-b ${cardDividerCls}`}>
                       {visibility === 'private' ? (
-                        <Lock className={`w-4 h-4 ${accentIconCls}`} />
+                        <Icon icon={Lock} size="sm" className={accentIconCls} />
                       ) : (
-                        <Globe className={`w-4 h-4 ${accentIconCls}`} />
+                        <Icon icon={Globe} size="sm" className={accentIconCls} />
                       )}
                       <span>Visibility</span>
                     </div>
@@ -3525,26 +3535,26 @@ export function EventFormModal({
                         onClick={() => setVisibility('public')}
                         className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
                           visibility === 'public'
-                            ? 'border-[#075B45] bg-[#075B45]/6 ring-2 ring-[#075B45]/20'
-                            : 'border-[#BD984B]/35 bg-[#FAF7F0] hover:bg-[#F2ECE0]/70'
+                            ? 'border-primary bg-primary/6 ring-2 ring-primary/20'
+                            : 'border-accent/35 bg-bg hover:bg-surface-subtle/70'
                         }`}
                       >
                         <span
                           className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            visibility === 'public' ? 'border-[#075B45]' : 'border-[#4E5B61]/45'
+                            visibility === 'public' ? 'border-primary' : 'border-text-secondary/45'
                           }`}
                         >
                           {visibility === 'public' && (
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#075B45]" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary" />
                           )}
                         </span>
                         <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 font-bold text-sm text-[#263238]">
-                            <Globe className="w-4 h-4 text-[#075B45] shrink-0" />
-                            <span>Aam Dawat (Public)</span>
+                          <div className="flex items-center gap-1.5 font-bold text-sm text-text-primary">
+                            <Icon icon={Globe} size="sm" className="text-primary" />
+                            <span>{t.eventForm.visibilityPublicLabel}</span>
                           </div>
-                          <p className="text-xs text-[#4E5B61] leading-snug">
-                            Sabko dikhe, admin approval ke baad live.
+                          <p className="text-xs text-text-secondary leading-snug">
+                            {t.eventForm.visibilityPublicDesc}
                           </p>
                         </div>
                       </button>
@@ -3556,26 +3566,26 @@ export function EventFormModal({
                         onClick={() => setVisibility('private')}
                         className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
                           visibility === 'private'
-                            ? 'border-[#075B45] bg-[#075B45]/6 ring-2 ring-[#075B45]/20'
-                            : 'border-[#BD984B]/35 bg-[#FAF7F0] hover:bg-[#F2ECE0]/70'
+                            ? 'border-primary bg-primary/6 ring-2 ring-primary/20'
+                            : 'border-accent/35 bg-bg hover:bg-surface-subtle/70'
                         }`}
                       >
                         <span
                           className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                            visibility === 'private' ? 'border-[#075B45]' : 'border-[#4E5B61]/45'
+                            visibility === 'private' ? 'border-primary' : 'border-text-secondary/45'
                           }`}
                         >
                           {visibility === 'private' && (
-                            <span className="w-2.5 h-2.5 rounded-full bg-[#075B45]" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary" />
                           )}
                         </span>
                         <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 font-bold text-sm text-[#263238]">
-                            <Lock className="w-4 h-4 text-[#075B45] shrink-0" />
-                            <span>Khaas Dawat (Private)</span>
+                          <div className="flex items-center gap-1.5 font-bold text-sm text-text-primary">
+                            <Icon icon={Lock} size="sm" className="text-primary" />
+                            <span>{t.eventForm.visibilityPrivateLabel}</span>
                           </div>
-                          <p className="text-xs text-[#4E5B61] leading-snug">
-                            Sirf invited logon ko dikhe. Submit hote hi turant live.
+                          <p className="text-xs text-text-secondary leading-snug">
+                            {t.eventForm.visibilityPrivateDesc}
                           </p>
                         </div>
                       </button>
@@ -3583,17 +3593,17 @@ export function EventFormModal({
 
                     {isEditMode && editingEvent?.visibility === 'private' && visibility === 'public' && (
                       <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-medium text-amber-900">
-                        Private se Public karne par event Pending mein jayega aur Admin approval ke baad hi sabko dikhega. Purana private invite link band ho jayega.
+                        {t.eventForm.privateToPublicNote}
                       </div>
                     )}
                   </section>
 
                   {/* Live Card Preview */}
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-4`}>
                     <div className={`flex flex-wrap items-center justify-between gap-2 pb-3 border-b ${cardDividerCls}`}>
-                      <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-[#111827]' : 'text-[#075B45]'}`}>
-                        <ImageIcon className={`w-4 h-4 ${accentIconCls}`} />
-                        <span>Card Preview</span>
+                      <div className={`flex items-center gap-2 text-base font-bold ${isFateha ? 'text-mourning-deep' : 'text-primary'}`}>
+                        <Icon icon={ImageIcon} size="sm" className={accentIconCls} />
+                        <span>{t.inteqalForm.cardPreviewTitle}</span>
                       </div>
                       <button
                         type="button"
@@ -3601,7 +3611,7 @@ export function EventFormModal({
                           setWizardStep(2);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="min-h-[34px] px-3 py-1 rounded-lg border border-[#BD984B]/45 bg-[#FAF7F0] text-xs font-semibold text-[#263238] hover:bg-[#F2ECE0] cursor-pointer transition-colors"
+                        className="min-h-[34px] px-3 py-1 rounded-lg border border-accent/45 bg-bg text-xs font-semibold text-text-primary hover:bg-surface-subtle cursor-pointer transition-colors"
                       >
                         Change / Re-crop Photo
                       </button>
@@ -3623,7 +3633,7 @@ export function EventFormModal({
                       const previewEvent: CommunityEvent = {
                         id: lockedEventId || 'preview-event',
                         title: isFateha
-                          ? deceasedName.trim() || 'Marhoom / Marhooma'
+                          ? deceasedName.trim() || t.eventForm.deceasedFallback
                           : title.trim() || 'Event Title',
                         categoryId: selectedCategory?.id || categoryId || 'cat_majlis',
                         categoryName: selectedCategory?.name || editingEvent?.categoryName || 'Majlis',
@@ -3732,32 +3742,32 @@ export function EventFormModal({
                   </section>
 
                   {/* Listing Submission & Status */}
-                  <section className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-5`}>
-                    <div className={`flex items-center gap-2 text-base font-bold text-[#075B45] pb-3 border-b ${cardDividerCls}`}>
-                      <ShieldCheck className={`w-4 h-4 ${accentIconCls}`} />
-                      <span>Listing Submission & Status</span>
+                  <section className={`bg-surface rounded-2xl border ${cardBorderCls} shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-5 sm:p-6 space-y-5`}>
+                    <div className={`flex items-center gap-2 text-base font-bold text-primary pb-3 border-b ${cardDividerCls}`}>
+                      <Icon icon={ShieldCheck} size="sm" className={accentIconCls} />
+                      <span>{t.commonMisc.listingSubmissionStatusTitle}</span>
                     </div>
 
                     {alreadyPaidOrPublished ? (
-                      <div className="rounded-2xl border border-[#075B45]/25 bg-[#075B45]/6 p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                        <div className="flex items-center gap-2.5 text-[#075B45]">
-                          <ShieldCheck className={`w-4 h-4 shrink-0 ${accentIconCls}`} />
+                      <div className="rounded-2xl border border-primary/25 bg-primary/6 p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
+                        <div className="flex items-center gap-2.5 text-primary">
+                          <Icon icon={ShieldCheck} size="sm" className={accentIconCls} />
                           <div>
                             <div className="font-semibold">
                               {editingEvent?.status === 'draft'
                                 ? 'Saved as Draft'
                                 : editingEvent?.visibility === 'private' &&
                                   editingEvent?.moderationStatus === 'private_live'
-                                ? 'Khaas Dawat (Private) · Live'
+                                ? t.eventForm.privateLiveBadge
                                 : editingEvent?.moderationStatus === 'approved'
                                 ? 'Approved & Live'
                                 : editingEvent?.moderationStatus === 'rejected'
                                 ? 'Listing Rejected'
                                 : 'Pending Admin Approval'}
                             </div>
-                            <div className="text-xs text-[#4E5B61] mt-0.5 tabular-nums">
+                            <div className="text-xs text-text-secondary mt-0.5 tabular-nums">
                               {editingEvent?.visibility === 'private' && visibility === 'public'
-                                ? 'Public karne par ye listing Admin approval ke liye Pending mein jayegi.'
+                                ? t.eventForm.visibilitySwitchPendingNote
                                 : (editingEvent?.moderationStatus === 'approved' ||
                                     editingEvent?.moderationStatus === 'private_live') &&
                                   editingEvent?.status !== 'draft'
@@ -3770,31 +3780,35 @@ export function EventFormModal({
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-2xl border border-[#075B45]/25 bg-[#075B45]/6 p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                        <div className="flex items-start gap-2.5 text-[#075B45]">
-                          <ShieldCheck className={`w-4 h-4 shrink-0 ${accentIconCls} mt-0.5`} />
+                      <div className="rounded-2xl border border-primary/25 bg-primary/6 p-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
+                        <div className="flex items-start gap-2.5 text-primary">
+                          <Icon icon={ShieldCheck} size="sm" className={`${accentIconCls} mt-0.5`} />
                           <div>
                             <div className="font-semibold">
                               {visibility === 'private'
-                                ? 'Khaas Dawat (Private) · Turant Live'
+                                ? t.eventForm.privateInstantLiveLabel
                                 : isVerifiedOrganizer && !isPrivilegedManager
                                 ? 'Verified Organizer · Pending Review'
                                 : listingMode === 'paid'
                                 ? 'Free Community Listing'
                                 : 'Free Listings Mode'}
                             </div>
-                            <div className="text-xs text-[#4E5B61] mt-0.5">
+                            <div className="text-xs text-text-secondary mt-0.5">
                               {visibility === 'private'
-                                ? `Admin approval ki zaroorat nahi — submit hote hi unique invite link banega. Rozana max ${maxDailySubmissions} listings limit mein count hogi.`
+                                ? interpolate(t.eventForm.privateInstantLiveNote, {
+                                    max: maxDailySubmissions,
+                                  })
                                 : isPrivilegedManager
                                 ? 'Admin listings publish immediately without waiting for approval.'
                                 : isVerifiedOrganizer
-                                ? `No payment required. Verified Organizer badge ke saath aapki listing Admin approval ke liye Pending queue mein jayegi (aaj ki limit: ${maxDailySubmissions}/day).`
-                                : 'Abhi sabhi listings bilkul free hain. Submit karne ke baad Admin approval ke baad live hogi.'}
+                                ? interpolate(t.eventForm.verifiedOrganizerNote, {
+                                    max: maxDailySubmissions,
+                                  })
+                                : t.eventForm.freeListingNote}
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 text-sm font-bold text-[#075B45]">Free</span>
+                        <span className="shrink-0 text-sm font-bold text-primary">Free</span>
                       </div>
                     )}
 
@@ -3816,14 +3830,14 @@ export function EventFormModal({
               )}
 
               {/* Persistent Step Navigation Bar */}
-              <div className={`bg-[#FFFDF8] rounded-2xl border ${cardBorderCls} p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs`}>
+              <div className={`bg-surface rounded-2xl border ${cardBorderCls} p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs`}>
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={handlePrevStep}
-                  className={`min-h-[44px] px-4 py-2 rounded-xl border ${cardBorderCls} bg-[#FAF7F0] text-sm font-semibold text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors sm:order-1`}
+                  className={`min-h-[44px] px-4 py-2 rounded-xl border ${cardBorderCls} bg-bg text-sm font-semibold text-text-primary hover:bg-surface-subtle inline-flex items-center justify-center gap-2 cursor-pointer transition-colors sm:order-1`}
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <Icon icon={ArrowLeft} size="sm" />
                   <span>Back</span>
                 </button>
 
@@ -3832,10 +3846,10 @@ export function EventFormModal({
                     type="button"
                     disabled={submitting}
                     onClick={handleNextStep}
-                    className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs sm:order-2"
+                    className="min-h-[46px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs sm:order-2"
                   >
                     <span>Next</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <Icon icon={ArrowRight} size="sm" />
                   </button>
                 ) : (
                   <div className="flex flex-wrap items-center justify-end gap-3 w-full sm:w-auto sm:order-2">
@@ -3851,7 +3865,7 @@ export function EventFormModal({
                         type="button"
                         disabled={submitting || isAccountBlocked}
                         onClick={handleSaveDraftClick}
-                        className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[#075B45]/45 bg-[#FFFDF8] text-sm font-semibold text-[#075B45] hover:bg-[#075B45]/5 cursor-pointer disabled:opacity-60 transition-colors"
+                        className="min-h-[46px] px-4 py-2.5 rounded-xl border border-primary/45 bg-surface text-sm font-semibold text-primary hover:bg-primary/5 cursor-pointer disabled:opacity-60 transition-colors"
                       >
                         {t.actions.saveDraft}
                       </button>
@@ -3860,7 +3874,7 @@ export function EventFormModal({
                       type="button"
                       disabled={submitting || isDailyLimitReached || isAccountBlocked}
                       onClick={handlePublishClick}
-                      className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
+                      className="min-h-[46px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {submitting
                         ? 'Saving...'

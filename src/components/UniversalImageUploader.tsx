@@ -10,6 +10,7 @@ import {
   type CroppedImageResult,
   type SupportedOutputImageFormat,
 } from './ImageCropperModal';
+import { Icon } from './ui';
 
 /**
  * ============================================================================
@@ -524,7 +525,7 @@ export function UniversalImageUploader({
           URL.revokeObjectURL(normalized.objectUrlToRevoke);
           activeObjectUrlsRef.current.delete(normalized.objectUrlToRevoke);
         }
-        setLocalError('Saaf, badi photo upload karein');
+        setLocalError('Please upload a clearer, higher-resolution photo.');
         setLoadingFile(false);
         if (fileInputRef.current) fileInputRef.current.value = '';
         return;
@@ -654,17 +655,17 @@ export function UniversalImageUploader({
       ? `Min width ${resolvedMinSourceWidth} px · Locked ${aspectLabel} crop (${resolvedWidth} × ${resolvedHeight} px WebP)`
       : `Locked ${aspectLabel} crop (${resolvedWidth} × ${resolvedHeight} px WebP)`);
 
-  const cardBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-[#BD984B]/40';
-  const controlBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-[#BD984B]/45';
+  const cardBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-accent/40';
+  const controlBorderClass = resolvedSoberTheme ? 'border-slate-300' : 'border-accent/45';
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-xs font-semibold text-[#263238]">
+        <label htmlFor={inputId} className="text-sm font-semibold text-text-primary">
           {label}
           {required ? ' *' : ''}
         </label>
-        <span className="text-[11px] font-semibold text-[#075B45] tabular-nums">
+        <span className="text-xs font-semibold text-primary tabular-nums">
           {resolvedWidth} × {resolvedHeight} px · {aspectLabel}
         </span>
       </div>
@@ -680,7 +681,7 @@ export function UniversalImageUploader({
       />
 
       {value ? (
-        <div className={`rounded-2xl border bg-[#FAF7F0] p-3 ${cardBorderClass}`}>
+        <div className={`rounded-2xl border bg-bg p-3 ${cardBorderClass}`}>
           <div className="flex flex-wrap items-center gap-4">
             <img
               src={thumbnailPreviewUrl || value}
@@ -691,7 +692,7 @@ export function UniversalImageUploader({
                   ? undefined
                   : { aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }
               }
-              className={`object-cover border bg-[#FFFDF8] shrink-0 ${controlBorderClass} ${
+              className={`object-cover border bg-surface shrink-0 ${controlBorderClass} ${
                 resolvedVariant === 'avatar'
                   ? 'w-20 h-20 rounded-full'
                   : resolvedVariant === 'banner'
@@ -701,12 +702,12 @@ export function UniversalImageUploader({
             />
             <div className="flex-1 min-w-0 space-y-2">
               <div className="space-y-0.5">
-                <div className="text-xs font-medium text-[#263238] truncate">
+                <div className="text-xs font-medium text-text-primary truncate">
                   {displayName} · {displayedDims}
                 </div>
                 {statusNotice && (
-                  <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#075B45]">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <div className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                    <Icon icon={CheckCircle2} size="sm" />
                     <span>{statusNotice}</span>
                   </div>
                 )}
@@ -717,19 +718,19 @@ export function UniversalImageUploader({
                     type="button"
                     onClick={handleReopenCropper}
                     disabled={disabled}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border bg-[#FFFDF8] font-medium text-[#263238] hover:bg-slate-100 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${controlBorderClass}`}
+                    className={`min-h-12 px-3 py-2 rounded-xl border bg-surface font-medium text-text-primary hover:bg-slate-100 inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 ${controlBorderClass}`}
                   >
-                    <Crop className={`w-3.5 h-3.5 ${resolvedSoberTheme ? 'text-[#075B45]' : 'text-[#BD984B]'}`} />
+                    <Icon icon={Crop} size="sm" className={resolvedSoberTheme ? 'text-primary' : 'text-accent'} />
                     <span>Adjust Crop</span>
                   </button>
                 )}
                 <label
                   htmlFor={inputId}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-lg border bg-[#FFFDF8] font-semibold text-[#075B45] hover:bg-[#075B45]/5 inline-flex items-center gap-1.5 ${controlBorderClass} ${
+                  className={`min-h-12 px-3 py-2 rounded-xl border bg-surface font-semibold text-primary hover:bg-primary/5 inline-flex items-center gap-2 ${controlBorderClass} ${
                     disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
                   }`}
                 >
-                  <Upload className="w-3.5 h-3.5" />
+                  <Icon icon={Upload} size="sm" />
                   <span>{changeLabel}</span>
                 </label>
                 <button
@@ -737,9 +738,9 @@ export function UniversalImageUploader({
                   onClick={handleRemove}
                   disabled={disabled}
                   aria-label="Remove uploaded image"
-                  className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg border border-red-200 bg-[#FFFDF8] text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg border border-red-200 bg-surface text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Icon icon={Trash2} size="sm" />
                 </button>
               </div>
             </div>
@@ -760,31 +761,31 @@ export function UniversalImageUploader({
               : 'items-center gap-3.5 p-4 text-left'
           } rounded-2xl border-2 border-dashed transition-colors ${
             dragOver
-              ? 'border-[#075B45] bg-[#075B45]/10'
+              ? 'border-primary bg-primary/10'
               : resolvedSoberTheme
-              ? 'border-slate-300 bg-[#FAF7F0] hover:border-[#075B45] hover:bg-[#075B45]/5'
-              : 'border-[#BD984B]/55 bg-[#FAF7F0] hover:border-[#075B45] hover:bg-[#075B45]/5'
+              ? 'border-slate-300 bg-bg hover:border-primary hover:bg-primary/5'
+              : 'border-accent/55 bg-bg hover:border-primary hover:bg-primary/5'
           } ${disabled ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}
         >
-          <div className={`w-10 h-10 rounded-xl bg-[#FFFDF8] border flex items-center justify-center text-[#075B45] shrink-0 ${controlBorderClass}`}>
+          <div className={`w-10 h-10 rounded-xl bg-surface border flex items-center justify-center text-primary shrink-0 ${controlBorderClass}`}>
             {loadingFile ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Icon icon={Loader2} size="md" className="animate-spin" />
             ) : (
-              <ImagePlus className="w-5 h-5" />
+              <Icon icon={ImagePlus} size="md" />
             )}
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#263238]">
+            <div className="text-sm font-semibold text-text-primary">
               {loadingFile ? 'Opening image cropper...' : ctaLabel}
             </div>
-            <div className="text-xs text-[#4E5B61] mt-0.5 tabular-nums">{resolvedHint}</div>
+            <div className="text-xs text-text-secondary mt-0.5 tabular-nums">{resolvedHint}</div>
           </div>
         </label>
       )}
 
       {quickPresets && quickPresets.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <span className="text-[11px] font-medium text-[#4E5B61] mr-1">Or pick preset:</span>
+          <span className="text-xs font-medium text-text-secondary mr-1">Or pick preset:</span>
           {quickPresets.map((qp) => {
             const active = value === qp.url;
             return (
@@ -806,10 +807,10 @@ export function UniversalImageUploader({
                     byteSize: qp.url.length,
                   });
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                    : `bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 ${controlBorderClass}`
+                    ? 'bg-primary text-bg border-primary'
+                    : `bg-surface text-text-primary hover:bg-slate-100 ${controlBorderClass}`
                 }`}
               >
                 {qp.label}

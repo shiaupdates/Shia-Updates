@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { THEME_COLORS } from '../../theme/designTokens';
 import {
   Download,
   FileSpreadsheet,
@@ -33,6 +34,7 @@ import {
   printStructuredInvoiceOrReceipt,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 export type DonationSectionTab =
   | 'donation_dashboard'
@@ -211,12 +213,12 @@ export function AdminDonationsSection({
 
   if (!canViewFinancials) {
     return (
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-8 text-center max-w-xl mx-auto space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mx-auto">
-          <ShieldAlert className="w-6 h-6" />
+      <div className="bg-white rounded-2xl border border-border p-8 text-center max-w-xl mx-auto space-y-3">
+        <div className="ds-icon-box bg-danger-soft border border-danger/25 text-danger mx-auto">
+          <Icon icon={ShieldAlert} size="md" />
         </div>
-        <h2 className="text-lg font-bold text-[#252525]">Donation Records Restricted</h2>
-        <p className="text-sm text-[#5B666B]">
+        <h2 className="text-lg font-bold text-text-primary">Donation Records Restricted</h2>
+        <p className="text-sm text-text-secondary">
           Community donation ledgers, donor contact details, and receipts are strictly accessible to Platform Owners and authorized Admins.
         </p>
       </div>
@@ -271,10 +273,10 @@ export function AdminDonationsSection({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
             Support The Community — Donations
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Strictly segregated community donation tracking, fundraising campaigns, donor database, and official receipts.
           </p>
         </div>
@@ -295,9 +297,9 @@ export function AdminDonationsSection({
                 status: 'active',
               })
             }
-            className="h-9 px-3.5 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <HeartHandshake className="w-3.5 h-3.5 text-[#075C43]" />
+            <Icon icon={HeartHandshake} size="sm" className="text-primary" />
             <span>New Campaign</span>
           </button>
           <button
@@ -316,16 +318,16 @@ export function AdminDonationsSection({
               setDonRef(`SHU-DON-${Date.now().toString(36).toUpperCase()}`);
               setRecordModalOpen(true);
             }}
-            className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Icon icon={Plus} size="sm" />
             <span>Record Donation</span>
           </button>
         </div>
       </div>
 
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E5DFCF]">
+      <div className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-border">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -337,8 +339,8 @@ export function AdminDonationsSection({
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-[#075C43] text-white'
-                : 'text-[#5B666B] hover:bg-[#FAF8F1] hover:text-[#252525]'
+                ? 'bg-primary text-white'
+                : 'text-text-secondary hover:bg-bg hover:text-text-primary'
             }`}
           >
             {tab.label}
@@ -350,58 +352,58 @@ export function AdminDonationsSection({
       {activeTab === 'donation_dashboard' && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 tabular-nums">
-            <div className="bg-[#053B2B] text-[#FAF8F1] rounded-2xl p-4">
-              <div className="text-xs text-[#E5DFCF]">Total Community Donations</div>
-              <div className="text-2xl font-bold text-[#F3D88B] mt-1">
+            <div className="bg-primary-hover text-bg rounded-2xl p-4">
+              <div className="text-xs text-border-warm">Total Community Donations</div>
+              <div className="text-2xl font-bold text-accent-light mt-1">
                 ₹{analytics.totalCompletedInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[11px] text-[#E5DFCF]/80 mt-0.5">
+              <div className="text-xs text-border-warm/80 mt-0.5">
                 Isolated from commercial revenue
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-              <div className="text-xs text-[#5B666B]">Completed Contributions</div>
-              <div className="text-2xl font-bold text-[#075C43] mt-1">{analytics.completedCount}</div>
-              <div className="text-[11px] text-[#5B666B] mt-0.5">
+            <div className="bg-white rounded-2xl border border-border p-4">
+              <div className="text-xs text-text-secondary">Completed Contributions</div>
+              <div className="text-2xl font-bold text-primary mt-1">{analytics.completedCount}</div>
+              <div className="text-xs text-text-secondary mt-0.5">
                 {donorSummaries.length} unique donor profiles
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-              <div className="text-xs text-[#5B666B]">Active Campaigns</div>
-              <div className="text-2xl font-bold text-[#252525] mt-1">{analytics.activeCampaignsCount}</div>
-              <div className="text-[11px] text-[#5B666B] mt-0.5">
+            <div className="bg-white rounded-2xl border border-border p-4">
+              <div className="text-xs text-text-secondary">Active Campaigns</div>
+              <div className="text-2xl font-bold text-text-primary mt-1">{analytics.activeCampaignsCount}</div>
+              <div className="text-xs text-text-secondary mt-0.5">
                 {campaigns.length} total campaigns
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-              <div className="text-xs text-[#5B666B]">Refunded Donations</div>
+            <div className="bg-white rounded-2xl border border-border p-4">
+              <div className="text-xs text-text-secondary">Refunded Donations</div>
               <div className="text-2xl font-bold text-red-700 mt-1">{analytics.refundedCount}</div>
-              <div className="text-[11px] text-[#5B666B] mt-0.5">
+              <div className="text-xs text-text-secondary mt-0.5">
                 ₹{analytics.totalRefundedInr.toLocaleString('en-IN')} reversed
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-border p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#252525]">
+                <h3 className="text-sm font-bold text-text-primary">
                   Community Donation Collection Trend
                 </h3>
-                <span className="text-[11px] text-[#5B666B]">Support The Community Stream</span>
+                <span className="text-xs text-text-secondary">Support The Community Stream</span>
               </div>
-              <InteractiveTrendSvg data={analytics.trendSeries} primaryColor="#075C43" valuePrefix="₹" />
+              <InteractiveTrendSvg data={analytics.trendSeries} primaryColor={THEME_COLORS.emerald} valuePrefix="₹" />
             </div>
 
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#252525]">Donations by Purpose (INR Eq.)</h3>
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-border p-5 space-y-3">
+              <h3 className="text-sm font-bold text-text-primary">Donations by Purpose (INR Eq.)</h3>
               <HorizontalDistributionBars
                 items={
                   analytics.purposeItems.length > 0
                     ? analytics.purposeItems
                     : [{ label: 'General Community Support', value: 5100 }]
                 }
-                accentHex="#C5A04A"
+                accentHex={THEME_COLORS.gold}
               />
             </div>
           </div>
@@ -411,9 +413,9 @@ export function AdminDonationsSection({
       {/* TAB 2 & 5: DONATION RECORDS & RECEIPTS */}
       {(activeTab === 'donation_records' || activeTab === 'donation_receipts') && (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap gap-3 items-center">
+          <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap gap-3 items-center">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
@@ -422,7 +424,7 @@ export function AdminDonationsSection({
                   setPage(1);
                 }}
                 placeholder="Search Donation ID, Receipt #, Donor name, or Campaign..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                className="w-full min-h-12 pl-9 pr-3 rounded-xl border border-border bg-bg text-base"
               />
             </div>
             <select
@@ -431,7 +433,7 @@ export function AdminDonationsSection({
                 setPurposeFilter(e.target.value as 'all' | DonationPurpose);
                 setPage(1);
               }}
-              className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base font-medium"
             >
               <option value="all">All Purposes</option>
               {Object.entries(PURPOSE_LABELS).map(([k, lbl]) => (
@@ -444,7 +446,7 @@ export function AdminDonationsSection({
                 setStatusFilter(e.target.value as 'all' | DonationRecord['status']);
                 setPage(1);
               }}
-              className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base font-medium"
             >
               <option value="all">All Statuses</option>
               <option value="completed">Completed</option>
@@ -454,10 +456,10 @@ export function AdminDonationsSection({
             </select>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+          <div className="bg-white rounded-2xl border border-border overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left tabular-nums">
-                <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Receipt & Donation ID</th>
                     <th className="py-3 px-4 font-semibold">Donor</th>
@@ -469,47 +471,47 @@ export function AdminDonationsSection({
                     <th className="py-3 px-4 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE2]">
+                <tbody className="divide-y divide-surface-subtle">
                   {filteredDonations
                     .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
                     .map((d) => (
-                      <tr key={d.id} className="hover:bg-[#FAF8F1]/65">
+                      <tr key={d.id} className="hover:bg-bg/65">
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-xs text-[#252525]">
+                          <div className="font-semibold text-xs text-text-primary">
                             {d.receiptNumber || d.referenceNumber}
                           </div>
-                          <div className="text-[11px] text-[#5B666B] font-mono">{d.id}</div>
+                          <div className="text-xs text-text-secondary font-mono">{d.id}</div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-medium text-xs text-[#252525]">
+                          <div className="font-medium text-xs text-text-primary">
                             {d.isAnonymous ? 'Anonymous Donor' : d.donorName}
                           </div>
                           {!d.isAnonymous && (d.city || d.country) && (
-                            <div className="text-[11px] text-[#5B666B]">
+                            <div className="text-xs text-text-secondary">
                               {d.city || ''}{d.city && d.country ? ', ' : ''}{d.country || ''}
                             </div>
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="text-xs font-semibold text-[#075C43]">
+                          <div className="text-xs font-semibold text-primary">
                             {PURPOSE_LABELS[d.purpose] || d.purpose}
                           </div>
-                          <div className="text-[11px] text-[#5B666B] truncate max-w-[210px]">
+                          <div className="text-xs text-text-secondary truncate max-w-[210px]">
                             {d.customPurpose || d.campaignTitle || d.associatedEventTitle || 'General Support'}
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="text-xs uppercase text-[#252525]">
+                          <div className="text-xs uppercase text-text-primary">
                             {d.paymentGateway || 'manual_offline'} · {d.paymentMethod}
                           </div>
-                          <div className="text-[11px] text-[#5B666B] font-mono">{d.referenceNumber}</div>
+                          <div className="text-xs text-text-secondary font-mono">{d.referenceNumber}</div>
                         </td>
-                        <td className="py-3 px-4 font-bold text-[#075C43]">
+                        <td className="py-3 px-4 font-bold text-primary">
                           {typeof d.amount === 'number'
                             ? formatCurrencyAmount(d.amount, d.currency || 'INR')
                             : formatCurrencyAmount(d.amountInr, 'INR')}
                         </td>
-                        <td className="py-3 px-4 text-xs text-[#5B666B]">
+                        <td className="py-3 px-4 text-xs text-text-secondary">
                           {formatAdminTimestamp(d.createdAt, today)}
                         </td>
                         <td className="py-3 px-4">
@@ -529,9 +531,9 @@ export function AdminDonationsSection({
                             <button
                               type="button"
                               onClick={() => handlePrintReceipt(d)}
-                              className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#075C43] inline-flex items-center gap-1 cursor-pointer"
+                              className="h-8 px-2.5 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-primary inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Printer className="w-3.5 h-3.5" />
+                              <Icon icon={Printer} size="sm" />
                               <span>Receipt</span>
                             </button>
                             {d.status === 'completed' && (
@@ -544,7 +546,7 @@ export function AdminDonationsSection({
                                 title="Refund Donation"
                                 className="h-8 w-8 rounded-lg text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer"
                               >
-                                <RotateCcw className="w-3.5 h-3.5" />
+                                <Icon icon={RotateCcw} size="sm" />
                               </button>
                             )}
                           </div>
@@ -567,11 +569,11 @@ export function AdminDonationsSection({
 
       {/* TAB 3: DONOR MANAGEMENT DATABASE */}
       {activeTab === 'donor_management' && (
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
-          <div className="p-4 border-b border-[#EFECE2] flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-border overflow-hidden">
+          <div className="p-4 border-b border-surface-subtle flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#075C43]" />
-              <h2 className="text-sm font-bold text-[#252525]">
+              <Icon icon={Users} size="sm" className="text-primary" />
+              <h2 className="text-sm font-bold text-text-primary">
                 Verified Donor Database ({donorSummaries.length})
               </h2>
             </div>
@@ -592,15 +594,15 @@ export function AdminDonationsSection({
                   ])
                 )
               }
-              className="h-8 px-3 rounded-lg bg-[#075C43] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="h-8 px-3 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Icon icon={Download} size="sm" />
               <span>Export Donors</span>
             </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left tabular-nums">
-              <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+              <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Donor Name</th>
                   <th className="py-3 px-4 font-semibold">Contact Info</th>
@@ -610,19 +612,19 @@ export function AdminDonationsSection({
                   <th className="py-3 px-4 font-semibold">Last Contribution</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EFECE2]">
+              <tbody className="divide-y divide-surface-subtle">
                 {donorSummaries.map((ds) => (
-                  <tr key={ds.key} className="hover:bg-[#FAF8F1]/65">
-                    <td className="py-3 px-4 font-semibold text-xs text-[#252525]">{ds.donorName}</td>
-                    <td className="py-3 px-4 text-xs text-[#5B666B]">
+                  <tr key={ds.key} className="hover:bg-bg/65">
+                    <td className="py-3 px-4 font-semibold text-xs text-text-primary">{ds.donorName}</td>
+                    <td className="py-3 px-4 text-xs text-text-secondary">
                       {ds.isAnonymous ? 'Confidential / Anonymous' : `${ds.email || '—'} · ${ds.phone || '—'}`}
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#5B666B]">{ds.location}</td>
-                    <td className="py-3 px-4 text-xs font-semibold text-[#252525]">{ds.count}</td>
-                    <td className="py-3 px-4 font-bold text-[#075C43]">
+                    <td className="py-3 px-4 text-xs text-text-secondary">{ds.location}</td>
+                    <td className="py-3 px-4 text-xs font-semibold text-text-primary">{ds.count}</td>
+                    <td className="py-3 px-4 font-bold text-primary">
                       ₹{ds.totalInr.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#5B666B]">
+                    <td className="py-3 px-4 text-xs text-text-secondary">
                       {formatAdminTimestamp(ds.lastDate, today)}
                     </td>
                   </tr>
@@ -641,44 +643,44 @@ export function AdminDonationsSection({
             return (
               <div
                 key={camp.id}
-                className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3.5 flex flex-col justify-between"
+                className="bg-white rounded-2xl border border-border p-5 space-y-3.5 flex flex-col justify-between"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#075C43]">
+                      <div className="text-xs font-bold uppercase tracking-wider text-primary">
                         {PURPOSE_LABELS[camp.category] || camp.category} · {camp.country}
                       </div>
-                      <h3 className="text-base font-bold text-[#252525] mt-0.5">{camp.title}</h3>
+                      <h3 className="text-base font-bold text-text-primary mt-0.5">{camp.title}</h3>
                     </div>
                     <StatusIndicator
                       label={camp.status.toUpperCase()}
                       tone={camp.status === 'active' ? 'emerald' : camp.status === 'completed' ? 'gold' : 'neutral'}
                     />
                   </div>
-                  <p className="text-xs text-[#5B666B] leading-relaxed">{camp.description}</p>
+                  <p className="text-xs text-text-secondary leading-relaxed">{camp.description}</p>
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-between text-xs">
-                      <span className="font-bold text-[#075C43]">
+                      <span className="font-bold text-primary">
                         Raised: {formatCurrencyAmount(camp.raisedAmount, camp.currency)}
                       </span>
-                      <span className="text-[#5B666B]">
+                      <span className="text-text-secondary">
                         Target: {formatCurrencyAmount(camp.targetAmount, camp.currency)} ({pct}%)
                       </span>
                     </div>
-                    <div className="w-full h-2.5 rounded-full bg-[#F1ECE0] overflow-hidden">
-                      <div className="h-full rounded-full bg-[#075C43]" style={{ width: `${pct}%` }} />
+                    <div className="w-full h-2.5 rounded-full bg-surface-subtle overflow-hidden">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
-                  <div className="text-[11px] text-[#5B666B]">
+                  <div className="text-xs text-text-secondary">
                     Schedule: {camp.startDate} → {camp.endDate}
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#EFECE2]">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-surface-subtle">
                   <button
                     type="button"
                     onClick={() => setEditingCampaign({ ...camp })}
-                    className="h-8 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#EFECE2] text-xs font-semibold text-[#252525] cursor-pointer"
+                    className="h-8 px-3 rounded-lg border border-border bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary cursor-pointer"
                   >
                     Edit Campaign
                   </button>
@@ -799,25 +801,25 @@ export function AdminDonationsSection({
             ].map((rep) => (
               <div
                 key={rep.title}
-                className="bg-white rounded-2xl border border-[#E5DFCF] p-5 flex flex-col justify-between space-y-4"
+                className="bg-white rounded-2xl border border-border p-5 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <FileSpreadsheet className="w-5 h-5 text-[#075C43]" />
-                    <span className="text-xs font-bold text-[#5B666B] tabular-nums">
+                    <Icon icon={FileSpreadsheet} size="md" className="text-primary" />
+                    <span className="text-xs font-bold text-text-secondary tabular-nums">
                       {rep.count} records
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-[#252525]">{rep.title}</h3>
-                  <p className="text-xs text-[#5B666B]">{rep.desc}</p>
+                  <h3 className="text-sm font-bold text-text-primary">{rep.title}</h3>
+                  <p className="text-xs text-text-secondary">{rep.desc}</p>
                 </div>
-                <div className="flex items-center gap-2 pt-2 border-t border-[#EFECE2]">
+                <div className="flex items-center gap-2 pt-2 border-t border-surface-subtle">
                   <button
                     type="button"
                     onClick={rep.onCsv}
-                    className="flex-1 h-9 rounded-lg bg-[#075C43] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    className="flex-1 h-9 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Icon icon={Download} size="sm" />
                     <span>CSV</span>
                   </button>
                   <PrintPdfButton label="PDF" onClick={rep.onPdf} />
@@ -827,20 +829,20 @@ export function AdminDonationsSection({
           </div>
 
           {/* Refund Records Table */}
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[#EFECE2] bg-[#FAF8F1] font-bold text-xs text-[#252525]">
+          <div className="bg-white rounded-2xl border border-border overflow-hidden">
+            <div className="px-4 py-3 border-b border-surface-subtle bg-bg font-bold text-xs text-text-primary">
               Donation Refund History
             </div>
-            <div className="divide-y divide-[#EFECE2]">
+            <div className="divide-y divide-surface-subtle">
               {donations
                 .filter((d) => d.status === 'refunded')
                 .map((d) => (
                   <div key={d.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div>
-                      <div className="font-bold text-[#252525]">
+                      <div className="font-bold text-text-primary">
                         {d.receiptNumber || d.referenceNumber} · {d.donorName}
                       </div>
-                      <div className="text-[#5B666B] mt-0.5">
+                      <div className="text-text-secondary mt-0.5">
                         Reason: {d.refundReason || 'Administrative reversal'} · Refunded {formatAdminTimestamp(d.refundedAt, today)}
                       </div>
                     </div>
@@ -850,7 +852,7 @@ export function AdminDonationsSection({
                   </div>
                 ))}
               {donations.filter((d) => d.status === 'refunded').length === 0 && (
-                <div className="p-6 text-center text-xs text-[#5B666B]">
+                <div className="p-6 text-center text-xs text-text-secondary">
                   No refunded community donations recorded.
                 </div>
               )}
@@ -861,7 +863,7 @@ export function AdminDonationsSection({
 
       {/* RECORD DONATION MODAL */}
       {recordModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-primary-hover/55 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -906,21 +908,21 @@ export function AdminDonationsSection({
                 setSaving(false);
               }
             }}
-            className="w-full max-w-xl bg-white rounded-2xl border border-[#E5DFCF] p-5 sm:p-6 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto text-xs"
+            className="w-full max-w-xl bg-white rounded-2xl border border-border p-5 sm:p-6 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto text-xs"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#252525]">Record Community Donation</h2>
+              <h2 className="text-base font-bold text-text-primary">Record Community Donation</h2>
               <button type="button" onClick={() => setRecordModalOpen(false)}>
-                <X className="w-4 h-4" />
+                <Icon icon={X} size="sm" />
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-2 font-semibold text-[#075C43] cursor-pointer">
+            <label className="inline-flex items-center gap-2 font-semibold text-primary cursor-pointer">
               <input
                 type="checkbox"
                 checked={isAnonymous}
                 onChange={(e) => setIsAnonymous(e.target.checked)}
-                className="w-4 h-4 accent-[#075C43]"
+                className="w-4 h-4 accent-primary"
               />
               <span>Record as Anonymous Donor</span>
             </label>
@@ -933,7 +935,7 @@ export function AdminDonationsSection({
                     required
                     value={donorName}
                     onChange={(e) => setDonorName(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                   />
                 </label>
                 <label className="space-y-1">
@@ -942,7 +944,7 @@ export function AdminDonationsSection({
                     type="email"
                     value={donorEmail}
                     onChange={(e) => setDonorEmail(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                   />
                 </label>
                 <label className="space-y-1">
@@ -950,7 +952,7 @@ export function AdminDonationsSection({
                   <input
                     value={donorPhone}
                     onChange={(e) => setDonorPhone(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                   />
                 </label>
               </div>
@@ -965,7 +967,7 @@ export function AdminDonationsSection({
                   min={10}
                   value={donAmount}
                   onChange={(e) => setDonAmount(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
@@ -973,7 +975,7 @@ export function AdminDonationsSection({
                 <select
                   value={donCurrency}
                   onChange={(e) => setDonCurrency(e.target.value as 'INR' | 'USD' | 'GBP' | 'IQD' | 'CAD')}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="INR">INR</option>
                   <option value="USD">USD</option>
@@ -986,7 +988,7 @@ export function AdminDonationsSection({
                 <select
                   value={donPurpose}
                   onChange={(e) => setDonPurpose(e.target.value as DonationPurpose)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   {Object.entries(PURPOSE_LABELS).map(([k, lbl]) => (
                     <option key={k} value={k}>{lbl}</option>
@@ -1003,7 +1005,7 @@ export function AdminDonationsSection({
                   value={customPurpose}
                   onChange={(e) => setCustomPurpose(e.target.value)}
                   placeholder="Specify community contribution purpose..."
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
             )}
@@ -1014,7 +1016,7 @@ export function AdminDonationsSection({
                 <select
                   value={donCampaignId}
                   onChange={(e) => setDonCampaignId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="">None / General</option>
                   {campaigns.map((c) => (
@@ -1027,7 +1029,7 @@ export function AdminDonationsSection({
                 <select
                   value={donEventId}
                   onChange={(e) => setDonEventId(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="">None</option>
                   {events.slice(0, 20).map((ev) => (
@@ -1040,7 +1042,7 @@ export function AdminDonationsSection({
                 <select
                   value={donCountry}
                   onChange={(e) => setDonCountry(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   {WORLDWIDE_COUNTRIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -1052,7 +1054,7 @@ export function AdminDonationsSection({
                 <input
                   value={donCity}
                   onChange={(e) => setDonCity(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
@@ -1060,7 +1062,7 @@ export function AdminDonationsSection({
                 <select
                   value={donGateway}
                   onChange={(e) => setDonGateway(e.target.value as 'manual_offline')}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="manual_offline">Offline / Direct (UPI)</option>
                 </select>
@@ -1070,7 +1072,7 @@ export function AdminDonationsSection({
                 <select
                   value={donMethod}
                   onChange={(e) => setDonMethod(e.target.value as ExtendedPaymentMethod)}
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="upi">UPI</option>
                   <option value="bank_transfer">Bank Transfer</option>
@@ -1087,7 +1089,7 @@ export function AdminDonationsSection({
                 required
                 value={donRef}
                 onChange={(e) => setDonRef(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] font-mono"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg font-mono"
               />
             </label>
 
@@ -1095,14 +1097,14 @@ export function AdminDonationsSection({
               <button
                 type="button"
                 onClick={() => setRecordModalOpen(false)}
-                className="h-9 px-4 rounded-lg border border-[#E5DFCF]"
+                className="h-9 px-4 rounded-lg border border-border"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-4 rounded-lg bg-[#075C43] text-white font-semibold"
+                className="h-9 px-4 rounded-lg bg-primary text-white font-semibold"
               >
                 {saving ? 'Saving...' : 'Save & Generate Receipt'}
               </button>
@@ -1113,7 +1115,7 @@ export function AdminDonationsSection({
 
       {/* CREATE / EDIT CAMPAIGN MODAL */}
       {editingCampaign && (
-        <div className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-primary-hover/55 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -1125,9 +1127,9 @@ export function AdminDonationsSection({
                 setSaving(false);
               }
             }}
-            className="w-full max-w-lg bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3.5 shadow-2xl text-xs"
+            className="w-full max-w-lg bg-white rounded-2xl border border-border p-5 space-y-3.5 shadow-2xl text-xs"
           >
-            <h2 className="text-base font-bold text-[#252525]">
+            <h2 className="text-base font-bold text-text-primary">
               {editingCampaign.id ? 'Edit Donation Campaign' : 'New Donation Campaign'}
             </h2>
             <label className="space-y-1 block">
@@ -1136,7 +1138,7 @@ export function AdminDonationsSection({
                 required
                 value={editingCampaign.title}
                 onChange={(e) => setEditingCampaign({ ...editingCampaign, title: e.target.value })}
-                className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -1147,7 +1149,7 @@ export function AdminDonationsSection({
                   onChange={(e) =>
                     setEditingCampaign({ ...editingCampaign, category: e.target.value as DonationPurpose })
                   }
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   {Object.entries(PURPOSE_LABELS).map(([k, lbl]) => (
                     <option key={k} value={k}>{lbl}</option>
@@ -1164,7 +1166,7 @@ export function AdminDonationsSection({
                       status: e.target.value as DonationCampaign['status'],
                     })
                   }
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="active">Active</option>
                   <option value="paused">Paused</option>
@@ -1181,7 +1183,7 @@ export function AdminDonationsSection({
                   onChange={(e) =>
                     setEditingCampaign({ ...editingCampaign, targetAmount: Number(e.target.value) })
                   }
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
@@ -1194,7 +1196,7 @@ export function AdminDonationsSection({
                       currency: e.target.value as DonationCampaign['currency'],
                     })
                   }
-                  className="w-full h-9 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 >
                   <option value="INR">INR</option>
                   <option value="USD">USD</option>
@@ -1210,21 +1212,21 @@ export function AdminDonationsSection({
                 required
                 value={editingCampaign.description}
                 onChange={(e) => setEditingCampaign({ ...editingCampaign, description: e.target.value })}
-                className="w-full p-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full p-2.5 rounded-xl border border-border bg-bg min-h-12"
               />
             </label>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setEditingCampaign(null)}
-                className="h-9 px-4 rounded-lg border border-[#E5DFCF]"
+                className="h-9 px-4 rounded-lg border border-border"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-9 px-4 rounded-lg bg-[#075C43] text-white font-semibold"
+                className="h-9 px-4 rounded-lg bg-primary text-white font-semibold"
               >
                 Save Campaign
               </button>
@@ -1235,14 +1237,14 @@ export function AdminDonationsSection({
 
       {/* REFUND DONATION MODAL */}
       {refundTarget && (
-        <div className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-2xl text-xs">
-            <h3 className="text-base font-bold text-[#252525]">
+        <div className="fixed inset-0 z-50 bg-primary-hover/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-border p-5 space-y-4 shadow-2xl text-xs">
+            <h3 className="text-base font-bold text-text-primary">
               Confirm Donation Refund ({refundTarget.receiptNumber || refundTarget.referenceNumber})
             </h3>
-            <p className="text-[#5B666B]">
+            <p className="text-text-secondary">
               Refunding{' '}
-              <strong className="text-[#252525]">
+              <strong className="text-text-primary">
                 {formatCurrencyAmount(refundTarget.amount ?? refundTarget.amountInr, refundTarget.currency || 'INR')}
               </strong>{' '}
               for {refundTarget.donorName}. Recorded permanently in Donation Refund Records.
@@ -1252,13 +1254,13 @@ export function AdminDonationsSection({
               value={refundReason}
               onChange={(e) => setRefundReason(e.target.value)}
               placeholder="Enter refund reason..."
-              className="w-full p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="w-full p-3 rounded-xl border border-border bg-bg min-h-12"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRefundTarget(null)}
-                className="h-9 px-4 rounded-lg border border-[#E5DFCF]"
+                className="h-9 px-4 rounded-lg border border-border"
               >
                 Cancel
               </button>

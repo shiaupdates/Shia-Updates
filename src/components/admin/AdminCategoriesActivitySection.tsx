@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { THEME_COLORS } from '../../theme/designTokens';
 import {
   Activity,
   CheckCircle2,
@@ -27,6 +28,7 @@ import {
   printReportDocument,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 interface AdminCategoriesSectionProps {
   categories: EventCategory[];
@@ -66,7 +68,7 @@ export function AdminCategoriesSection({
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [iconName, setIconName] = useState('mic');
-  const [colorHex, setColorHex] = useState('#075C43');
+  const [colorHex, setColorHex] = useState<string>(THEME_COLORS.emerald);
   const [sortOrder, setSortOrder] = useState(1);
   const [dailyPriceInr, setDailyPriceInr] = useState(199);
   const [maxDurationDays, setMaxDurationDays] = useState(40);
@@ -85,7 +87,7 @@ export function AdminCategoriesSection({
       setDescription(cat.description || '');
       setImageUrl(cat.imageUrl || '');
       setIconName(cat.iconName);
-      setColorHex(cat.colorHex || '#075C43');
+      setColorHex(cat.colorHex || THEME_COLORS.emerald);
       setSortOrder(cat.sortOrder || 1);
       setDailyPriceInr(cat.dailyPriceInr ?? 199);
       setMaxDurationDays(cat.maxDurationDays ?? 40);
@@ -100,7 +102,7 @@ export function AdminCategoriesSection({
       setDescription('');
       setImageUrl('');
       setIconName('sparkles');
-      setColorHex('#075C43');
+      setColorHex(THEME_COLORS.emerald);
       setSortOrder(categories.length + 1);
       setDailyPriceInr(199);
       setMaxDurationDays(40);
@@ -141,28 +143,28 @@ export function AdminCategoriesSection({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Event Categories & Subcategories</h2>
-          <p className="text-xs text-[#5B666B]">
+          <h2 className="text-base font-bold text-text-primary">Event Categories & Subcategories</h2>
+          <p className="text-xs text-text-secondary">
             Configure display order, icons, category pricing, listing rules, and subcategories
           </p>
         </div>
         <button
           type="button"
           onClick={() => openEditor()}
-          className="h-9 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Icon icon={Plus} size="sm" />
           <span>Add Category</span>
         </button>
       </div>
 
       {/* Category Editor Drawer / Card */}
       {(isNew || editingCat) && (
-        <div className="bg-white rounded-2xl border border-[#075C43]/35 p-5 space-y-4">
+        <div className="bg-white rounded-2xl border border-primary/35 p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#252525]">
+            <h3 className="text-sm font-bold text-text-primary">
               {isNew ? 'Create New Event Category' : `Edit Category: ${editingCat?.name}`}
             </h3>
             <button
@@ -171,55 +173,55 @@ export function AdminCategoriesSection({
                 setEditingCat(null);
                 setIsNew(false);
               }}
-              className="text-xs text-[#5B666B] hover:text-[#252525] cursor-pointer"
+              className="text-xs text-text-secondary hover:text-text-primary cursor-pointer"
             >
               Close
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Category Name (EN) *</label>
+              <label className="font-semibold text-text-primary">Category Name (EN) <span className="ds-required">*</span></label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Majlis / Jashan / Aamal"
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Name (Hindi)</label>
+              <label className="font-semibold text-text-primary">Name (Hindi)</label>
               <input
                 type="text"
                 value={nameHi}
                 onChange={(e) => setNameHi(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Name (Urdu)</label>
+              <label className="font-semibold text-text-primary">Name (Urdu)</label>
               <input
                 type="text"
                 value={nameUr}
                 onChange={(e) => setNameUr(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Display Order</label>
+              <label className="font-semibold text-text-primary">Display Order</label>
               <input
                 type="number"
                 value={sortOrder}
                 onChange={(e) => setSortOrder(Number(e.target.value) || 1)}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] tabular-nums"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg tabular-nums"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Icon</label>
+              <label className="font-semibold text-text-primary">Icon</label>
               <select
                 value={iconName}
                 onChange={(e) => setIconName(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 {AVAILABLE_CATEGORY_ICONS.map((ic) => (
                   <option key={ic.id} value={ic.id}>
@@ -230,46 +232,46 @@ export function AdminCategoriesSection({
             </div>
             {canViewFinancials && (
               <div className="space-y-1">
-                <label className="font-semibold text-[#252525]">Base Daily Fee (INR)</label>
+                <label className="font-semibold text-text-primary">Base Daily Fee (INR)</label>
                 <input
                   type="number"
                   min={0}
                   value={dailyPriceInr}
                   onChange={(e) => setDailyPriceInr(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] tabular-nums"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg tabular-nums"
                 />
               </div>
             )}
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Max Listing Duration (Days)</label>
+              <label className="font-semibold text-text-primary">Max Listing Duration (Days)</label>
               <input
                 type="number"
                 min={1}
                 max={365}
                 value={maxDurationDays}
                 onChange={(e) => setMaxDurationDays(Math.max(1, Number(e.target.value) || 30))}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] tabular-nums"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg tabular-nums"
               />
             </div>
             <div className="space-y-1">
-              <label className="font-semibold text-[#252525]">Category Status</label>
+              <label className="font-semibold text-text-primary">Category Status</label>
               <select
                 value={isActive ? 'active' : 'inactive'}
                 onChange={(e) => setIsActive(e.target.value === 'active')}
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="active">Active (Visible)</option>
                 <option value="inactive">Inactive (Hidden)</option>
               </select>
             </div>
             <div className="sm:col-span-2 space-y-1">
-              <label className="font-semibold text-[#252525]">Description & Listing Rules</label>
+              <label className="font-semibold text-text-primary">Description & Listing Rules</label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Rule summary & community guidance..."
-                className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </div>
             <div className="sm:col-span-2 flex items-center gap-4 pt-4">
@@ -278,9 +280,9 @@ export function AdminCategoriesSection({
                   type="checkbox"
                   checked={allowAttendance}
                   onChange={(e) => setAllowAttendance(e.target.checked)}
-                  className="accent-[#075C43]"
+                  className="accent-primary"
                 />
-                <span className="font-medium text-[#252525]">Allow Attendance Count (Yes/No/Maybe)</span>
+                <span className="font-medium text-text-primary">Allow Attendance Count (Yes/No/Maybe)</span>
               </label>
             </div>
             <div className="sm:col-span-4">
@@ -301,7 +303,7 @@ export function AdminCategoriesSection({
                 setEditingCat(null);
                 setIsNew(false);
               }}
-              className="h-9 px-3.5 rounded-xl border border-[#E5DFCF] text-xs font-semibold cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-border text-xs font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -309,7 +311,7 @@ export function AdminCategoriesSection({
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="h-9 px-4 rounded-xl bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-primary text-white text-xs font-semibold cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Category'}
             </button>
@@ -318,11 +320,11 @@ export function AdminCategoriesSection({
       )}
 
       {/* Categories Table */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+              <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                 <th className="py-3 px-4">Order</th>
                 <th className="py-3 px-3">Category</th>
                 <th className="py-3 px-3">Subcategories</th>
@@ -333,23 +335,23 @@ export function AdminCategoriesSection({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1ECE0]">
+            <tbody className="divide-y divide-surface-subtle">
               {categories.map((cat) => {
                 const subCount = (cat.subcategories || []).length;
                 const evCount = events.filter((e) => e.categoryId === cat.id).length;
                 return (
-                  <tr key={cat.id} className="hover:bg-[#FAF8F1]/60">
-                    <td className="py-3 px-4 font-semibold tabular-nums text-[#5B666B]">
+                  <tr key={cat.id} className="hover:bg-bg/60">
+                    <td className="py-3 px-4 font-semibold tabular-nums text-text-secondary">
                       #{cat.sortOrder}
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-[#075C43]/10 text-[#075C43] flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                           <CategoryIcon iconName={cat.iconName} className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-semibold text-[#252525]">{cat.name}</div>
-                          <div className="text-[11px] text-[#5B666B]">
+                          <div className="font-semibold text-text-primary">{cat.name}</div>
+                          <div className="text-xs text-text-secondary">
                             {[cat.nameHi, cat.nameUr].filter(Boolean).join(' · ') || cat.id}
                           </div>
                         </div>
@@ -359,7 +361,7 @@ export function AdminCategoriesSection({
                       <button
                         type="button"
                         onClick={() => setManagingSubsCat(cat)}
-                        className="text-[#075C43] font-semibold hover:underline cursor-pointer tabular-nums"
+                        className="text-primary font-semibold hover:underline cursor-pointer tabular-nums"
                       >
                         {subCount} subcategories · Manage
                       </button>
@@ -370,7 +372,7 @@ export function AdminCategoriesSection({
                         {formatCurrencyAmount(cat.dailyPriceInr ?? 199)} / day
                       </td>
                     )}
-                    <td className="py-3 px-3 text-[#5B666B]">
+                    <td className="py-3 px-3 text-text-secondary">
                       {cat.allowAttendance === false ? 'Disabled' : 'Optional RSVP'} · Max {cat.maxDurationDays ?? 40}d
                     </td>
                     <td className="py-3 px-3">
@@ -383,9 +385,9 @@ export function AdminCategoriesSection({
                       <button
                         type="button"
                         onClick={() => openEditor(cat)}
-                        className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg border border-border hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Icon icon={Pencil} size="sm" />
                         <span>Edit</span>
                       </button>
                     </td>
@@ -400,18 +402,18 @@ export function AdminCategoriesSection({
       {/* Subcategories Modal */}
       {managingSubsCat && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#E5DFCF] pb-3">
+          <div className="bg-white rounded-2xl border border-border w-full max-w-2xl max-h-[85vh] overflow-y-auto p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
-                <Tags className="w-4 h-4 text-[#075C43]" />
-                <h3 className="text-sm font-bold text-[#252525]">
+                <Icon icon={Tags} size="sm" className="text-primary" />
+                <h3 className="text-sm font-bold text-text-primary">
                   Subcategories — {managingSubsCat.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setManagingSubsCat(null)}
-                className="text-xs font-semibold text-[#5B666B] hover:text-[#252525] cursor-pointer"
+                className="text-xs font-semibold text-text-secondary hover:text-text-primary cursor-pointer"
               >
                 Close
               </button>
@@ -489,10 +491,10 @@ export function AdminActivitySection({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Registrations & Event Activity</h2>
-          <p className="text-xs text-[#5B666B]">
+          <h2 className="text-base font-bold text-text-primary">Registrations & Event Activity</h2>
+          <p className="text-xs text-text-secondary">
             Monitor event views, social shares, and optional attendee intent counts (Yes / No / Maybe)
           </p>
         </div>
@@ -535,9 +537,9 @@ export function AdminActivitySection({
                 ])
               )
             }
-            className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#075C43]" />
+            <Icon icon={Download} size="sm" className="text-primary" />
             <span>CSV Export</span>
           </button>
         </div>
@@ -551,20 +553,20 @@ export function AdminActivitySection({
           { label: 'Confirmed Yes', value: totals.yes.toLocaleString(), icon: CheckCircle2 },
           { label: 'Total Responses', value: totals.total.toLocaleString(), icon: Users },
         ].map((card) => (
-          <div key={card.label} className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex items-center justify-between">
+          <div key={card.label} className="bg-white rounded-2xl border border-border p-4 flex items-center justify-between">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5B666B]">{card.label}</div>
-              <div className="text-xl font-bold text-[#252525] mt-1 tabular-nums">{card.value}</div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-text-secondary">{card.label}</div>
+              <div className="text-xl font-bold text-text-primary mt-1 tabular-nums">{card.value}</div>
             </div>
-            <card.icon className="w-5 h-5 text-[#075C43]" />
+            <card.icon className="w-5 h-5 text-primary" />
           </div>
         ))}
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+      <div className="bg-white rounded-2xl border border-border p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -573,7 +575,7 @@ export function AdminActivitySection({
               setPage(1);
             }}
             placeholder="Filter by event or organizer..."
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base"
           />
         </div>
         <select
@@ -582,7 +584,7 @@ export function AdminActivitySection({
             setCategoryFilter(e.target.value);
             setPage(1);
           }}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Categories</option>
           {categories.map((c) => (
@@ -597,7 +599,7 @@ export function AdminActivitySection({
             setCityFilter(e.target.value);
             setPage(1);
           }}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Locations</option>
           {uniqueCities.map((c) => (
@@ -613,16 +615,16 @@ export function AdminActivitySection({
             setDateFilter(e.target.value);
             setPage(1);
           }}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         />
       </div>
 
       {/* Activity Table */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+              <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                 <th className="py-3 px-4">Event</th>
                 <th className="py-3 px-3">Date & Location</th>
                 <th className="py-3 px-3">Views</th>
@@ -631,38 +633,38 @@ export function AdminActivitySection({
                 <th className="py-3 px-3">Attendance Mode</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1ECE0]">
+            <tbody className="divide-y divide-surface-subtle">
               {paged.map((ev) => {
                 const views = ev.viewsCount ?? Math.max(45, (ev.totalResponses || 1) * 14);
                 const shares = ev.sharesCount ?? Math.max(4, Math.round((ev.yesCount || 1) * 0.6));
                 const enabled = ev.attendanceEnabled !== false;
                 return (
-                  <tr key={ev.id} className="hover:bg-[#FAF8F1]/60">
+                  <tr key={ev.id} className="hover:bg-bg/60">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-[#252525]">{ev.title}</div>
-                      <div className="text-[11px] text-[#5B666B]">{ev.categoryName}</div>
+                      <div className="font-semibold text-text-primary">{ev.title}</div>
+                      <div className="text-xs text-text-secondary">{ev.categoryName}</div>
                     </td>
                     <td className="py-3 px-3 tabular-nums">
                       <div>{ev.eventDate}</div>
-                      <div className="text-[11px] text-[#5B666B]">
+                      <div className="text-xs text-text-secondary">
                         {ev.city}, {ev.country || 'India'}
                       </div>
                     </td>
                     <td className="py-3 px-3 font-semibold tabular-nums">{views.toLocaleString()}</td>
                     <td className="py-3 px-3 font-semibold tabular-nums">{shares.toLocaleString()}</td>
                     <td className="py-3 px-3 tabular-nums">
-                      <span className="font-bold text-[#075C43]">{ev.yesCount}</span> ·{' '}
-                      <span className="font-semibold text-[#C5A04A]">{ev.maybeCount}</span> ·{' '}
-                      <span className="text-[#5B666B]">{ev.noCount}</span>
+                      <span className="font-bold text-primary">{ev.yesCount}</span> ·{' '}
+                      <span className="font-semibold text-accent">{ev.maybeCount}</span> ·{' '}
+                      <span className="text-text-secondary">{ev.noCount}</span>
                     </td>
                     <td className="py-3 px-3">
                       {onToggleAttendanceEnabled ? (
                         <button
                           type="button"
                           onClick={() => void onToggleAttendanceEnabled(ev)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
                         >
-                          <Activity className="w-3.5 h-3.5" />
+                          <Icon icon={Activity} size="sm" />
                           <span>{enabled ? 'Enabled (Click to Disable)' : 'Optional Off'}</span>
                         </button>
                       ) : (

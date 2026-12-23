@@ -44,6 +44,7 @@ import type { ContactRequestTarget } from './ContactRequestModal';
 import { PeekCarousel } from './PeekCarousel';
 import { SearchResultCard } from './SearchResultCard';
 import { ESAL_E_SAWAB_CATEGORY_ID } from '../utils/categoryMigration';
+import { Button, Card, Heading, Icon, Text } from './ui';
 
 const RECENT_SEARCHES_KEY = 'shia_updates_recent_searches';
 const MAX_RECENT_SEARCHES = 6;
@@ -557,7 +558,7 @@ export function ExploreView({
     (searchQuery.trim().length > 0 ? liveSuggestions.length > 0 : recentSearches.length > 0);
 
   return (
-    <div className="space-y-4">
+    <div className="ds-stack-sections">
       {/* Compact Full-Width Search Bar + Filter Trigger */}
       <div ref={searchBoxRef} className="relative">
         <form
@@ -572,10 +573,9 @@ export function ExploreView({
           className="flex items-center gap-2"
         >
           <div className="relative flex-1 min-w-0">
-            <Search
-              className="w-4 h-4 text-[#777A73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-text-secondary">
+              <Icon icon={Search} size="md" />
+            </span>
             <input
               ref={searchInputRef}
               type="text"
@@ -592,7 +592,7 @@ export function ExploreView({
               }}
               placeholder={t.explore.searchPlaceholder}
               aria-label={t.explore.searchPlaceholder}
-              className="w-full h-11 min-h-[44px] pl-10 pr-10 rounded-xl bg-[#FFFDF9] border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none focus:ring-2 focus:ring-[#075B46]/15 text-sm text-[#252B29] placeholder:text-[#777A73] shadow-xs transition-colors"
+              className="w-full h-12 min-h-12 pl-11 pr-12 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 ds-body text-text-primary placeholder:text-text-secondary shadow-xs transition-colors"
             />
             {searchQuery.length > 0 && (
               <button
@@ -602,9 +602,9 @@ export function ExploreView({
                   searchInputRef.current?.focus();
                 }}
                 aria-label={t.actions.close}
-                className="w-9 h-9 rounded-full hover:bg-[#075B46]/10 text-[#777A73] hover:text-[#075B46] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer transition-colors"
+                className="w-10 h-10 rounded-full hover:bg-primary/10 text-text-secondary hover:text-primary flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer transition-colors"
               >
-                <X className="w-4 h-4" />
+                <Icon icon={X} size="md" />
               </button>
             )}
           </div>
@@ -614,18 +614,18 @@ export function ExploreView({
             onClick={handleOpenFilters}
             aria-label={t.explore.filtersButton}
             title={t.explore.filtersButton}
-            className={`relative h-11 min-h-[44px] min-w-[44px] px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors shadow-xs ${
+            className={`relative h-12 min-h-12 min-w-12 px-3 rounded-xl border inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors shadow-xs ${
               activeFilterCount > 0
-                ? 'bg-[#075B46] text-[#F8F5EB] border-[#B89B52]/65'
-                : 'bg-[#FFFDF9] text-[#075B46] border-[#B89B52]/45 hover:border-[#075B46] hover:bg-[#075B46]/[0.05]'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-surface text-primary border-border-strong hover:border-primary hover:bg-primary/5'
             }`}
           >
-            <SlidersHorizontal className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline text-xs font-semibold">
+            <Icon icon={SlidersHorizontal} size="md" />
+            <span className="hidden sm:inline ds-label font-semibold">
               {t.explore.filtersButton}
             </span>
             {activeFilterCount > 0 && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#B89B52] text-[#252B29] text-[10px] font-bold flex items-center justify-center tabular-nums">
+              <span className="min-w-5 h-5 px-1 rounded-full bg-accent text-accent-ink ds-caption font-semibold flex items-center justify-center tabular-nums">
                 {activeFilterCount}
               </span>
             )}
@@ -634,11 +634,11 @@ export function ExploreView({
 
         {/* Focus Popover: Live Suggestions or Recent Searches */}
         {showSearchPopover && (
-          <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-[#FFFDF9] rounded-2xl border border-[#B89B52]/45 shadow-lg overflow-hidden">
+          <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-surface rounded-2xl border border-border-strong shadow-lg overflow-hidden">
             {searchQuery.trim().length > 0 ? (
               <div className="py-1.5">
-                <div className="px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#777A73] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#B89B52]" />
+                <div className="px-4 py-1.5 ds-caption font-semibold uppercase tracking-wide text-text-secondary flex items-center gap-2">
+                  <Icon icon={Sparkles} size="sm" className="text-primary" />
                   <span>{t.explore.suggestionsLabel}</span>
                 </div>
                 {liveSuggestions.map((item) => (
@@ -650,31 +650,31 @@ export function ExploreView({
                       recordRecentSearch(item.text);
                       setSearchFocused(false);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2 text-left text-sm text-[#252B29] hover:bg-[#075B46]/[0.06] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                    className="w-full min-h-12 px-4 py-2 text-left ds-body text-text-primary hover:bg-primary/5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Search className="w-3.5 h-3.5 text-[#777A73] shrink-0" />
-                      <span className="truncate font-medium">{item.text}</span>
+                    <span className="flex items-center gap-2 min-w-0 text-text-secondary">
+                      <Icon icon={Search} size="md" />
+                      <span className="truncate font-medium text-text-primary">{item.text}</span>
                     </span>
-                    <span className="text-[11px] uppercase tracking-wide text-[#777A73] shrink-0">
+                    <Text variant="caption" as="span" className="uppercase tracking-wide shrink-0">
                       {item.kind}
-                    </span>
+                    </Text>
                   </button>
                 ))}
               </div>
             ) : (
               <div className="py-1.5">
-                <div className="px-3.5 py-1 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#777A73] flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-[#B89B52]" />
+                <div className="px-4 py-1.5 flex items-center justify-between gap-2">
+                  <span className="ds-caption font-semibold uppercase tracking-wide text-text-secondary flex items-center gap-2">
+                    <Icon icon={History} size="sm" className="text-primary" />
                     <span>{t.explore.recentSearches}</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleClearHistory}
-                    className="text-xs font-medium text-[#075B46] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="ds-caption font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer min-h-10 px-1"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Icon icon={Trash2} size="sm" />
                     <span>{t.explore.clearHistory}</span>
                   </button>
                 </div>
@@ -687,9 +687,9 @@ export function ExploreView({
                       recordRecentSearch(term);
                       setSearchFocused(false);
                     }}
-                    className="w-full min-h-[44px] px-3.5 py-2 text-left text-sm text-[#252B29] hover:bg-[#075B46]/[0.06] flex items-center gap-2.5 cursor-pointer transition-colors"
+                    className="w-full min-h-12 px-4 py-2 text-left ds-body text-text-primary hover:bg-primary/5 flex items-center gap-2 cursor-pointer transition-colors"
                   >
-                    <History className="w-3.5 h-3.5 text-[#777A73] shrink-0" />
+                    <Icon icon={History} size="md" className="text-text-secondary" />
                     <span className="truncate">{term}</span>
                   </button>
                 ))}
@@ -726,25 +726,25 @@ export function ExploreView({
                     updateCategoryFilter(selected ? 'all' : chip.id);
                   }
                 }}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border inline-flex items-center gap-2 text-xs sm:text-sm font-medium shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                className={`min-h-12 px-3.5 py-2 rounded-xl border inline-flex items-center gap-2 ds-label font-medium shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
                   selected
                     ? chip.isMourningCat
-                      ? 'bg-[#1F2937] text-white border-[#1F2937] shadow-xs'
-                      : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46] shadow-xs'
+                      ? 'bg-mourning text-white border-mourning shadow-xs'
+                      : 'bg-primary text-white border-primary shadow-xs'
                     : chip.isMourningCat
-                    ? 'bg-[#F8FAFC] text-[#263238] border-slate-300 hover:border-[#1F2937]'
-                    : 'bg-[#FFFDF9] text-[#252B29] border-[#B89B52]/40 hover:border-[#075B46]'
+                    ? 'bg-mourning-tint text-mourning border-mourning-border hover:border-mourning'
+                    : 'bg-surface text-text-primary border-border hover:border-primary'
                 }`}
               >
                 {chip.iconName && (
                   <CategoryIcon
                     iconName={chip.iconName}
-                    className={`w-3.5 h-3.5 shrink-0 ${
+                    className={`ds-icon-sm shrink-0 ${
                       selected
                         ? 'text-white'
                         : chip.isMourningCat
-                        ? 'text-[#1F2937]'
-                        : 'text-[#075B46]'
+                        ? 'text-mourning'
+                        : 'text-primary'
                     }`}
                   />
                 )}
@@ -755,16 +755,16 @@ export function ExploreView({
         />
 
         {activeCategorySubcategories.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
               onClick={() => setSubcategoryFilter('')}
-              className={`min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+              className={`min-h-12 px-3 py-1.5 rounded-xl border ds-label font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
                 !subcategoryFilter
                   ? isSoberCategory
-                    ? 'bg-[#1F2937] text-white border-[#1F2937]'
-                    : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46]'
-                  : 'bg-white text-[#4E5B61] border-slate-200 hover:border-slate-400'
+                    ? 'bg-mourning text-white border-mourning'
+                    : 'bg-primary text-white border-primary'
+                  : 'bg-surface text-text-secondary border-border-neutral hover:border-mourning'
               }`}
             >
               {t.explore.allEventTypes}
@@ -777,12 +777,12 @@ export function ExploreView({
                   key={sub.id}
                   type="button"
                   onClick={() => setSubcategoryFilter(selectedSub ? '' : sub.name)}
-                  className={`min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                  className={`min-h-12 px-3 py-1.5 rounded-xl border ds-label font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
                     selectedSub
                       ? isSoberCategory
-                        ? 'bg-[#1F2937] text-white border-[#1F2937]'
-                        : 'bg-[#075B46] text-[#F8F5EB] border-[#075B46]'
-                      : 'bg-white text-[#263238] border-slate-200 hover:border-slate-400'
+                        ? 'bg-mourning text-white border-mourning'
+                        : 'bg-primary text-white border-primary'
+                      : 'bg-surface text-text-primary border-border-neutral hover:border-mourning'
                   }`}
                 >
                   {sub.name}
@@ -795,9 +795,9 @@ export function ExploreView({
 
       {/* Live Inteqal Confirmation Banner */}
       {isInteqalCategory && recentPublishedInteqalRef && (
-        <div className="p-4 rounded-2xl bg-[#075B46]/10 border border-[#075B46]/30 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#075B46]">
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
+        <div className="p-4 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 ds-label font-medium text-primary">
+            <Icon icon={CheckCircle2} size="md" />
             <span>
               {t.inteqal.publishedBanner} (Ref:{' '}
               <span className="font-mono-tabular font-semibold">{recentPublishedInteqalRef}</span>)
@@ -808,9 +808,9 @@ export function ExploreView({
               type="button"
               onClick={onDismissPublishedBanner}
               aria-label={t.actions.close}
-              className="p-2 rounded-xl text-[#075B46] hover:bg-[#075B46]/10 cursor-pointer shrink-0"
+              className="w-12 h-12 rounded-xl text-primary hover:bg-primary/10 flex items-center justify-center cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <Icon icon={X} size="md" />
             </button>
           )}
         </div>
@@ -818,59 +818,52 @@ export function ExploreView({
 
       {/* Inteqal Category Header (Sober aesthetic, zero gold/ads) */}
       {isInteqalCategory && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2 text-base font-bold text-[#263238]">
-              <CategoryIcon iconName="grave" className="w-5 h-5 text-slate-500" />
-              <h2>{t.inteqal.sectionTitle}</h2>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-500">{t.inteqal.sectionSubtitle}</p>
+        <Card variant="mourning">
+          <div className="space-y-1">
+            <Heading level={2} tone="mourning" className="flex items-center gap-2">
+              <CategoryIcon iconName="grave" className="ds-icon-md text-mourning-muted" />
+              <span>{t.inteqal.sectionTitle}</span>
+            </Heading>
+            <Text variant="label" className="text-mourning-muted">
+              {t.inteqal.sectionSubtitle}
+            </Text>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* Results Area */}
       {isLoadingEvents && combinedResults.length === 0 ? (
-        <div
-          className={`rounded-2xl border p-10 text-center space-y-2.5 shadow-xs ${
-            isSoberCategory ? 'bg-white border-slate-200' : 'bg-[#FFFDF9] border-[#B89B52]/30'
-          }`}
-        >
-          <Loader2 className="w-6 h-6 animate-spin text-[#075B46] mx-auto" />
-          <p className="text-sm text-[#777A73]">{t.explore.loadingEvents}</p>
-        </div>
+        <Card variant={isSoberCategory ? 'mourning' : 'default'} className="p-8 text-center space-y-2.5">
+          <span className="inline-flex text-primary">
+            <Icon icon={Loader2} size="lg" className="animate-spin" />
+          </span>
+          <Text variant="body" tone="muted">{t.explore.loadingEvents}</Text>
+        </Card>
       ) : combinedResults.length === 0 ? (
-        <div
-          className={`rounded-2xl border p-8 sm:p-10 text-center space-y-3 shadow-xs ${
-            isSoberCategory ? 'bg-white border-slate-200' : 'bg-[#FFFDF9] border-[#B89B52]/30'
-          }`}
-        >
-          <Search
-            className={`w-7 h-7 mx-auto opacity-85 ${
-              isSoberCategory ? 'text-slate-400' : 'text-[#B89B52]'
-            }`}
-          />
-          <p className="text-sm font-medium text-[#252B29]">
+        <Card variant={isSoberCategory ? 'mourning' : 'default'} className="p-8 text-center space-y-3">
+          <span className={`inline-flex ${isSoberCategory ? 'text-mourning-muted' : 'text-primary'}`}>
+            <Icon icon={Search} size="lg" />
+          </span>
+          <Text variant="body" className="font-medium">
             {isInteqalCategory && !hasAnyActiveFilterOrQuery
               ? t.inteqal.noListings
               : timeScope === 'upcoming' && !hasAnyActiveFilterOrQuery
               ? t.explore.noUpcomingResults
               : t.explore.noResults}
-          </p>
+          </Text>
           {hasAnyActiveFilterOrQuery && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              icon={X}
               onClick={handleClearAllFilters}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#075B46] text-[#F8F5EB] text-xs sm:text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <X className="w-4 h-4" />
-              <span>{t.explore.clearAllFilters}</span>
-            </button>
+              {t.explore.clearAllFilters}
+            </Button>
           )}
-        </div>
+        </Card>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        <div className="ds-stack-cards">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[var(--ds-gap-cards)] items-start">
             {visibleResults.map((entry) =>
               entry.kind === 'event' ? (
                 <SearchResultCard
@@ -903,13 +896,12 @@ export function ExploreView({
 
           {combinedResults.length > visibleCount && (
             <div className="pt-1 flex justify-center">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
                 onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH_SIZE)}
-                className="min-h-[44px] px-6 py-2 rounded-xl bg-[#FFFDF9] border border-[#B89B52]/45 text-sm font-semibold text-[#075B46] hover:bg-[#075B46]/[0.05] hover:border-[#075B46] cursor-pointer transition-colors shadow-xs"
               >
                 {t.explore.loadMore}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -918,7 +910,7 @@ export function ExploreView({
       {/* Mobile-First Filters Bottom Sheet */}
       {showFiltersModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#043629]/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+          className="fixed inset-0 z-50 bg-primary-deep/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
           onClick={() => setShowFiltersModal(false)}
         >
           <div
@@ -926,43 +918,42 @@ export function ExploreView({
             aria-modal="true"
             aria-label={t.explore.filtersButton}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg max-h-[88vh] bg-[#FFFDF9] rounded-t-3xl sm:rounded-3xl border border-[#B89B52]/45 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full sm:max-w-lg max-h-[88vh] bg-surface rounded-t-3xl sm:rounded-2xl border border-border-strong shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Mobile Drag Handle */}
-            <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-[#F8F5EB]">
-              <span
-                className="w-10 h-1 rounded-full bg-[#B89B52]/45"
-                aria-hidden="true"
-              />
+            <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-bg">
+              <span className="w-10 h-1 rounded-full bg-border-strong" aria-hidden="true" />
             </div>
 
             {/* Sheet Header */}
-            <div className="px-4 sm:px-5 py-3 border-b border-[#B89B52]/25 flex items-center justify-between bg-[#F8F5EB]">
-              <div className="flex items-center gap-2 text-base font-bold text-[#075B46]">
-                <SlidersHorizontal className="w-4 h-4 text-[#B89B52]" />
-                <h2>{t.explore.filtersButton}</h2>
-              </div>
+            <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-bg">
+              <Heading level={2} tone="primary" className="flex items-center gap-2">
+                <Icon icon={SlidersHorizontal} size="md" />
+                <span>{t.explore.filtersButton}</span>
+              </Heading>
               <button
                 type="button"
                 onClick={() => setShowFiltersModal(false)}
                 aria-label={t.actions.close}
-                className="min-w-[44px] min-h-[44px] px-2 rounded-xl hover:bg-[#075B46]/10 text-[#777A73] hover:text-[#252B29] inline-flex items-center justify-center gap-1 text-xs font-semibold cursor-pointer"
+                className="min-w-12 min-h-12 px-2 rounded-xl hover:bg-primary/10 text-text-secondary hover:text-text-primary inline-flex items-center justify-center gap-1 ds-caption font-semibold cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <Icon icon={X} size="md" />
                 <span>{t.actions.close}</span>
               </button>
             </div>
 
             {/* Scrollable Filter Sections */}
-            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+            <div className="p-4 space-y-4 overflow-y-auto flex-1">
               {/* 1. Main Category */}
               <div className="space-y-1.5">
-                <label
+                <Text
+                  variant="label"
+                  as="label"
                   htmlFor="filter-main-category"
-                  className="block text-xs font-semibold uppercase tracking-wide text-[#777A73]"
+                  className="block uppercase tracking-wide"
                 >
                   {t.explore.mainCategoryLabel}
-                </label>
+                </Text>
                 <select
                   id="filter-main-category"
                   value={draftCategory}
@@ -970,7 +961,7 @@ export function ExploreView({
                     setDraftCategory(e.target.value);
                     setDraftSubcategory('');
                   }}
-                  className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-sm text-[#252B29]"
+                  className="w-full min-h-12 px-3.5 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-body text-text-primary"
                 >
                   <option value="all">{t.explore.allCategories}</option>
                   {activeCategories.map((cat) => (
@@ -984,17 +975,19 @@ export function ExploreView({
               {/* 2. Event Type (Dynamic based on Main Category) */}
               {draftSubcategories.length > 0 && (
                 <div className="space-y-1.5">
-                  <label
+                  <Text
+                    variant="label"
+                    as="label"
                     htmlFor="filter-subcategory"
-                    className="block text-xs font-semibold uppercase tracking-wide text-[#777A73]"
+                    className="block uppercase tracking-wide"
                   >
                     {t.explore.eventTypeLabel}
-                  </label>
+                  </Text>
                   <select
                     id="filter-subcategory"
                     value={draftSubcategory}
                     onChange={(e) => setDraftSubcategory(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-sm text-[#252B29]"
+                    className="w-full min-h-12 px-3.5 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-body text-text-primary"
                   >
                     <option value="">{t.explore.allEventTypes}</option>
                     {draftSubcategories.map((sub) => (
@@ -1008,9 +1001,9 @@ export function ExploreView({
 
               {/* 3. Event Audience */}
               <div className="space-y-1.5">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-[#777A73]">
+                <Text variant="label" className="block uppercase tracking-wide">
                   {t.explore.audienceLabel}
-                </span>
+                </Text>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
@@ -1026,10 +1019,10 @@ export function ExploreView({
                         key={opt.id}
                         type="button"
                         onClick={() => setDraftAudience(opt.id)}
-                        className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                        className={`min-h-12 px-3 py-2 rounded-xl border ds-label font-semibold cursor-pointer transition-colors ${
                           selected
-                            ? 'bg-[#075B46] text-[#F8F5EB] border-[#B89B52]/70'
-                            : 'bg-white text-[#252B29] border-[#B89B52]/40 hover:border-[#075B46]'
+                            ? 'bg-primary text-white border-primary'
+                            : 'bg-surface text-text-primary border-border hover:border-primary'
                         }`}
                       >
                         {opt.label}
@@ -1041,9 +1034,9 @@ export function ExploreView({
 
               {/* 4. Date (Today | Upcoming | All Events | Custom Date Range) */}
               <div className="space-y-2">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-[#777A73]">
+                <Text variant="label" className="block uppercase tracking-wide">
                   {t.explore.filterByDate}
-                </span>
+                </Text>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
@@ -1065,10 +1058,10 @@ export function ExploreView({
                             setDraftDateTo('');
                           }
                         }}
-                        className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors text-center ${
+                        className={`min-h-12 px-2.5 py-2 rounded-xl border ds-label font-semibold cursor-pointer transition-colors text-center ${
                           selected
-                            ? 'bg-[#075B46] text-[#F8F5EB] border-[#B89B52]/70'
-                            : 'bg-white text-[#252B29] border-[#B89B52]/40 hover:border-[#075B46]'
+                            ? 'bg-primary text-white border-primary'
+                            : 'bg-surface text-text-primary border-border hover:border-primary'
                         }`}
                       >
                         {opt.label}
@@ -1080,12 +1073,9 @@ export function ExploreView({
                 {draftDateMode === 'custom' && (
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div className="space-y-1">
-                      <label
-                        htmlFor="filter-date-from"
-                        className="block text-[11px] font-medium text-[#777A73]"
-                      >
+                      <Text variant="caption" as="label" htmlFor="filter-date-from" className="block font-medium">
                         {t.explore.fromDateLabel}
-                      </label>
+                      </Text>
                       <input
                         id="filter-date-from"
                         type="date"
@@ -1097,23 +1087,20 @@ export function ExploreView({
                             setDraftDateTo(next);
                           }
                         }}
-                        className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-xs sm:text-sm text-[#252B29]"
+                        className="w-full min-h-12 px-3 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-label text-text-primary"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label
-                        htmlFor="filter-date-to"
-                        className="block text-[11px] font-medium text-[#777A73]"
-                      >
+                      <Text variant="caption" as="label" htmlFor="filter-date-to" className="block font-medium">
                         {t.explore.toDateLabel}
-                      </label>
+                      </Text>
                       <input
                         id="filter-date-to"
                         type="date"
                         min={draftDateFrom || undefined}
                         value={draftDateTo}
                         onChange={(e) => setDraftDateTo(e.target.value)}
-                        className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-xs sm:text-sm text-[#252B29]"
+                        className="w-full min-h-12 px-3 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-label text-text-primary"
                       />
                     </div>
                   </div>
@@ -1122,22 +1109,19 @@ export function ExploreView({
 
               {/* 5. Location (City & Area / Locality) */}
               <div className="space-y-2">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-[#777A73]">
+                <Text variant="label" className="block uppercase tracking-wide">
                   {t.explore.locationLabel}
-                </span>
+                </Text>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label
-                      htmlFor="filter-city"
-                      className="block text-[11px] font-medium text-[#777A73]"
-                    >
+                    <Text variant="caption" as="label" htmlFor="filter-city" className="block font-medium">
                       {t.profile.city}
-                    </label>
+                    </Text>
                     <select
                       id="filter-city"
                       value={draftCity}
                       onChange={(e) => setDraftCity(e.target.value)}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-sm text-[#252B29]"
+                      className="w-full min-h-12 px-3.5 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-body text-text-primary"
                     >
                       <option value="all">{t.explore.allCities}</option>
                       {sortedCityOptions.map((cityName) => (
@@ -1149,12 +1133,9 @@ export function ExploreView({
                   </div>
 
                   <div className="space-y-1">
-                    <label
-                      htmlFor="filter-area"
-                      className="block text-[11px] font-medium text-[#777A73]"
-                    >
+                    <Text variant="caption" as="label" htmlFor="filter-area" className="block font-medium">
                       {t.explore.areaLabel}
-                    </label>
+                    </Text>
                     <input
                       id="filter-area"
                       type="text"
@@ -1162,7 +1143,7 @@ export function ExploreView({
                       value={draftArea}
                       onChange={(e) => setDraftArea(e.target.value)}
                       placeholder={t.explore.areaPlaceholder}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#B89B52]/45 focus:border-[#075B46] focus:outline-none text-sm text-[#252B29]"
+                      className="w-full min-h-12 px-3.5 py-2 rounded-xl bg-surface border border-border-strong focus:border-primary focus:outline-none ds-body text-text-primary"
                     />
                     <datalist id="explore-area-options">
                       {areaSuggestions.map((areaName) => (
@@ -1175,21 +1156,13 @@ export function ExploreView({
             </div>
 
             {/* Sticky Sheet Footer */}
-            <div className="px-4 sm:px-5 py-3.5 border-t border-[#B89B52]/25 bg-[#F8F5EB] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={handleClearModalDraftFilters}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#B89B52]/45 text-xs sm:text-sm font-semibold text-[#777A73] hover:text-[#075B46] hover:border-[#075B46] cursor-pointer transition-colors"
-              >
+            <div className="px-4 py-3 border-t border-border bg-bg flex items-center justify-between gap-3">
+              <Button variant="secondary" onClick={handleClearModalDraftFilters}>
                 {t.explore.clearAll}
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyDraftFilters}
-                className="min-h-[44px] px-6 py-2 rounded-xl bg-[#075B46] text-[#F8F5EB] text-xs sm:text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors shadow-xs"
-              >
+              </Button>
+              <Button variant="primary" onClick={handleApplyDraftFilters}>
                 {t.explore.applyFilters}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

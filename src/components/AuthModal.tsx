@@ -31,6 +31,7 @@ import type { CityItem, LanguageCode, UserGender } from '../types';
 import { INITIAL_CITIES } from '../data/seedData';
 import { TRANSLATIONS } from '../i18n/translations';
 import type { AuthScreenMode } from '../utils/headerConfig';
+import { Button, Heading, Icon, Text } from './ui';
 
 export const PENDING_PROFILE_STORAGE_PREFIX = 'shia_updates_pending_profile_';
 
@@ -68,7 +69,8 @@ function normalizeE164Phone(dialCode: string, rawNumber: string): string | null 
 
 function mapFirebaseAuthError(
   err: unknown,
-  context: 'email-login' | 'email-register' | 'phone' | 'google' = 'email-login'
+  context: 'email-login' | 'email-register' | 'phone' | 'google' = 'email-login',
+  wrongCredentialsMsg = 'Incorrect email or password.'
 ): string {
   const code = (err as { code?: string })?.code || '';
   switch (code) {
@@ -81,14 +83,14 @@ function mapFirebaseAuthError(
       return 'An account with this email already exists. Please sign in instead.';
     case 'auth/invalid-email':
       return context === 'email-login'
-        ? 'Email ya password galat hai'
+        ? wrongCredentialsMsg
         : 'Please enter a valid email address.';
     case 'auth/weak-password':
       return 'Password must be at least 6 characters long.';
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Email ya password galat hai';
+      return wrongCredentialsMsg;
     case 'auth/invalid-phone-number':
     case 'auth/missing-phone-number':
       return 'Please enter a valid mobile number with country code.';
@@ -270,7 +272,7 @@ export function AuthModal({
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setFieldErrorMsg('Email ya password galat hai');
+      setFieldErrorMsg(t.profileUi.wrongCredentials);
       return;
     }
     setSubmitting(true);
@@ -283,7 +285,7 @@ export function AuthModal({
       onAuthenticated();
       onClose();
     } catch (err) {
-      setFieldErrorMsg(mapFirebaseAuthError(err, 'email-login'));
+      setFieldErrorMsg(mapFirebaseAuthError(err, 'email-login', t.profileUi.wrongCredentials));
     } finally {
       setSubmitting(false);
     }
@@ -309,7 +311,7 @@ export function AuthModal({
       return;
     }
     if (password !== confirmPassword) {
-      setFieldErrorMsg('Password aur Confirm Password match nahi kar rahe.');
+      setFieldErrorMsg(t.profileUi.passwordMismatch);
       return;
     }
     setSubmitting(true);
@@ -508,13 +510,19 @@ export function AuthModal({
     ? 'Create your personal Shia Updates account in seconds.'
     : 'Sign in to RSVP, manage events, and customize your community profile.';
 
+  const inputClass =
+    'w-full min-h-12 pl-10 pr-3.5 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15';
+  const inputWithToggleClass =
+    'w-full min-h-12 pl-10 pr-12 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15';
+  const fieldIconClass = 'text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none';
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#043D2E]/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-50 bg-primary-deep/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[#FFFDF8] w-full sm:max-w-md max-h-[92vh] overflow-y-auto sm:rounded-3xl rounded-t-3xl p-5 sm:p-7 space-y-5 shadow-2xl border border-[#BD984B]/40"
+        className="bg-surface w-full sm:max-w-md max-h-[92vh] overflow-y-auto sm:rounded-2xl rounded-t-2xl p-4 sm:p-6 space-y-6 shadow-2xl border border-border"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Persistent invisible reCAPTCHA mount for Firebase Phone Auth */}
@@ -522,7 +530,7 @@ export function AuthModal({
 
         {/* Header with Welcome-style Green Shia Updates Logo */}
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5 min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
             {showBackArrow && (
               <button
                 type="button"
@@ -530,9 +538,9 @@ export function AuthModal({
                   switchMode(mode === 'phone-register' ? 'register' : 'login')
                 }
                 aria-label={t.auth.backToLogin}
-                className="w-10 h-10 bg-transparent border-0 rounded-full flex items-center justify-center text-[#075B45] hover:text-[#054635] active:opacity-70 shrink-0 cursor-pointer transition-colors -ml-1.5"
+                className="w-12 h-12 bg-transparent border-0 rounded-xl flex items-center justify-center text-primary hover:bg-surface-subtle active:opacity-70 shrink-0 cursor-pointer transition-colors -ml-2"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <Icon icon={ArrowLeft} size="lg" />
               </button>
             )}
             <div className="min-w-0 space-y-2">
@@ -548,13 +556,11 @@ export function AuthModal({
                   className="w-16 sm:w-[72px] h-auto object-contain select-none"
                 />
               </picture>
-              <h2 className="text-2xl font-bold text-[#075B45] tracking-tight leading-tight">
-                {headingTitle}
-              </h2>
+              <Heading level={1}>{headingTitle}</Heading>
               {headingSubtitle && (
-                <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
+                <Text variant="label" tone="muted">
                   {headingSubtitle}
-                </p>
+                </Text>
               )}
             </div>
           </div>
@@ -563,139 +569,137 @@ export function AuthModal({
             type="button"
             onClick={onClose}
             aria-label={t.actions.close}
-            className="w-10 h-10 rounded-full hover:bg-[#F2ECE0] flex items-center justify-center text-[#263238] shrink-0 cursor-pointer transition-colors"
+            className="w-12 h-12 rounded-xl hover:bg-surface-subtle flex items-center justify-center text-text-primary shrink-0 cursor-pointer transition-colors"
           >
-            <X className="w-5 h-5" />
+            <Icon icon={X} size="lg" />
           </button>
         </div>
 
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2.5 leading-relaxed">
-            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="p-3 rounded-xl bg-danger-soft border border-danger/25 text-sm text-danger flex items-start gap-2">
+            <Icon icon={ShieldAlert} size="md" className="mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {infoMsg && (
-          <div className="p-3.5 rounded-xl bg-[#075B45]/10 border border-[#075B45]/25 text-xs text-[#075B45] flex items-start gap-2.5 leading-relaxed">
-            <Check className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-sm text-primary flex items-start gap-2">
+            <Icon icon={Check} size="md" className="mt-0.5" />
             <span>{infoMsg}</span>
           </div>
         )}
 
         {verificationPendingEmail ? (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/40 space-y-2">
-              <div className="text-xs font-semibold text-[#075B45]">{verificationPendingEmail}</div>
-              <p className="text-xs sm:text-sm text-[#263238] leading-relaxed">
-                {t.auth.verifyMessage}
-              </p>
+            <div className="p-4 rounded-2xl bg-bg border border-border space-y-2">
+              <Text variant="value" tone="primary">
+                {verificationPendingEmail}
+              </Text>
+              <Text variant="body">{t.auth.verifyMessage}</Text>
             </div>
-            <button
+            <Button
               type="button"
+              variant="primary"
+              fullWidth
               disabled={submitting}
               onClick={handleRefreshVerification}
-              className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+              icon={RefreshCw}
             >
-              <RefreshCw className="w-4 h-4" />
-              <span>{t.auth.refreshVerify}</span>
-            </button>
-            <button
+              {t.auth.refreshVerify}
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
+              fullWidth
               disabled={submitting}
               onClick={handleResendVerification}
-              className="w-full min-h-[44px] rounded-xl border border-[#BD984B]/50 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] cursor-pointer disabled:opacity-60 transition-colors"
             >
               {t.auth.resendVerify}
-            </button>
+            </Button>
           </div>
         ) : mode === 'forgot-password' ? (
-          <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 text-sm">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#263238]">
-                {t.auth.emailLabel}
-              </label>
+          <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <label className="ds-label block">{t.auth.emailLabel}</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Icon icon={Mail} size="md" className={fieldIconClass} />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors"
-            >
+            <Button type="submit" variant="primary" fullWidth disabled={submitting}>
               {submitting ? '...' : t.auth.sendResetLink}
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              fullWidth
               onClick={() => switchMode('login')}
-              className="w-full min-h-[44px] rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F2ECE0] cursor-pointer transition-colors"
             >
               {t.auth.backToLogin}
-            </button>
+            </Button>
           </form>
         ) : mode === 'reset-success' ? (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-[#075B45]/8 border border-[#075B45]/25 flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-[#075B45] shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs sm:text-sm text-[#263238]">
-                <p className="font-semibold text-[#075B45]">{t.auth.resetSent}</p>
+            <div className="p-4 rounded-2xl bg-primary/10 border border-primary/25 flex items-start gap-3">
+              <Icon icon={CheckCircle2} size="md" className="text-primary mt-0.5" />
+              <div className="space-y-1 min-w-0">
+                <Text variant="value" tone="primary">
+                  {t.auth.resetSent}
+                </Text>
                 {email.trim() && (
-                  <p className="text-xs text-[#4E5B61] font-medium">{email.trim()}</p>
+                  <Text variant="caption" className="break-all">
+                    {email.trim()}
+                  </Text>
                 )}
               </div>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="primary"
+              fullWidth
               onClick={() => switchMode('login')}
-              className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
             >
               {t.auth.backToLogin}
-            </button>
+            </Button>
           </div>
         ) : isPhoneMode ? (
           phoneStep === 'enter-phone' ? (
-            <form onSubmit={sendOtpToPhone} className="space-y-4 text-sm">
+            <form onSubmit={sendOtpToPhone} className="space-y-4">
               {mode === 'phone-register' && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    {t.profile.fullName} *
-                  </label>
+                <div className="space-y-2">
+                  <label className="ds-label block">{t.profile.fullName} <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={UserIcon} size="md" className={fieldIconClass} />
                     <input
                       type="text"
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Ali Rizvi"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     />
                   </div>
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#263238]">
-                  {t.auth.mobileLabel} *
-                </label>
+              <div className="space-y-2">
+                <label className="ds-label block">{t.auth.mobileLabel} <span className="ds-required">*</span></label>
                 <div className="flex gap-2">
                   <select
                     value={dialCode}
                     onChange={(e) => setDialCode(e.target.value)}
                     aria-label="Country code"
-                    className="h-11 px-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-xs sm:text-sm font-medium text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15 shrink-0"
+                    className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 shrink-0"
                   >
                     {COUNTRY_DIAL_CODES.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -703,8 +707,8 @@ export function AuthModal({
                       </option>
                     ))}
                   </select>
-                  <div className="relative flex-1">
-                    <Phone className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="relative flex-1 min-w-0">
+                    <Icon icon={Phone} size="md" className={fieldIconClass} />
                     <input
                       type="tel"
                       inputMode="tel"
@@ -712,28 +716,24 @@ export function AuthModal({
                       value={phoneInput}
                       onChange={(e) => setPhoneInput(e.target.value)}
                       placeholder="98765 43210"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     />
                   </div>
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors"
-              >
+              <Button type="submit" variant="primary" fullWidth disabled={submitting}>
                 {submitting ? 'Sending OTP...' : t.auth.sendOtp}
-              </button>
+              </Button>
 
-              <p className="text-center text-xs text-[#4E5B61]">
+              <p className="text-center text-sm text-text-secondary">
                 {mode === 'phone-register' ? (
                   <>
                     {t.auth.alreadyHaveAccount}{' '}
                     <button
                       type="button"
                       onClick={() => switchMode('phone-login')}
-                      className="font-semibold text-[#075B45] hover:underline cursor-pointer"
+                      className="font-semibold text-primary hover:underline cursor-pointer"
                     >
                       {t.auth.signInLink}
                     </button>
@@ -744,7 +744,7 @@ export function AuthModal({
                     <button
                       type="button"
                       onClick={() => switchMode('phone-register')}
-                      className="font-semibold text-[#075B45] hover:underline cursor-pointer"
+                      className="font-semibold text-primary hover:underline cursor-pointer"
                     >
                       {t.auth.createAccountLink}
                     </button>
@@ -753,18 +753,18 @@ export function AuthModal({
               </p>
             </form>
           ) : (
-            <form onSubmit={handleVerifyPhoneOtp} className="space-y-4 text-sm">
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/35 space-y-1">
-                <p className="text-xs text-[#4E5B61]">{t.auth.otpSentTo}</p>
-                <p className="text-sm font-bold text-[#075B45]">{sentPhoneDisplay}</p>
+            <form onSubmit={handleVerifyPhoneOtp} className="space-y-4">
+              <div className="p-4 rounded-2xl bg-bg border border-border space-y-1">
+                <Text variant="caption">{t.auth.otpSentTo}</Text>
+                <Text variant="value" tone="primary">
+                  {sentPhoneDisplay}
+                </Text>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#263238]">
-                  {t.auth.otpLabel}
-                </label>
+              <div className="space-y-2">
+                <label className="ds-label block">{t.auth.otpLabel}</label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Icon icon={KeyRound} size="md" className={fieldIconClass} />
                   <input
                     type="text"
                     inputMode="numeric"
@@ -774,20 +774,16 @@ export function AuthModal({
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="• • • • • •"
-                    className="w-full h-12 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-center text-lg font-bold tracking-[0.35em] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                    className="w-full min-h-12 pl-10 pr-3.5 rounded-xl border border-border bg-bg text-center text-lg font-bold tracking-[0.35em] text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:opacity-60 transition-colors"
-              >
+              <Button type="submit" variant="primary" fullWidth disabled={submitting}>
                 {submitting ? 'Verifying...' : t.auth.verifyOtp}
-              </button>
+              </Button>
 
-              <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <div className="flex items-center justify-between gap-2 pt-1 text-sm">
                 <button
                   type="button"
                   onClick={() => {
@@ -795,7 +791,7 @@ export function AuthModal({
                     setOtpCode('');
                     setErrorMsg(null);
                   }}
-                  className="font-medium text-[#4E5B61] hover:text-[#075B45] hover:underline cursor-pointer"
+                  className="font-medium text-text-secondary hover:text-primary hover:underline cursor-pointer min-h-12 inline-flex items-center"
                 >
                   {t.auth.changeNumber}
                 </button>
@@ -803,7 +799,7 @@ export function AuthModal({
                   type="button"
                   disabled={submitting || resendCooldown > 0}
                   onClick={() => void sendOtpToPhone()}
-                  className="font-semibold text-[#075B45] hover:underline disabled:opacity-50 cursor-pointer tabular-nums"
+                  className="font-semibold text-primary hover:underline disabled:opacity-50 cursor-pointer tabular-nums min-h-12 inline-flex items-center"
                 >
                   {resendCooldown > 0
                     ? `${t.auth.resendOtp} (${resendCooldown}s)`
@@ -815,14 +811,15 @@ export function AuthModal({
         ) : (
           <div className="space-y-4">
             {/* Quick Identity Providers: Google & Mobile OTP */}
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={handleGoogleSignIn}
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] hover:bg-[#F2ECE0] text-sm font-semibold text-[#263238] flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
+                className="w-full min-h-12 px-4 rounded-xl border border-border bg-bg hover:bg-surface-subtle text-base font-semibold text-text-primary flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                {/* Google brand mark SVG — official brand colors preserved */}
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
                     fill="#4285F4"
                     d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -847,44 +844,42 @@ export function AuthModal({
                 <div className="text-center">
                   <button
                     type="button"
-                    data-compact-icon="true"
                     onClick={onBrowseAsGuest}
-                    className="inline-flex items-center justify-center min-h-[38px] px-3 py-1 text-xs sm:text-sm font-semibold text-[#075B45] hover:text-[#043D2E] hover:underline underline-offset-4 cursor-pointer transition-colors"
+                    className="inline-flex items-center justify-center min-h-12 px-3 text-sm font-semibold text-primary hover:text-primary-deep hover:underline underline-offset-4 cursor-pointer transition-colors"
                   >
-                    Bina login ke events dekhein
+                    {t.profileUi.browseWithoutLogin}
                   </button>
                 </div>
               )}
 
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                fullWidth
                 disabled={submitting}
+                icon={Phone}
                 onClick={() =>
                   switchMode(mode === 'register' ? 'phone-register' : 'phone-login')
                 }
-                className="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] hover:bg-[#F2ECE0] text-sm font-semibold text-[#263238] flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
               >
-                <Phone className="w-4 h-4 text-[#075B45] shrink-0" />
-                <span>{t.auth.continueWithPhone}</span>
-              </button>
+                {t.auth.continueWithPhone}
+              </Button>
             </div>
 
             <div className="relative flex items-center justify-center py-0.5">
-              <div className="border-t border-[#BD984B]/30 w-full" />
-              <span className="bg-[#FFFDF8] px-3 text-[11px] font-medium text-[#4E5B61] whitespace-nowrap">
+              <div className="border-t border-border w-full" />
+              <span className="bg-surface px-3 text-xs font-medium text-text-secondary whitespace-nowrap">
                 or continue with email
               </span>
-              <div className="border-t border-[#BD984B]/30 w-full" />
+              <div className="border-t border-border w-full" />
             </div>
 
             {mode === 'login' ? (
-              <form onSubmit={handleEmailLogin} noValidate className="space-y-3.5 text-sm">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    {t.auth.emailLabel}
-                  </label>
+              <form onSubmit={handleEmailLogin} noValidate className="space-y-4">
+                <div className="space-y-2">
+                  <label className="ds-label block">{t.auth.emailLabel}</label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={Mail} size="md" className={fieldIconClass} />
                     <input
                       type="email"
                       required
@@ -894,27 +889,25 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder="name@example.com"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-[#263238]">
-                      {t.auth.passwordLabel}
-                    </label>
+                    <label className="ds-label">{t.auth.passwordLabel}</label>
                     <button
                       type="button"
                       data-compact-icon="true"
                       onClick={() => switchMode('forgot-password')}
-                      className="text-sm font-semibold text-[#075B45] hover:text-[#043D2E] underline underline-offset-4 cursor-pointer min-h-[36px] inline-flex items-center px-1"
+                      className="text-sm font-semibold text-primary hover:text-primary-deep underline underline-offset-4 cursor-pointer min-h-10 inline-flex items-center px-1"
                     >
                       {t.auth.forgotPassword}
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={Lock} size="md" className={fieldIconClass} />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
@@ -924,15 +917,16 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder="••••••••"
-                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputWithToggleClass}
                     />
                     <button
                       type="button"
+                      data-compact-icon="true"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="w-10 h-10 rounded-lg text-text-secondary hover:text-primary flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <Icon icon={showPassword ? EyeOff : Eye} size="md" />
                     </button>
                   </div>
                 </div>
@@ -940,40 +934,39 @@ export function AuthModal({
                 {fieldErrorMsg && (
                   <div
                     role="alert"
-                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800 flex items-start gap-2 leading-snug"
+                    className="p-3 rounded-xl bg-danger-soft border border-danger/25 text-sm font-medium text-danger flex items-start gap-2"
                   >
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                    <Icon icon={ShieldAlert} size="md" className="mt-0.5" />
                     <span>{fieldErrorMsg}</span>
                   </div>
                 )}
 
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
+                  fullWidth
                   disabled={submitting || !email.trim() || !password}
-                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:bg-[#075B45]/40 disabled:text-[#FAF7F0]/85 disabled:hover:bg-[#075B45]/40 disabled:cursor-not-allowed disabled:shadow-none transition-colors shadow-xs"
                 >
                   {submitting ? 'Signing in...' : 'Log in'}
-                </button>
+                </Button>
 
-                <p className="text-center text-xs sm:text-sm text-[#4E5B61] pt-1">
+                <p className="text-center text-sm text-text-secondary pt-1">
                   {t.auth.newUserPrompt}{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="font-semibold text-[#075B45] hover:underline cursor-pointer"
+                    className="font-semibold text-primary hover:underline cursor-pointer"
                   >
                     {t.auth.createAccountLink}
                   </button>
                 </p>
               </form>
             ) : (
-              <form onSubmit={handleEmailRegister} noValidate className="space-y-3.5 text-sm">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    Name *
-                  </label>
+              <form onSubmit={handleEmailRegister} noValidate className="space-y-4">
+                <div className="space-y-2">
+                  <label className="ds-label block">Name <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <UserIcon className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={UserIcon} size="md" className={fieldIconClass} />
                     <input
                       type="text"
                       required
@@ -983,17 +976,15 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder="Ali Rizvi"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    Email *
-                  </label>
+                <div className="space-y-2">
+                  <label className="ds-label block">Email <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={Mail} size="md" className={fieldIconClass} />
                     <input
                       type="email"
                       required
@@ -1003,17 +994,15 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder="name@example.com"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    City *
-                  </label>
+                <div className="space-y-2">
+                  <label className="ds-label block">City <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={MapPin} size="md" className={fieldIconClass} />
                     <select
                       required
                       aria-label="City"
@@ -1022,7 +1011,7 @@ export function AuthModal({
                         setRegisterCity(e.target.value);
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputClass}
                     >
                       {cityOptions.map((cityItem) => (
                         <option key={cityItem.id} value={cityItem.name}>
@@ -1033,12 +1022,10 @@ export function AuthModal({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    Password *
-                  </label>
+                <div className="space-y-2">
+                  <label className="ds-label block">Password <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={Lock} size="md" className={fieldIconClass} />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
@@ -1049,25 +1036,24 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder={t.auth.passwordHint}
-                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputWithToggleClass}
                     />
                     <button
                       type="button"
+                      data-compact-icon="true"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="w-10 h-10 rounded-lg text-text-secondary hover:text-primary flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <Icon icon={showPassword ? EyeOff : Eye} size="md" />
                     </button>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#263238]">
-                    Confirm Password *
-                  </label>
+                <div className="space-y-2">
+                  <label className="ds-label block">Confirm Password <span className="ds-required">*</span></label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-[#755718] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Icon icon={Lock} size="md" className={fieldIconClass} />
                     <input
                       type={showConfirmPassword ? 'text' : 'password'}
                       required
@@ -1078,21 +1064,18 @@ export function AuthModal({
                         if (fieldErrorMsg) setFieldErrorMsg(null);
                       }}
                       placeholder="Re-enter your password"
-                      className="w-full h-11 pl-10 pr-12 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                      className={inputWithToggleClass}
                     />
                     <button
                       type="button"
+                      data-compact-icon="true"
                       onClick={() => setShowConfirmPassword((prev) => !prev)}
                       aria-label={
                         showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
                       }
-                      className="w-10 h-10 rounded-lg text-[#4E5B61] hover:text-[#075B45] flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                      className="w-10 h-10 rounded-lg text-text-secondary hover:text-primary flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
                     >
-                      {showConfirmPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
+                      <Icon icon={showConfirmPassword ? EyeOff : Eye} size="md" />
                     </button>
                   </div>
                 </div>
@@ -1100,15 +1083,17 @@ export function AuthModal({
                 {fieldErrorMsg && (
                   <div
                     role="alert"
-                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-sm font-medium text-red-800 flex items-start gap-2 leading-snug"
+                    className="p-3 rounded-xl bg-danger-soft border border-danger/25 text-sm font-medium text-danger flex items-start gap-2"
                   >
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                    <Icon icon={ShieldAlert} size="md" className="mt-0.5" />
                     <span>{fieldErrorMsg}</span>
                   </div>
                 )}
 
-                <button
+                <Button
                   type="submit"
+                  variant="primary"
+                  fullWidth
                   disabled={
                     submitting ||
                     !displayName.trim() ||
@@ -1117,17 +1102,16 @@ export function AuthModal({
                     !password ||
                     !confirmPassword
                   }
-                  className="w-full min-h-[48px] rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer disabled:bg-[#075B45]/40 disabled:text-[#FAF7F0]/85 disabled:hover:bg-[#075B45]/40 disabled:cursor-not-allowed disabled:shadow-none transition-colors shadow-xs"
                 >
                   {submitting ? 'Creating account...' : t.auth.registerButton}
-                </button>
+                </Button>
 
-                <p className="text-center text-xs sm:text-sm text-[#4E5B61] pt-1">
+                <p className="text-center text-sm text-text-secondary pt-1">
                   {t.auth.alreadyHaveAccount}{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="font-semibold text-[#075B45] hover:underline cursor-pointer"
+                    className="font-semibold text-primary hover:underline cursor-pointer"
                   >
                     {t.auth.signInLink}
                   </button>

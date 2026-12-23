@@ -1,4 +1,5 @@
-import type { CommunityEvent } from '../types';
+import type { CommunityEvent, LanguageCode } from '../types';
+import { getTranslations, interpolate } from '../i18n/translations';
 
 const TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 
@@ -41,10 +42,12 @@ export function buildPrivateInviteShareText(params: {
   dateLine?: string;
   timeLine?: string;
   locationLine?: string;
+  lang?: LanguageCode;
 }): string {
   const inviter = (params.organizerName || 'Organizer').trim() || 'Organizer';
+  const t = getTranslations(params.lang);
   const lines = [
-    `${inviter} ne aapko khaas dawat di hai.`,
+    interpolate(t.privateInvite.inviteGreeting, { name: inviter }),
     params.eventTitle.trim(),
     ...(params.dateLine ? [`Date: ${params.dateLine}`] : []),
     ...(params.timeLine ? [`Time: ${params.timeLine}`] : []),

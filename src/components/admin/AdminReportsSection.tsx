@@ -17,6 +17,7 @@ import type {
 import { getReportReasonLabel } from '../ReportListingModal';
 import { DeleteConfirmationDialog } from '../DeleteConfirmationDialog';
 import { formatAdminTimestamp } from './AdminShared';
+import { Icon } from '../ui';
 
 interface AdminReportsSectionProps {
   reports: ListingReport[];
@@ -166,11 +167,11 @@ export function AdminReportsSection({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525] flex items-center gap-2">
-            <Flag className="w-5 h-5 text-red-700" />
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2">
+            <Icon icon={Flag} size="md" className="text-red-700" />
             <span>Reported Listings</span>
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Listings receiving 3 or more reports are automatically pulled into pending review.
           </p>
         </div>
@@ -178,8 +179,8 @@ export function AdminReportsSection({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs font-semibold text-[#5B666B]">Open Report Cases</div>
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs font-semibold text-text-secondary">Open Report Cases</div>
           <div className="text-2xl font-bold text-red-700 tabular-nums mt-1">
             {stats.openGroups}
           </div>
@@ -190,16 +191,16 @@ export function AdminReportsSection({
             {stats.autoFlaggedGroups}
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs font-semibold text-[#5B666B]">Resolved / Dismissed</div>
-          <div className="text-2xl font-bold text-[#075C43] tabular-nums mt-1">
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs font-semibold text-text-secondary">Resolved / Dismissed</div>
+          <div className="text-2xl font-bold text-primary tabular-nums mt-1">
             {stats.resolvedGroups}
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -216,8 +217,8 @@ export function AdminReportsSection({
                 onClick={() => setFilterTab(tab.id)}
                 className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#075C43] text-white'
-                    : 'bg-[#FAF8F1] text-[#252525] border border-[#E5DFCF] hover:border-[#075C43]'
+                    ? 'bg-primary text-white'
+                    : 'bg-bg text-text-primary border border-border hover:border-primary'
                 }`}
               >
                 {tab.label}
@@ -231,7 +232,7 @@ export function AdminReportsSection({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search reported listing, city, reason..."
-          className="w-full sm:w-64 h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+          className="w-full sm:w-64 min-h-12 px-3 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -245,12 +246,12 @@ export function AdminReportsSection({
       )}
 
       {filteredGroups.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-10 text-center space-y-2">
-          <CheckCircle2 className="w-8 h-8 text-[#075C43] mx-auto opacity-75" />
-          <div className="text-sm font-semibold text-[#252525]">
+        <div className="bg-white rounded-2xl border border-border p-10 text-center space-y-2">
+          <Icon icon={CheckCircle2} size="lg" className="text-primary mx-auto opacity-75" />
+          <div className="text-sm font-semibold text-text-primary">
             {filterTab === 'open' ? 'No open reports pending review' : 'No matching reports found'}
           </div>
-          <p className="text-xs text-[#5B666B]">
+          <p className="text-xs text-text-secondary">
             Community reports submitted from listing detail pages appear here.
           </p>
         </div>
@@ -273,51 +274,51 @@ export function AdminReportsSection({
                 : group.eventRecord.moderationStatus === 'rejected' ||
                   group.eventRecord.status === 'cancelled'
                 ? { label: 'Hidden / Rejected', cls: 'bg-red-50 text-red-700 border-red-200' }
-                : { label: 'Live', cls: 'bg-emerald-50 text-[#075C43] border-[#075C43]/25' }
+                : { label: 'Live', cls: 'bg-emerald-50 text-primary border-primary/25' }
               : group.inteqalRecord?.moderationStatus === 'pending' ||
                 group.inteqalRecord?.status === 'pending'
               ? { label: 'Pending Review', cls: 'bg-amber-50 text-amber-800 border-amber-300' }
               : group.inteqalRecord?.moderationStatus === 'rejected' ||
                 group.inteqalRecord?.status === 'rejected'
               ? { label: 'Hidden / Rejected', cls: 'bg-red-50 text-red-700 border-red-200' }
-              : { label: 'Live', cls: 'bg-emerald-50 text-[#075C43] border-[#075C43]/25' };
+              : { label: 'Live', cls: 'bg-emerald-50 text-primary border-primary/25' };
 
             return (
               <div
                 key={group.key}
-                className="bg-white rounded-2xl border border-[#E5DFCF] p-4 sm:p-5 space-y-3.5 shadow-xs"
+                className="bg-white rounded-2xl border border-border p-4 sm:p-5 space-y-3.5 shadow-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-[#FAF8F1] border border-[#E5DFCF] text-[11px] font-bold uppercase text-[#075C43]">
+                      <span className="px-2 py-0.5 rounded-md bg-bg border border-border text-xs font-bold uppercase text-primary">
                         {group.targetType === 'inteqal' ? 'Inteqal' : 'Event'}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${statusBadge.cls}`}
+                        className={`px-2 py-0.5 rounded-md border text-xs font-semibold ${statusBadge.cls}`}
                       >
                         {statusBadge.label}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-[11px] font-bold text-red-700 tabular-nums">
+                      <span className="px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-xs font-bold text-red-700 tabular-nums">
                         {group.reports.length} Report{group.reports.length === 1 ? '' : 's'}
                       </span>
                       {isAutoReview && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900">
-                          <AlertTriangle className="w-3 h-3" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">
+                          <Icon icon={AlertTriangle} size="sm" />
                           <span>3+ Auto-Review</span>
                         </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-bold text-[#252525] break-words">
+                      <h2 className="text-base font-bold text-text-primary break-words">
                         {group.targetTitle}
                       </h2>
                       {group.eventRecord && onOpenEvent && (
                         <button
                           type="button"
                           onClick={() => onOpenEvent(group.eventRecord!)}
-                          className="text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-primary hover:underline cursor-pointer"
                         >
                           Inspect Event
                         </button>
@@ -325,14 +326,14 @@ export function AdminReportsSection({
                     </div>
 
                     {group.targetCity && (
-                      <div className="flex items-center gap-1 text-xs text-[#5B666B]">
-                        <MapPin className="w-3.5 h-3.5 text-[#C5A04A]" />
+                      <div className="flex items-center gap-1 text-xs text-text-secondary">
+                        <Icon icon={MapPin} size="sm" className="text-accent" />
                         <span>{group.targetCity}</span>
                       </div>
                     )}
                   </div>
 
-                  <div className="text-[11px] text-[#5B666B] tabular-nums">
+                  <div className="text-xs text-text-secondary tabular-nums">
                     Latest: {formatAdminTimestamp(group.latestCreatedAt)}
                   </div>
                 </div>
@@ -343,7 +344,7 @@ export function AdminReportsSection({
                     ([reason, count]) => (
                       <span
                         key={reason}
-                        className="px-2.5 py-1 rounded-lg bg-[#FAF8F1] border border-[#E5DFCF] text-xs font-medium text-[#252525] tabular-nums"
+                        className="px-2.5 py-1 rounded-lg bg-bg border border-border text-xs font-medium text-text-primary tabular-nums"
                       >
                         {getReportReasonLabel(reason)} × {count}
                       </span>
@@ -352,16 +353,16 @@ export function AdminReportsSection({
                 </div>
 
                 {/* Individual Report Entries */}
-                <div className="divide-y divide-[#EFECE2] rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]/60 overflow-hidden">
+                <div className="divide-y divide-surface-subtle rounded-xl border border-border bg-bg/60 overflow-hidden">
                   {group.reports.map((rep) => (
                     <div key={rep.id} className="px-3.5 py-2.5 text-xs space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#252525]">
+                        <span className="font-semibold text-text-primary">
                           {getReportReasonLabel(rep.reason)}
                           {rep.reporterName ? ` · ${rep.reporterName}` : ''}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                          className={`px-2 py-0.5 rounded-md text-xs font-bold uppercase ${
                             rep.status === 'open'
                               ? 'bg-red-50 text-red-700 border border-red-200'
                               : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -372,10 +373,10 @@ export function AdminReportsSection({
                         </span>
                       </div>
                       {rep.details && (
-                        <p className="text-[#4E5B61] leading-relaxed break-words">{rep.details}</p>
+                        <p className="text-text-secondary leading-relaxed break-words">{rep.details}</p>
                       )}
                       {rep.resolutionNote && (
-                        <p className="text-[11px] text-[#075C43]">
+                        <p className="text-xs text-primary">
                           Admin note: {rep.resolutionNote}
                         </p>
                       )}
@@ -393,7 +394,7 @@ export function AdminReportsSection({
                         setNoteByKey((prev) => ({ ...prev, [group.key]: e.target.value }))
                       }
                       placeholder="Optional admin note / reason..."
-                      className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+                      className="flex-1 min-w-0 min-h-12 px-3 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary"
                     />
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
@@ -402,16 +403,16 @@ export function AdminReportsSection({
                         onClick={() => void handleAction(group, 'hide')}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <EyeOff className="w-3.5 h-3.5" />
+                        <Icon icon={EyeOff} size="sm" />
                         <span>Hide Listing</span>
                       </button>
                       <button
                         type="button"
                         disabled={isBusy || !targetExists}
                         onClick={() => void handleAction(group, 'dismiss')}
-                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#075C43]/35 bg-[#075C43]/10 text-[#075C43] text-xs font-semibold hover:bg-[#075C43]/20 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-primary/35 bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <ShieldAlert className="w-3.5 h-3.5" />
+                        <Icon icon={ShieldAlert} size="sm" />
                         <span>Dismiss (Keep Live)</span>
                       </button>
                       <button
@@ -420,7 +421,7 @@ export function AdminReportsSection({
                         onClick={() => setConfirmDeleteGroup(group)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-red-700 text-white text-xs font-semibold hover:bg-red-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Icon icon={Trash2} size="sm" />
                         <span>Delete Listing</span>
                       </button>
                     </div>

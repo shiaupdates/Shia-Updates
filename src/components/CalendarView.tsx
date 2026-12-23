@@ -35,7 +35,7 @@ import {
   MAX_EVENT_RADIUS_KM,
 } from '../utils/formatters';
 import { isEventPubliclyActive } from '../utils/eventExpiry';
-import { isInteqalPubliclyActive } from '../utils/inteqalExpiry';
+import { isFatehaEvent } from '../utils/eventSearch';
 import {
   buildIndianShiaTimeline,
   getHijriMonthLabel,
@@ -54,8 +54,9 @@ import type { OccasionGroup } from '../utils/indianShiaHijri';
 import { CategoryIcon } from './CategoryIcon';
 import type { ContactRequestTarget } from './ContactRequestModal';
 import { EventCard } from './EventCard';
-import { InteqalCard } from './InteqalViews';
 import { PeekCarousel } from './PeekCarousel';
+import { Card, Heading, Icon, Text } from './ui';
+import { THEME_COLORS } from '../theme/designTokens';
 
 const STORAGE_AUTHORITY_KEY = 'shia_updates_hijri_authority';
 
@@ -110,23 +111,18 @@ function getOccasionCategoryLabel(cat: ShiaOccasionCategory, lang: LanguageCode)
 }
 
 function getOccasionGroupLabel(group: OccasionGroup, lang: LanguageCode): string {
-  if (lang === 'ur') {
-    return group === 'mourning' ? 'عزاداری / غم' : 'جشن / خوشی';
-  }
-  if (lang === 'hi') {
-    return group === 'mourning' ? 'शोक / अज़ादारी' : 'जश्न / खुशी';
-  }
-  return group === 'mourning' ? 'Mourning' : 'Celebration';
+  const dict = TRANSLATIONS[lang];
+  return group === 'mourning' ? dict.commonMisc.mourningGroup : dict.commonMisc.celebrationGroup;
 }
 
 const GROUP_CELL_TINTS: Record<OccasionGroup, string> = {
-  mourning: 'bg-[#F3F4F6] border-[#111827]/35 text-[#111827] hover:bg-[#E5E7EB]',
-  celebration: 'bg-[#FEF2F2] border-[#991B1B]/35 text-[#991B1B] hover:bg-[#FEE2E2]',
+  mourning: 'bg-mourning-tint border-mourning-deep/35 text-mourning-deep hover:bg-mourning-border',
+  celebration: 'bg-maroon-soft border-maroon/35 text-maroon hover:bg-maroon-soft',
 };
 
 const GROUP_BADGE_STYLES: Record<OccasionGroup, string> = {
-  mourning: 'bg-[#111827]/8 border-[#111827]/25 text-[#111827]',
-  celebration: 'bg-[#991B1B]/10 border-[#991B1B]/30 text-[#991B1B]',
+  mourning: 'bg-mourning-deep/10 border-mourning-deep/25 text-mourning-deep',
+  celebration: 'bg-maroon/10 border-maroon/30 text-maroon',
 };
 
 function OccasionRhombusSvg({
@@ -138,8 +134,8 @@ function OccasionRhombusSvg({
   onDarkBg?: boolean;
   className?: string;
 }) {
-  const fill = group === 'mourning' ? '#111827' : '#991B1B';
-  const stroke = onDarkBg ? '#FAF7F0' : undefined;
+  const fill = group === 'mourning' ? THEME_COLORS.mourningDeep : THEME_COLORS.maroon;
+  const stroke = onDarkBg ? THEME_COLORS.ivory : undefined;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -151,7 +147,7 @@ function OccasionRhombusSvg({
         d="M12 2L22 12L12 22L2 12Z"
         fill={fill}
         stroke={stroke}
-        strokeWidth={onDarkBg ? 2 : undefined}
+        strokeWidth={onDarkBg ? 1.75 : undefined}
       />
     </svg>
   );
@@ -160,7 +156,6 @@ function OccasionRhombusSvg({
 export function CalendarView({
   events,
   categories,
-  inteqalAnnouncements = [],
   hijriMonthStarts = [],
   shiaOccasionOverrides = [],
   isAdmin = false,
@@ -181,8 +176,6 @@ export function CalendarView({
   showHijri: controlledShowHijri,
   onShowHijriChange,
   onSelectEvent,
-  onSelectInteqal,
-  onSelectInteqalById,
   onOpenAdminCalendar,
 }: CalendarViewProps) {
   const t = TRANSLATIONS[lang];
@@ -216,7 +209,6 @@ export function CalendarView({
     }
     return 'primary_india';
   });
-  const [calendarOccasionTab, setCalendarOccasionTab] = useState<OccasionGroup>('mourning');
   const [upcomingOccasionFilter, setUpcomingOccasionFilter] = useState<'all' | OccasionGroup>('all');
   const swipeStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -272,14 +264,12 @@ export function CalendarView({
 
   const radiusEvents = useMemo(() => {
     return events.filter(
-      (ev) => isEventPubliclyActive(ev, nowMs) && isEventWithinRadius(ev, userLocation, radiusKm)
+      (ev) =>
+        isEventPubliclyActive(ev, nowMs) &&
+        isEventWithinRadius(ev, userLocation, radiusKm) &&
+        !isFatehaEvent(ev)
     );
   }, [events, userLocation, radiusKm, nowMs]);
-
-  const activeInteqal = useMemo(
-    () => inteqalAnnouncements.filter((item) => isInteqalPubliclyActive(item)),
-    [inteqalAnnouncements]
-  );
 
   const categoryMap = useMemo(() => {
     const m: Record<string, EventCategory> = {};
@@ -342,18 +332,13 @@ export function CalendarView({
     return radiusEvents.filter((ev) => isEventOnDate(ev, selectedDate, nowMs));
   }, [radiusEvents, selectedDate, nowMs]);
 
-  const selectedDayAllInteqal = useMemo(() => {
-    return activeInteqal.filter((item) => item.burialDate === selectedDate);
-  }, [activeInteqal, selectedDate]);
-
   const presentDayCategoryIds = useMemo(() => {
     const ids = new Set<string>();
     for (const ev of selectedDayAllEvents) {
       if (ev.categoryId) ids.add(ev.categoryId);
     }
-    if (selectedDayAllInteqal.length > 0) ids.add('cat_intaqal');
     return ids;
-  }, [selectedDayAllEvents, selectedDayAllInteqal]);
+  }, [selectedDayAllEvents]);
 
   const effectiveDayCategoryFilter =
     categoryFilter !== 'all' && presentDayCategoryIds.has(categoryFilter)
@@ -365,13 +350,6 @@ export function CalendarView({
     return selectedDayAllEvents.filter((ev) => ev.categoryId === effectiveDayCategoryFilter);
   }, [selectedDayAllEvents, effectiveDayCategoryFilter]);
 
-  const selectedDayInteqal = useMemo(() => {
-    if (effectiveDayCategoryFilter !== 'all' && effectiveDayCategoryFilter !== 'cat_intaqal') {
-      return [];
-    }
-    return selectedDayAllInteqal;
-  }, [selectedDayAllInteqal, effectiveDayCategoryFilter]);
-
   const allUpcomingOccasions = useMemo(() => {
     return getUpcomingShiaOccasions(
       todayStr,
@@ -381,12 +359,6 @@ export function CalendarView({
       mergedOccasions
     );
   }, [todayStr, hijriTimeline, mergedOccasions]);
-
-  const calendarTabOccasions = useMemo(() => {
-    return allUpcomingOccasions
-      .filter((o) => getOccasionGroup(o) === calendarOccasionTab)
-      .slice(0, 8);
-  }, [allUpcomingOccasions, calendarOccasionTab]);
 
   const filteredAllOccasions = useMemo(() => {
     if (upcomingOccasionFilter === 'all') return allUpcomingOccasions;
@@ -465,9 +437,9 @@ export function CalendarView({
   })();
 
   return (
-    <div className="space-y-6">
+    <div className="ds-stack-sections">
       {/* Main Combined Calendar Grid + Inline Full-Page Date Details */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--ds-gap-sections)] items-start">
         {/* Unified Monthly Calendar Grid */}
         <div
           onPointerDown={handleCalendarPointerDown}
@@ -481,31 +453,29 @@ export function CalendarView({
               suppressNextClickRef.current = false;
             }
           }}
-          className="lg:col-span-7 bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-3 sm:p-5 space-y-3.5 touch-pan-y select-none min-w-0"
+          className="lg:col-span-7 bg-surface rounded-2xl border border-border shadow-xs ds-card-pad sm:p-4 flex flex-col gap-2.5 touch-pan-y select-none min-w-0"
         >
           {/* Calendar Month Header: English left, Urdu Script Hijri right in 2 full non-clipped lines */}
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 shrink-0">
-              <h2 className="text-lg sm:text-xl font-bold text-[#263238] leading-tight">
-                {monthTitle}
-              </h2>
-              <p className="text-[0.6875rem] text-[#4E5B61] mt-0.5">
+              <Heading level={2}>{monthTitle}</Heading>
+              <Text variant="caption" className="mt-0.5">
                 {t.calendar.swipeHint}
-              </p>
+              </Text>
             </div>
 
             {showHijri && spannedHijriMonths.length > 0 && (
               <div
                 dir="rtl"
                 lang="ur"
-                className="font-urdu text-right text-sm sm:text-base font-bold text-[#075B45] leading-[2.25] py-1 min-w-0 max-w-[62%] break-words overflow-visible"
+                className="font-urdu text-right text-sm sm:text-base font-semibold text-primary py-1 min-w-0 max-w-[62%] break-words overflow-visible"
               >
                 {spannedHijriMonths.length === 1 ? (
                   <>
                     <div className="whitespace-normal">
                       {URDU_SCRIPT_MONTH_NAMES[spannedHijriMonths[0].hijriMonth]}
                     </div>
-                    <div className="text-xs sm:text-sm text-[#755718] whitespace-normal">
+                    <div className="text-xs sm:text-sm text-accent-ink whitespace-normal">
                       {formatHijriNumber(spannedHijriMonths[0].hijriYear)}{' '}
                       {digitMode === 'urdu' ? 'ھ' : 'AH'}
                     </div>
@@ -523,7 +493,7 @@ export function CalendarView({
                             : ''}{' '}
                           –
                         </div>
-                        <div className="text-xs sm:text-sm text-[#755718] whitespace-normal">
+                        <div className="text-xs sm:text-sm text-accent-ink whitespace-normal">
                           {URDU_SCRIPT_MONTH_NAMES[last.hijriMonth]}{' '}
                           {formatHijriNumber(last.hijriYear)} {digitMode === 'urdu' ? 'ھ' : 'AH'}
                         </div>
@@ -536,17 +506,17 @@ export function CalendarView({
           </div>
 
           {/* Calendar Controls: "Aaj" Quick Return + Hijri On/Off + Urdu/English Digits */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#BD984B]/20">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
             <button
               type="button"
               onClick={() => jumpToGregorianDate(todayStr)}
-              className={`px-3 py-1.5 min-h-[38px] rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`px-3 py-1.5 min-h-12 rounded-xl border ds-caption font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 selectedDate === todayStr && isViewingTodayMonth
-                  ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                  : 'bg-[#FAF7F0] text-[#075B45] border-[#075B45]/40 hover:bg-[#075B45]/10'
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-bg text-primary border-primary/40 hover:bg-primary/10'
               }`}
             >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <Icon icon={RotateCcw} size="sm" />
               <span>{t.calendar.aajButton}</span>
             </button>
 
@@ -555,25 +525,25 @@ export function CalendarView({
                 type="button"
                 onClick={() => setShowHijri(!showHijri)}
                 aria-pressed={showHijri}
-                className={`px-2.5 py-1.5 min-h-[38px] rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 min-h-12 rounded-xl border ds-caption font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                   showHijri
-                    ? 'bg-[#075B45]/10 text-[#075B45] border-[#075B45]/35'
-                    : 'bg-[#FAF7F0] text-[#4E5B61] border-[#BD984B]/35'
+                    ? 'bg-primary/10 text-primary border-primary/35'
+                    : 'bg-bg text-text-secondary border-border'
                 }`}
               >
-                {showHijri ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+                <Icon icon={showHijri ? Eye : EyeOff} size="sm" />
                 <span>{showHijri ? t.calendar.hijriOn : t.calendar.hijriOff}</span>
               </button>
 
               {showHijri && (
-                <div className="inline-flex rounded-lg border border-[#BD984B]/40 bg-[#FAF7F0] p-0.5">
+                <div className="inline-flex rounded-xl border border-border bg-bg p-0.5">
                   <button
                     type="button"
                     onClick={() => setDigitMode('urdu')}
-                    className={`px-2.5 py-1 min-h-[34px] rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 min-h-10 rounded-lg ds-caption font-semibold cursor-pointer transition-colors ${
                       digitMode === 'urdu'
-                        ? 'bg-[#075B45] text-[#FAF7F0]'
-                        : 'text-[#4E5B61] hover:text-[#263238]'
+                        ? 'bg-primary text-white'
+                        : 'text-text-secondary hover:text-text-primary'
                     }`}
                   >
                     {t.calendar.digitsUrdu}
@@ -581,10 +551,10 @@ export function CalendarView({
                   <button
                     type="button"
                     onClick={() => setDigitMode('english')}
-                    className={`px-2.5 py-1 min-h-[34px] rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 min-h-10 rounded-lg ds-caption font-semibold cursor-pointer transition-colors ${
                       digitMode === 'english'
-                        ? 'bg-[#075B45] text-[#FAF7F0]'
-                        : 'text-[#4E5B61] hover:text-[#263238]'
+                        ? 'bg-primary text-white'
+                        : 'text-text-secondary hover:text-text-primary'
                     }`}
                   >
                     {t.calendar.digitsEnglish}
@@ -595,7 +565,7 @@ export function CalendarView({
           </div>
 
           {/* Weekday Headers */}
-          <div className="grid grid-cols-7 gap-1 text-center text-[0.75rem] font-semibold text-[#4E5B61] border-b border-[#BD984B]/25 pb-1.5">
+          <div className="grid grid-cols-7 gap-1 text-center ds-caption font-semibold text-text-secondary border-b border-border pb-1.5">
             {weekdayLabels.map((w) => (
               <div key={w} className="py-1 min-w-0 truncate">
                 {w}
@@ -630,14 +600,14 @@ export function CalendarView({
                 : null;
 
               let cellSurfaceClass =
-                'bg-[#FAF7F0]/75 border-[#BD984B]/20 hover:border-[#BD984B]/60 hover:bg-[#FFFDF8] text-[#263238]';
+                'bg-bg/80 border-border hover:border-border-strong hover:bg-surface text-text-primary';
 
               if (isSelected) {
                 cellSurfaceClass =
-                  'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-sm ring-2 ring-[#075B45]/25';
+                  'bg-primary text-white border-primary shadow-xs ring-2 ring-primary/25';
               } else if (isToday) {
                 cellSurfaceClass =
-                  'bg-[#075B45]/12 text-[#075B45] border-[#075B45] ring-2 ring-[#075B45]/30';
+                  'bg-primary/10 text-primary border-primary ring-2 ring-primary/25';
               } else if (primaryGroup) {
                 cellSurfaceClass = GROUP_CELL_TINTS[primaryGroup];
               }
@@ -656,33 +626,29 @@ export function CalendarView({
                   {/* Top row: English Gregorian Date */}
                   <div className="w-full flex items-center justify-center pt-0.5">
                     <span
-                      className={`text-[1rem] sm:text-[1.125rem] font-bold leading-none ${
+                      className={`text-base sm:text-lg font-semibold leading-none ${
                         isSelected
-                          ? 'text-[#FAF7F0]'
+                          ? 'text-white'
                           : isToday
-                          ? 'text-[#075B45]'
-                          : 'text-[#263238]'
+                          ? 'text-primary'
+                          : 'text-text-primary'
                       }`}
                     >
                       {cell.dayNum}
                     </span>
                   </div>
 
-                  {/* Middle row: Smaller Hijri Day Underneath (>=11px, scales with Text Size setting) */}
+                  {/* Middle row: Smaller Hijri Day Underneath (>=0.75rem floor, scales with Text Size setting) */}
                   {showHijri && hijri && (
                     <div className="w-full text-center leading-none my-0.5 min-w-0">
                       <span
                         lang={digitMode === 'urdu' ? 'ur' : undefined}
-                        className={`inline-block leading-none ${
-                          digitMode === 'urdu'
-                            ? 'text-[0.75rem] sm:text-[0.8125rem] font-medium'
-                            : 'text-[0.6875rem] sm:text-[0.75rem] font-medium'
-                        } ${
+                        className={`inline-block leading-none ds-caption font-medium ${
                           isSelected
-                            ? 'text-[#FAF7F0]/90'
+                            ? 'text-white/90'
                             : primaryGroup
                             ? 'opacity-90'
-                            : 'text-[#4E5B61]'
+                            : 'text-text-secondary'
                         }`}
                       >
                         {formatHijriNumber(hijri.hijriDay)}
@@ -706,136 +672,26 @@ export function CalendarView({
             })}
           </div>
 
-          {/* Compact 2-Item Legend + 2 Occasion Group Tabs (Mourning / Celebration) Below Calendar */}
-          <div className="pt-3 border-t border-[#BD984B]/25 space-y-3">
-            <div
-              aria-label="Calendar indicator legend"
-              className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[#263238]"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <OccasionRhombusSvg group="mourning" className="w-2.5 h-2.5 shrink-0" />
-                <span>{getOccasionGroupLabel('mourning', lang)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <OccasionRhombusSvg group="celebration" className="w-2.5 h-2.5 shrink-0" />
-                <span>{getOccasionGroupLabel('celebration', lang)}</span>
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="tablist"
-                aria-label="Calendar occasion types"
-                className="inline-flex items-center gap-1.5"
-              >
-                {(['mourning', 'celebration'] as OccasionGroup[]).map((group) => {
-                  const active = calendarOccasionTab === group;
-                  return (
-                    <button
-                      key={group}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setCalendarOccasionTab(group)}
-                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                        active
-                          ? group === 'mourning'
-                            ? 'bg-[#111827] text-[#FAF7F0] border-[#111827]'
-                            : 'bg-[#991B1B] text-[#FAF7F0] border-[#991B1B]'
-                          : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
-                      }`}
-                    >
-                      <OccasionRhombusSvg
-                        group={group}
-                        onDarkBg={active}
-                        className="w-2.5 h-2.5 shrink-0"
-                      />
-                      <span>{getOccasionGroupLabel(group, lang)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {calendarTabOccasions.length > 0 && (
-              <div className="space-y-2 max-h-[290px] overflow-y-auto pr-0.5">
-                {calendarTabOccasions.map((occ) => {
-                  const group = getOccasionGroup(occ);
-                  const isSelectedOcc = occ.gregorianDate === selectedDate;
-                  return (
-                    <button
-                      key={`below_${occ.id}_${occ.gregorianDate}`}
-                      type="button"
-                      onClick={() => jumpToGregorianDate(occ.gregorianDate)}
-                      className={`w-full text-left rounded-xl border p-2.5 sm:p-3 transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
-                        isSelectedOcc
-                          ? 'border-[#075B45] bg-[#075B45]/6 ring-1 ring-[#075B45]/40'
-                          : 'border-[#BD984B]/30 bg-[#FAF7F0] hover:border-[#075B45]/50 hover:bg-[#FFFDF8]'
-                      }`}
-                    >
-                      <div className="min-w-0 space-y-1 flex-1">
-                        <div className="flex items-start gap-1.5 text-xs sm:text-sm font-bold text-[#263238] leading-snug">
-                          <OccasionRhombusSvg
-                            group={group}
-                            className="w-2.5 h-2.5 shrink-0 mt-1"
-                          />
-                          <span
-                            className={`break-words ${
-                              lang !== 'ur' && containsArabicScript(getOccasionLocalizedTitle(occ, lang))
-                                ? 'font-arabic text-[1rem] sm:text-[1.0625rem] leading-[1.8] font-medium'
-                                : ''
-                            }`}
-                          >
-                            {getOccasionLocalizedTitle(occ, lang)}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem] text-[#4E5B61] pl-4">
-                          <span className="font-semibold text-[#075B45]">
-                            {formatHijriNumber(occ.hijriDay)} {getHijriMonthLabel(occ.hijriMonth, lang)}{' '}
-                            {formatHijriNumber(occ.hijriDateInfo.hijriYear)} AH
-                          </span>
-                          <span>·</span>
-                          <span className="tabular-nums">
-                            {formatReadableDate(occ.gregorianDate, lang)}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Selected Date Full-Page Details Panel (Inline inside main page) */}
-        <div className="lg:col-span-5 space-y-4 min-w-0">
-          {/* Gregorian + Indian Shia Hijri Header Card for Selected Day */}
-          <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-4 sm:p-5 space-y-3.5">
+        <div className="lg:col-span-5 ds-stack-sections min-w-0">
+          {/* Gregorian + single Hijri caption Header Card for Selected Day */}
+          <Card noPadding className="ds-card-pad sm:p-4 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 w-full">
-                <div className="text-xs font-semibold uppercase tracking-wide text-[#755718]">
+                <Text variant="caption" className="font-semibold uppercase tracking-wide text-accent-ink">
                   {selectedDate === todayStr ? t.calendar.today : 'Selected Date'}
-                </div>
-                <h2 className="text-lg font-bold text-[#263238] mt-0.5 break-words">
+                </Text>
+                <Heading level={2} className="mt-0.5 break-words">
                   {formatReadableDate(selectedDate, lang)}
-                </h2>
+                </Heading>
                 {showHijri && selectedDateHijri && (
-                  <div className="mt-1.5 space-y-0.5">
-                    <div
-                      dir="rtl"
-                      lang="ur"
-                      className="font-urdu text-base sm:text-lg font-bold text-[#075B45] text-right leading-[2.1] py-0.5"
-                    >
-                      {formatHijriNumber(selectedDateHijri.hijriDay)}{' '}
-                      {URDU_SCRIPT_MONTH_NAMES[selectedDateHijri.hijriMonth]}{' '}
-                      {formatHijriNumber(selectedDateHijri.hijriYear)} {digitMode === 'urdu' ? 'ھ' : 'AH'}
-                    </div>
-                    <div className="text-xs font-medium text-[#4E5B61]">
-                      {selectedDateHijri.hijriDay} {getHijriMonthLabel(selectedDateHijri.hijriMonth, lang)}{' '}
-                      {selectedDateHijri.hijriYear} AH
-                    </div>
-                  </div>
+                  <Text variant="caption" className="mt-0.5 block">
+                    {formatHijriNumber(selectedDateHijri.hijriDay)}{' '}
+                    {getHijriMonthLabel(selectedDateHijri.hijriMonth, lang)}{' '}
+                    {formatHijriNumber(selectedDateHijri.hijriYear)} AH
+                  </Text>
                 )}
               </div>
             </div>
@@ -844,55 +700,51 @@ export function CalendarView({
               const adj = selectedDateHijri.adjustmentDays ?? 0;
               const adjLabel = adj === 0 ? 'Standard' : adj > 0 ? `+${adj} Day` : `${adj} Day`;
               return (
-                <div className="rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 overflow-hidden">
+                <div className="rounded-xl bg-bg border border-border overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setMoonDetailsOpen((prev) => !prev)}
                     aria-expanded={moonDetailsOpen}
-                    className="w-full min-h-[40px] px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-[#263238] hover:bg-[#F4EFE2]/70 cursor-pointer transition-colors"
+                    className="w-full min-h-12 px-3 py-2 flex items-center justify-between gap-2 text-left ds-caption font-semibold text-text-primary hover:bg-surface-subtle cursor-pointer transition-colors"
                   >
                     <span className="inline-flex items-center gap-2 min-w-0">
-                      <Moon className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                      <Icon icon={Moon} size="md" className="text-primary" />
                       <span className="truncate">
-                        India Moon-Sighting: <span className="text-[#075B45]">{adjLabel}</span>
+                        India Moon-Sighting: <span className="text-primary">{adjLabel}</span>
                       </span>
                     </span>
-                    {moonDetailsOpen ? (
-                      <ChevronUp className="w-4 h-4 text-[#4E5B61] shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-[#4E5B61] shrink-0" />
-                    )}
+                    <Icon icon={moonDetailsOpen ? ChevronUp : ChevronDown} size="md" className="text-text-secondary" />
                   </button>
 
                   {moonDetailsOpen && (
-                    <div className="px-3 pb-3 pt-2 border-t border-[#BD984B]/20 space-y-1.5 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[#4E5B61]">
+                    <div className="px-3 pb-3 pt-2 border-t border-border space-y-1.5 ds-caption">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-text-secondary">
                         <span>Adjustment:</span>
-                        <span className="font-semibold text-[#263238] tabular-nums">
+                        <span className="font-semibold text-text-primary tabular-nums">
                           {adj === 0 ? 'Standard (0 days)' : `${adj > 0 ? `+${adj}` : adj} day`}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-1 text-[#4E5B61]">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-text-secondary">
                         <span>{t.calendar.moonSightingSource}:</span>
-                        <span className="font-semibold text-[#263238]">
+                        <span className="font-semibold text-text-primary">
                           {selectedDateHijri.monthLengthDays}-{t.calendar.monthLengthDays} ·{' '}
                           {selectedDateHijri.status === 'confirmed' ? 'Confirmed' : 'Estimated'}
                         </span>
                       </div>
-                      <div className="text-[#263238] font-medium break-words">
+                      <div className="text-text-primary font-medium break-words">
                         {selectedDateHijri.sourceLabel}
                       </div>
-                      <div className="text-[#075B45] font-medium pt-1.5 border-t border-[#BD984B]/20 break-words">
+                      <div className="text-primary font-medium pt-1.5 border-t border-border break-words">
                         {selectedDateHijri.notes
                           ? `Note: ${selectedDateHijri.notes}`
-                          : 'Note: Koi alag moon-sighting note darj nahi hai.'}
+                          : t.commonMisc.moonNoteEmpty}
                       </div>
                       {isAdmin && onOpenAdminCalendar && (
                         <button
                           type="button"
                           data-compact-icon="true"
                           onClick={onOpenAdminCalendar}
-                          className="text-xs font-semibold text-[#075B45] hover:underline cursor-pointer pt-0.5"
+                          className="ds-caption font-semibold text-primary hover:underline cursor-pointer pt-0.5 min-h-10 inline-flex items-center"
                         >
                           Edit Moon-Sighting Adjustment
                         </button>
@@ -902,108 +754,110 @@ export function CalendarView({
                 </div>
               );
             })()}
-          </div>
+          </Card>
 
           {/* Shia Religious Occasions for Selected Date (hidden when none) */}
           {selectedDayOccasions.length > 0 && (
-            <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-4 sm:p-5 space-y-3">
+            <Card noPadding className="ds-card-pad sm:p-4 ds-stack-title">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-[#075B45] flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#BD984B] shrink-0" />
+                <Heading level={3} tone="primary" className="flex items-center gap-2">
+                  <Icon icon={BookOpen} size="md" />
                   <span>{t.calendar.religiousOccasions}</span>
-                </h3>
-                <span className="text-xs font-medium text-[#4E5B61] tabular-nums">
+                </Heading>
+                <Text variant="caption" as="span" className="tabular-nums">
                   {selectedDayOccasions.length}
-                </span>
+                </Text>
               </div>
 
-              <div className="space-y-3">
+              <div className="ds-stack-cards">
                 {selectedDayOccasions.map((occ) => {
                   const group = getOccasionGroup(occ);
                   return (
                     <article
                       key={occ.id}
-                      className="rounded-xl border border-[#BD984B]/35 bg-[#FAF7F0] p-3.5 sm:p-4 space-y-2"
+                      className="rounded-xl border border-border bg-bg ds-card-pad flex flex-col gap-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[0.6875rem] font-semibold border ${GROUP_BADGE_STYLES[group]}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md ds-caption font-semibold border ${GROUP_BADGE_STYLES[group]}`}
                         >
                           <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0" />
                           <span>{getOccasionCategoryLabel(occ.category, lang)}</span>
                         </span>
-                        <span className="text-[0.6875rem] font-semibold text-[#4E5B61] tabular-nums">
+                        <Text variant="caption" as="span" className="font-semibold tabular-nums">
                           {formatHijriNumber(occ.hijriDay)}
                           {occ.endDay ? `–${formatHijriNumber(occ.endDay)}` : ''}{' '}
                           {getHijriMonthLabel(occ.hijriMonth, lang)}
-                        </span>
+                        </Text>
                       </div>
-                      <h4 className="text-sm sm:text-base font-bold text-[#263238] leading-snug break-words flex items-start gap-1.5">
-                        <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0 mt-1.5" />
+                      <Heading level={3} className="break-words flex items-start gap-2">
+                        <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0 mt-2" />
                         <span
                           className={
                             lang !== 'ur' && containsArabicScript(getOccasionLocalizedTitle(occ, lang))
-                              ? 'font-arabic text-[1rem] sm:text-[1.125rem] leading-[1.8] font-medium'
+                              ? 'font-arabic text-base sm:text-lg leading-[1.8] font-medium'
                               : undefined
                           }
                         >
                           {getOccasionLocalizedTitle(occ, lang)}
                         </span>
-                      </h4>
+                      </Heading>
                       {occ.titleUr && lang !== 'ur' && (
                         <div
                           dir="rtl"
                           lang="ur"
-                          className="font-urdu text-xs sm:text-sm font-semibold text-[#075B45] text-right"
+                          className="font-urdu text-sm font-semibold text-primary text-right"
                         >
                           {occ.titleUr}
                         </div>
                       )}
-                      <p
-                        className={`text-xs sm:text-sm text-[#263238]/90 leading-relaxed break-words ${
+                      <Text
+                        variant="body"
+                        className={`break-words ${
                           containsArabicScript(occ.shortDescription)
-                            ? 'font-arabic text-[1rem] leading-[1.8] font-medium'
+                            ? 'font-arabic leading-[1.8] font-medium'
                             : ''
                         }`}
                       >
                         {occ.shortDescription}
-                      </p>
+                      </Text>
                       {occ.historicalNote && (
-                        <div className="pt-2 border-t border-[#BD984B]/25">
-                          <div className="text-[0.6875rem] font-semibold uppercase tracking-wide text-[#755718] mb-1">
+                        <div className="pt-2 border-t border-border">
+                          <Text variant="caption" className="font-semibold uppercase tracking-wide text-accent-ink mb-1">
                             {t.calendar.historicalSignificance}
-                          </div>
-                          <p
-                            className={`text-xs text-[#4E5B61] leading-relaxed break-words ${
+                          </Text>
+                          <Text
+                            variant="label"
+                            className={`text-text-secondary break-words ${
                               containsArabicScript(occ.historicalNote)
-                                ? 'font-arabic text-[1rem] leading-[1.8] font-medium'
+                                ? 'font-arabic leading-[1.8] font-medium'
                                 : ''
                             }`}
                           >
                             {occ.historicalNote}
-                          </p>
+                          </Text>
                         </div>
                       )}
                     </article>
                   );
                 })}
               </div>
-            </div>
+            </Card>
           )}
 
-          {/* Local Community Events & Inteqal Announcements on Selected Date (hidden when none) */}
-          {selectedDayAllEvents.length + selectedDayAllInteqal.length > 0 && (
-            <div className="space-y-3">
+          {/* Normal Community Events on Selected Date (no Inteqal, no Esal E Sawab; hidden when none) */}
+          {selectedDayAllEvents.length > 0 && (
+            <div className="ds-stack-title">
               <div className="flex items-center justify-between gap-2 px-1">
-                <h3 className="text-sm sm:text-base font-semibold text-[#075B45] flex items-center gap-2 min-w-0">
-                  <CalendarDays className="w-4 h-4 text-[#075B45] shrink-0" />
+                <Heading level={3} tone="primary" className="flex items-center gap-2 min-w-0">
+                  <Icon icon={CalendarDays} size="md" />
                   <span className="break-words">
                     {t.calendar.eventsOnDate} {formatReadableDate(selectedDate, lang)}
                   </span>
-                </h3>
-                <span className="text-xs font-medium text-[#4E5B61] tabular-nums shrink-0">
-                  {selectedDayEvents.length + selectedDayInteqal.length}
-                </span>
+                </Heading>
+                <Text variant="caption" as="span" className="tabular-nums shrink-0">
+                  {selectedDayEvents.length}
+                </Text>
               </div>
 
               {/* Category Filter Chips — only shown when more than one category exists on this date */}
@@ -1016,10 +870,10 @@ export function CalendarView({
                   <button
                     type="button"
                     onClick={() => setCategoryFilter('all')}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`min-h-12 px-3 py-1.5 rounded-xl border ds-label font-semibold shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
                       effectiveDayCategoryFilter === 'all'
-                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                        : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/35 hover:border-[#075B45]/50'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-surface text-text-primary border-border hover:border-primary'
                     }`}
                   >
                     All
@@ -1033,17 +887,14 @@ export function CalendarView({
                           key={cat.id}
                           type="button"
                           onClick={() => setCategoryFilter(active ? 'all' : cat.id)}
-                          className={`min-h-[36px] px-3 py-1.5 rounded-xl border inline-flex items-center gap-1.5 text-xs font-medium shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
+                          className={`min-h-12 px-3 py-1.5 rounded-xl border inline-flex items-center gap-2 ds-label font-medium shrink-0 cursor-pointer whitespace-nowrap transition-colors ${
                             active
-                              ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                              : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/35 hover:border-[#075B45]/50'
+                              ? 'bg-primary text-white border-primary'
+                              : 'bg-surface text-text-primary border-border hover:border-primary'
                           }`}
                         >
-                          <span
-                            className="w-5 h-5 rounded-md flex items-center justify-center text-[#FAF7F0] shrink-0"
-                            style={{ backgroundColor: cat.colorHex || '#075B45' }}
-                          >
-                            <CategoryIcon iconName={cat.iconName} className="w-3 h-3" />
+                          <span className="w-6 h-6 rounded-md bg-primary text-white flex items-center justify-center shrink-0">
+                            <CategoryIcon iconName={cat.iconName} className="ds-icon-sm" />
                           </span>
                           <span>{getCategoryLabel(cat, lang)}</span>
                         </button>
@@ -1052,18 +903,7 @@ export function CalendarView({
                 </div>
               )}
 
-              <div className="space-y-3">
-                {selectedDayInteqal.map((item) => (
-                  <InteqalCard
-                    key={item.id}
-                    item={item}
-                    lang={lang}
-                    hijriMonthStarts={hijriMonthStarts}
-                    currentUid={currentUid}
-                    onOpenContactRequest={onOpenContactRequest}
-                    onSelect={(selected) => onSelectInteqal?.(selected)}
-                  />
-                ))}
+              <div className="ds-stack-cards">
                 {selectedDayEvents.map((ev) => (
                   <EventCard
                     key={ev.id}
@@ -1076,7 +916,6 @@ export function CalendarView({
                     currentUid={currentUid}
                     onOpenContactRequest={onOpenContactRequest}
                     onSelect={onSelectEvent}
-                    onSelectInteqalById={onSelectInteqalById}
                     compact
                   />
                 ))}
@@ -1086,9 +925,9 @@ export function CalendarView({
         </div>
       </div>
 
-      {/* Upcoming Shia Religious Occasions Section (Unified PeekCarousel, no duplicate View All) */}
+      {/* Upcoming Shia Religious Occasions Section (Unified PeekCarousel, single tab row below heading) */}
       {filteredAllOccasions.length > 0 && (
-        <section className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-[0_2px_12px_-4px_rgba(7,91,69,0.08)] p-4 sm:p-6">
+        <Card as="section" noPadding className="ds-card-pad sm:p-4">
           <PeekCarousel
             items={filteredAllOccasions}
             itemKey={(occ) => `${occ.id}_${occ.gregorianDate}`}
@@ -1096,31 +935,26 @@ export function CalendarView({
             cardWidth="86%"
             gap={12}
             title={
-              <h2 className="text-base sm:text-lg font-bold text-[#075B45] flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#075B45] shrink-0" />
+              <Heading level={2} tone="primary" className="flex items-center gap-2">
+                <Icon icon={BookOpen} size="md" />
                 <span>{t.calendar.upcomingOccasions}</span>
-              </h2>
+              </Heading>
             }
-            headingSubtitle={
-              <p className="text-xs text-[#4E5B61]">
-                Tap karke date dekhein
-              </p>
-            }
-            headingExtra={
+            headingBelow={
               <div
                 role="tablist"
                 aria-label="Filter upcoming occasions"
-                className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5"
+                className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar max-w-full pb-0.5"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={upcomingOccasionFilter === 'all'}
                   onClick={() => setUpcomingOccasionFilter('all')}
-                  className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-12 px-3 py-1.5 rounded-xl ds-label font-semibold border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                     upcomingOccasionFilter === 'all'
-                      ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                      : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-bg text-text-primary border-border hover:bg-surface-subtle'
                   }`}
                 >
                   All
@@ -1134,12 +968,12 @@ export function CalendarView({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setUpcomingOccasionFilter(group)}
-                      className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                      className={`min-h-12 px-3 py-1.5 rounded-xl ds-label font-semibold border inline-flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                         active
                           ? group === 'mourning'
-                            ? 'bg-[#111827] text-[#FAF7F0] border-[#111827]'
-                            : 'bg-[#991B1B] text-[#FAF7F0] border-[#991B1B]'
-                          : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/40 hover:bg-[#F2ECE0]'
+                            ? 'bg-mourning-deep text-white border-mourning-deep'
+                            : 'bg-maroon text-white border-maroon'
+                          : 'bg-bg text-text-primary border-border hover:bg-surface-subtle'
                       }`}
                     >
                       <OccasionRhombusSvg
@@ -1164,48 +998,48 @@ export function CalendarView({
                     jumpToGregorianDate(occ.gregorianDate);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className={`w-full h-full flex flex-col justify-between text-left rounded-xl border p-4 space-y-2.5 transition-all cursor-pointer ${
+                  className={`w-full flex flex-col text-left rounded-xl border ds-card-pad gap-2 transition-all cursor-pointer ${
                     isSelected
-                      ? 'border-[#075B45] bg-[#075B45]/5 ring-1 ring-[#075B45]'
-                      : 'border-[#BD984B]/35 bg-[#FAF7F0] hover:border-[#075B45]/60 hover:bg-[#FFFDF8]'
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                      : 'border-border bg-bg hover:border-primary/60 hover:bg-surface'
                   }`}
                 >
-                  <div className="space-y-2 w-full">
+                  <div className="flex flex-col gap-1.5 w-full">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[0.6875rem] font-semibold border ${GROUP_BADGE_STYLES[group]}`}
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md ds-caption font-semibold border ${GROUP_BADGE_STYLES[group]}`}
                       >
                         <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0" />
                         <span>{getOccasionGroupLabel(group, lang)}</span>
                       </span>
                     </div>
-                    <div className="text-sm font-bold text-[#263238] leading-snug whitespace-normal break-words flex items-start gap-1.5">
-                      <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0 mt-1.5" />
+                    <Heading level={3} className="whitespace-normal break-words flex items-start gap-2">
+                      <OccasionRhombusSvg group={group} className="w-2.5 h-2.5 shrink-0 mt-2" />
                       <span
                         className={
                           lang !== 'ur' && containsArabicScript(getOccasionLocalizedTitle(occ, lang))
-                            ? 'font-arabic text-[1rem] sm:text-[1.0625rem] leading-[1.8] font-medium'
+                            ? 'font-arabic leading-[1.8] font-medium'
                             : undefined
                         }
                       >
                         {getOccasionLocalizedTitle(occ, lang)}
                       </span>
-                    </div>
+                    </Heading>
                   </div>
-                  <div className="space-y-0.5 pt-1 border-t border-[#BD984B]/20 w-full">
-                    <div className="text-xs font-semibold text-[#075B45] whitespace-normal break-words">
+                  <div className="flex flex-col gap-0.5 pt-2 border-t border-border w-full">
+                    <Text variant="caption" className="font-semibold text-primary whitespace-normal break-words">
                       {formatHijriNumber(occ.hijriDay)} {getHijriMonthLabel(occ.hijriMonth, lang)}{' '}
                       {formatHijriNumber(occ.hijriDateInfo.hijriYear)} AH
-                    </div>
-                    <div className="text-xs text-[#4E5B61] tabular-nums">
+                    </Text>
+                    <Text variant="caption" className="tabular-nums">
                       {formatReadableDate(occ.gregorianDate, lang)}
-                    </div>
+                    </Text>
                   </div>
                 </button>
               );
             }}
           />
-        </section>
+        </Card>
       )}
     </div>
   );

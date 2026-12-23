@@ -13,6 +13,7 @@ import {
   Users,
   Utensils,
 } from 'lucide-react';
+import { Icon } from './ui';
 
 export const AVAILABLE_CATEGORY_ICONS = [
   { id: 'mic', label: 'Majlis / Speaker' },
@@ -33,23 +34,28 @@ export const AVAILABLE_CATEGORY_ICONS = [
 
 export function CategoryIcon({
   iconName,
-  className = 'w-4 h-4',
+  className = 'ds-icon-sm',
 }: {
   iconName: string;
   className?: string;
 }) {
+  const resolvedSize = className.includes('ds-icon-lg')
+    ? 'lg'
+    : className.includes('ds-icon-md')
+      ? 'md'
+      : 'sm';
   switch (iconName) {
     case 'mic':
-      return <Mic className={className} />;
+      return <Icon icon={Mic} size={resolvedSize} className={className} />;
     case 'flag':
-      return <Flag className={className} />;
+      return <Icon icon={Flag} size={resolvedSize} className={className} />;
     case 'prayer_hands':
       return (
         <svg
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={className}
@@ -66,7 +72,7 @@ export function CategoryIcon({
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth={2}
+          strokeWidth={1.75}
           strokeLinecap="round"
           strokeLinejoin="round"
           className={className}
@@ -80,25 +86,25 @@ export function CategoryIcon({
         </svg>
       );
     case 'compass':
-      return <Compass className={className} />;
+      return <Icon icon={Compass} size={resolvedSize} className={className} />;
     case 'book':
-      return <BookOpen className={className} />;
+      return <Icon icon={BookOpen} size={resolvedSize} className={className} />;
     case 'moon':
-      return <Moon className={className} />;
+      return <Icon icon={Moon} size={resolvedSize} className={className} />;
     case 'utensils':
-      return <Utensils className={className} />;
+      return <Icon icon={Utensils} size={resolvedSize} className={className} />;
     case 'heart':
-      return <Heart className={className} />;
+      return <Icon icon={Heart} size={resolvedSize} className={className} />;
     case 'landmark':
-      return <Landmark className={className} />;
+      return <Icon icon={Landmark} size={resolvedSize} className={className} />;
     case 'users':
-      return <Users className={className} />;
+      return <Icon icon={Users} size={resolvedSize} className={className} />;
     case 'flame':
-      return <Flame className={className} />;
+      return <Icon icon={Flame} size={resolvedSize} className={className} />;
     case 'sparkles':
-      return <Sparkles className={className} />;
+      return <Icon icon={Sparkles} size={resolvedSize} className={className} />;
     default:
-      return <Calendar className={className} />;
+      return <Icon icon={Calendar} size={resolvedSize} className={className} />;
   }
 }
 
@@ -120,18 +126,27 @@ export function ResilientImage({
   soberFallback?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     setFailed(false);
+    setLoaded(false);
+  }, [src]);
+
+  useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
   }, [src]);
 
   if (!src || failed) {
     if (soberFallback) {
       return (
-        <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-3 text-center">
-          <Landmark className="w-6 h-6 text-slate-400 mb-1" />
+        <div className="w-full h-full bg-mourning-tint flex flex-col items-center justify-center p-3 text-center">
+          <Icon icon={Landmark} size="lg" className="text-mourning-muted mb-1" />
           {fallbackTitle && (
-            <span className="text-[11px] font-medium text-slate-600 line-clamp-2 max-w-[180px]">
+            <span className="ds-caption font-medium text-mourning-muted line-clamp-2 max-w-[180px]">
               {fallbackTitle}
             </span>
           )}
@@ -139,10 +154,10 @@ export function ResilientImage({
       );
     }
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#075B45] via-[#054635] to-[#043D2E] islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
-        <Landmark className="w-7 h-7 text-[#BD984B] mb-1.5" />
+      <div className="w-full h-full bg-gradient-to-br from-primary via-primary-hover to-primary-deep islamic-lattice-bg flex flex-col items-center justify-center p-4 text-center">
+        <Icon icon={Landmark} size="lg" className="text-bg/90 mb-1.5" />
         {fallbackTitle && (
-          <span className="text-xs font-medium text-[#FAF7F0]/95 line-clamp-2 max-w-[200px]">
+          <span className="ds-caption font-medium text-bg/95 line-clamp-2 max-w-[200px]">
             {fallbackTitle}
           </span>
         )}
@@ -151,15 +166,25 @@ export function ResilientImage({
   }
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading={loading}
-      decoding={decoding}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={className}
-    />
+    <div className="relative w-full h-full overflow-hidden">
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-slate-200"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading={loading}
+        decoding={decoding}
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        className={`${className} transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+      />
+    </div>
   );
 }
 
@@ -169,7 +194,7 @@ export function LazyCarouselImage({
   eager = false,
   draggable = false,
   className = 'w-full h-full object-cover',
-  placeholderClassName = 'bg-[#043D2E]/10',
+  placeholderClassName = 'bg-primary-deep/10',
   scrollRootRef,
   rootMargin = '0px 360px 0px 360px',
   fallback,
@@ -266,7 +291,7 @@ export function LazyCarouselImage({
   );
 }
 
-export function WomanHijabIcon({ className = 'w-4 h-4' }: { className?: string }) {
+export function WomanHijabIcon({ className = 'ds-icon-sm' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -292,7 +317,7 @@ export function WomanHijabIcon({ className = 'w-4 h-4' }: { className?: string }
   );
 }
 
-export function ManBeardIcon({ className = 'w-4 h-4' }: { className?: string }) {
+export function ManBeardIcon({ className = 'ds-icon-sm' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

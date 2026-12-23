@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { THEME_COLORS } from '../../theme/designTokens';
 import { ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import type { AdminModulePermissionKey, AdminPanelRole, RolePermissionMatrixRecord } from '../../types';
+import { Icon } from '../ui';
 
 export type FullAdminSection =
   | 'overview'
@@ -120,20 +122,20 @@ export function StatusIndicator({
 }) {
   const dotClass =
     tone === 'emerald'
-      ? 'bg-[#075C43]'
+      ? 'bg-primary'
       : tone === 'gold'
-      ? 'bg-[#C5A04A]'
+      ? 'bg-accent'
       : tone === 'red'
       ? 'bg-red-600'
-      : 'bg-[#64748B]';
+      : 'bg-mourning-subtle';
   const textClass =
     tone === 'emerald'
-      ? 'text-[#075C43]'
+      ? 'text-primary'
       : tone === 'gold'
-      ? 'text-[#9A7729]'
+      ? 'text-accent-ink'
       : tone === 'red'
       ? 'text-red-700'
-      : 'text-[#4E5B61]';
+      : 'text-text-secondary';
 
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${textClass}`}>
@@ -161,32 +163,32 @@ export function AdminPaginationBar({
   const end = Math.min(totalItems, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[#E5DFCF] bg-[#FAF8F1]/70 text-xs text-[#4E5B61]">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-bg/70 text-xs text-text-secondary">
       <span className="tabular-nums">
-        Showing <strong className="text-[#252525]">{start}–{end}</strong> of{' '}
-        <strong className="text-[#252525]">{totalItems}</strong> records
+        Showing <strong className="text-text-primary">{start}–{end}</strong> of{' '}
+        <strong className="text-text-primary">{totalItems}</strong> records
       </span>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-[#252525] hover:bg-[#FAF8F1] disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
+          className="h-8 px-2.5 rounded-lg border border-border bg-white text-text-primary hover:bg-bg disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <Icon icon={ChevronLeft} size="sm" />
           <span>Prev</span>
         </button>
-        <span className="px-2.5 font-semibold text-[#252525] tabular-nums">
+        <span className="px-2.5 font-semibold text-text-primary tabular-nums">
           {page} / {Math.max(1, totalPages)}
         </span>
         <button
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-[#252525] hover:bg-[#FAF8F1] disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
+          className="h-8 px-2.5 rounded-lg border border-border bg-white text-text-primary hover:bg-bg disabled:opacity-45 inline-flex items-center gap-1 cursor-pointer"
         >
           <span>Next</span>
-          <ChevronRight className="w-3.5 h-3.5" />
+          <Icon icon={ChevronRight} size="sm" />
         </button>
       </div>
     </div>
@@ -367,9 +369,9 @@ export function PrintPdfButton({
     <button
       type="button"
       onClick={onClick}
-      className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+      className="h-9 px-3 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
     >
-      <Printer className="w-3.5 h-3.5 text-[#075C43]" />
+      <Icon icon={Printer} size="sm" className="text-primary" />
       <span>{label}</span>
     </button>
   );
@@ -377,8 +379,8 @@ export function PrintPdfButton({
 
 export function InteractiveTrendSvg({
   data,
-  primaryColor = '#075C43',
-  secondaryColor = '#C5A04A',
+  primaryColor = THEME_COLORS.emerald,
+  secondaryColor = THEME_COLORS.gold,
   valuePrefix = '',
 }: {
   data: Array<{ label: string; value: number; secondary?: number }>;
@@ -432,7 +434,7 @@ export function InteractiveTrendSvg({
               x2={width - padX}
               y1={y}
               y2={y}
-              stroke="#E5DFCF"
+              stroke={THEME_COLORS.mourningLine}
               strokeDasharray="3 3"
               strokeWidth="1"
             />
@@ -468,7 +470,7 @@ export function InteractiveTrendSvg({
               cy={p.y}
               r={hoverIdx === i ? 5.5 : 3.5}
               fill={hoverIdx === i ? secondaryColor : primaryColor}
-              stroke="#FFFFFF"
+              stroke={THEME_COLORS.mourningSurface}
               strokeWidth="1.5"
             />
             <rect
@@ -485,8 +487,8 @@ export function InteractiveTrendSvg({
               x={p.x}
               y={height - 4}
               textAnchor="middle"
-              fontSize="10"
-              fill="#5B666B"
+              fontSize="12"
+              fill={THEME_COLORS.charcoalMuted}
             >
               {p.label}
             </text>
@@ -494,14 +496,14 @@ export function InteractiveTrendSvg({
         ))}
       </svg>
       {active && (
-        <div className="absolute top-1 right-2 px-2.5 py-1.5 rounded-lg bg-[#252525] text-white text-[11px] shadow-md pointer-events-none tabular-nums">
+        <div className="absolute top-1 right-2 px-2.5 py-1.5 rounded-lg bg-text-primary text-white text-xs shadow-md pointer-events-none tabular-nums">
           <div className="font-semibold">{active.label}</div>
           <div>
             Primary: {valuePrefix}
             {active.value.toLocaleString()}
           </div>
           {typeof active.secondary === 'number' && (
-            <div className="text-[#E9C97B]">
+            <div className="text-accent-light">
               Secondary: {valuePrefix}
               {active.secondary.toLocaleString()}
             </div>
@@ -514,7 +516,7 @@ export function InteractiveTrendSvg({
 
 export function HorizontalDistributionBars({
   items,
-  accentHex = '#075C43',
+  accentHex = THEME_COLORS.emerald,
   valueSuffix = '',
 }: {
   items: Array<{ label: string; value: number; subLabel?: string; color?: string }>;
@@ -529,14 +531,14 @@ export function HorizontalDistributionBars({
         return (
           <div key={item.label} className="space-y-1">
             <div className="flex items-center justify-between text-xs gap-2">
-              <span className="font-medium text-[#252525] truncate">{item.label}</span>
-              <span className="text-[#5B666B] font-semibold tabular-nums shrink-0">
+              <span className="font-medium text-text-primary truncate">{item.label}</span>
+              <span className="text-text-secondary font-semibold tabular-nums shrink-0">
                 {item.value.toLocaleString()}
                 {valueSuffix}
                 {item.subLabel ? ` · ${item.subLabel}` : ''}
               </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#F1ECE0] overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-surface-subtle overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{ width: `${pct}%`, backgroundColor: item.color || accentHex }}

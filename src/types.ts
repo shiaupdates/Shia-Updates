@@ -19,7 +19,7 @@ export type ModerationStatus = 'approved' | 'pending' | 'rejected' | 'private_li
 export type AttendanceStatus = 'yes' | 'no' | 'maybe';
 
 export type BannerType = 'community' | 'announcement' | 'sponsored';
-export type BannerStatus = 'pending' | 'active' | 'inactive' | 'rejected';
+export type BannerStatus = 'pending' | 'active' | 'inactive' | 'rejected' | 'expired';
 export type BannerPlacement = 'home_carousel' | 'explore_featured';
 
 export type DonationPurpose =
@@ -84,6 +84,13 @@ export interface UserGeoLocation {
   label: string;
 }
 
+/**
+ * Stored in Firestore `users/{uid}.textSizePreference` (unchanged for firestore.rules).
+ * Mapped to UI sizes via src/utils/textSize.ts:
+ * - 'normal' -> Small (14px, default)
+ * - 'large'  -> Normal (16px)
+ * - 'xlarge' -> Large (18px)
+ */
 export type TextSizePreference = 'normal' | 'large' | 'xlarge';
 export type CalendarDigitMode = 'urdu' | 'english';
 
@@ -283,6 +290,7 @@ export interface PromotionalBanner {
   id: string;
   title: string;
   subtitle?: string;
+  tagline?: string;
   type: BannerType;
   businessName?: string;
   businessCategory?: string;
@@ -297,7 +305,13 @@ export interface PromotionalBanner {
   durationDays?: number;
   placement: BannerPlacement;
   status: BannerStatus;
+  priceInr?: number;
+  paymentStatus?: 'pending' | 'paid' | 'failed' | 'refunded' | 'exempt';
+  paymentReference?: string;
+  adminNote?: string;
+  rejectionReason?: string;
   submittedByUid: string;
+  views?: number;
   clicks: number;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -827,6 +841,10 @@ export interface BusinessPromotionListing {
   businessName: string;
   ownerUid: string;
   title: string;
+  tagline?: string;
+  imageUrl?: string;
+  linkUrl?: string;
+  city?: string;
   bannerUrls: string[];
   description: string;
   category: string;
@@ -837,10 +855,16 @@ export interface BusinessPromotionListing {
   endDate: string;
   durationDays: number;
   price: number;
+  priceInr?: number;
   currency: 'INR' | 'USD' | 'GBP' | 'IQD' | 'CAD';
   country: string;
   paymentStatus: 'paid' | 'pending' | 'failed' | 'refunded';
+  paymentReference?: string;
   approvalStatus: PromotionApprovalStatus;
+  adminNote?: string;
+  rejectionReason?: string;
+  views?: number;
+  clicks?: number;
   paymentId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

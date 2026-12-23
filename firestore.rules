@@ -80,7 +80,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isValidAttendanceId(id) {
@@ -234,15 +234,15 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidEvent(data, eventId) {
-      return (
-        data.keys().hasAll([
+    function isValidEventCore(data, eventId) {
+      let keys = data.keys();
+      return keys.hasAll([
           'id', 'title', 'categoryId', 'categoryName', 'description', 'audienceType',
           'eventDate', 'organizerId',
           'foodAvailable', 'status', 'moderationStatus',
           'yesCount', 'noCount', 'maybeCount', 'totalResponses', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
+        && keys.hasOnly([
           'id', 'title', 'fatherName', 'deceasedPhoto', 'deceasedGender', 'deceasedName', 'deceasedFatherName',
           'categoryId', 'categoryName', 'category', 'subcategory', 'subcategoryCustomName', 'description', 'posterUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
           'linkedInteqalId', 'linkedInteqalTitle', 'showContactPublicly', 'contactVisibility', 'isUrgent', 'audienceType',
@@ -260,31 +260,47 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.id == eventId
-        && isValidId(data.id)
+        && isValidId(data.categoryId)
+        && isValidId(data.organizerId)
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
-        && (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 120))
+        && data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 60
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 3000
+        && data.audienceType in ['women', 'men', 'both']
+        && data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.foodAvailable is bool
+        && data.status in ['draft', 'published', 'pending', 'live', 'cancelled', 'completed']
+        && data.moderationStatus in ['approved', 'pending', 'rejected', 'private_live', 'live']
+        && (!('visibility' in data) || (data.visibility in ['public', 'private'] && (data.visibility == 'public' || data.moderationStatus != 'approved')))
+        && (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'pending', 'paid', 'failed', 'exempt'])
+        && (!('paymentAmountInr' in data) || (data.paymentAmountInr is int && data.paymentAmountInr >= 0 && data.paymentAmountInr <= 100000))
+        && (!('paymentGateway' in data) || data.paymentGateway in ['manual_exempt'])
+        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
+        && (!('thumbnailUrl' in data) || isValidImageUrlOrDataUri(data.thumbnailUrl, 90000))
+        && data.yesCount is int && data.yesCount >= 0
+        && data.noCount is int && data.noCount >= 0
+        && data.maybeCount is int && data.maybeCount >= 0
+        && data.totalResponses is int && data.totalResponses >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventOptional(data) {
+      return (
+        (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 120))
         && (!('deceasedPhoto' in data) || isValidImageUrlOrDataUri(data.deceasedPhoto, 350000))
         && (!('deceasedGender' in data) || data.deceasedGender in ['male', 'female'])
         && (!('deceasedName' in data) || (data.deceasedName is string && data.deceasedName.size() <= 120))
         && (!('deceasedFatherName' in data) || (data.deceasedFatherName is string && data.deceasedFatherName.size() <= 120))
-        && isValidId(data.categoryId)
-        && data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 60
         && (!('category' in data) || (data.category is string && data.category.size() >= 2 && data.category.size() <= 60))
         && (!('subcategory' in data) || (data.subcategory is string && data.subcategory.size() <= 60))
         && (!('subcategoryCustomName' in data) || (data.subcategoryCustomName is string && data.subcategoryCustomName.size() <= 60))
-        && data.description is string && data.description.size() >= 10 && data.description.size() <= 3000
-      ) && (
-        (!('posterUrl' in data) || isValidImageUrlOrDataUri(data.posterUrl, 350000))
-        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
-        && (!('thumbnailUrl' in data) || isValidImageUrlOrDataUri(data.thumbnailUrl, 90000))
+        && (!('posterUrl' in data) || isValidImageUrlOrDataUri(data.posterUrl, 350000))
         && (!('imageType' in data) || data.imageType in ['landscape', 'portrait'])
         && (!('linkedInteqalId' in data) || isValidId(data.linkedInteqalId))
         && (!('linkedInteqalTitle' in data) || (data.linkedInteqalTitle is string && data.linkedInteqalTitle.size() <= 160))
         && (!('showContactPublicly' in data) || data.showContactPublicly is bool)
         && (!('contactVisibility' in data) || data.contactVisibility in ['public', 'yes_attendees', 'hidden'])
         && (!('isUrgent' in data) || data.isUrgent is bool)
-        && data.audienceType in ['women', 'men', 'both']
-        && data.eventDate is string && data.eventDate.size() == 10 && data.eventDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && (!('hijriDate' in data) || (data.hijriDate is string && data.hijriDate.size() <= 80))
         && (!('expiredDate' in data) || (data.expiredDate is string && data.expiredDate.size() == 10 && data.expiredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 10))
@@ -333,7 +349,6 @@ service cloud.firestore {
       ) && (
         (!('userId' in data) || isValidId(data.userId))
         && (!('createdBy' in data) || isValidId(data.createdBy))
-        && isValidId(data.organizerId)
         && (!('organizerName' in data) || (data.organizerName is string && data.organizerName.size() <= 120))
         && (!('contactNumber' in data) || (data.contactNumber is string && data.contactNumber.size() <= 24))
         && (!('city' in data) || (data.city is string && data.city.size() <= 80))
@@ -342,32 +357,19 @@ service cloud.firestore {
         && (!('mapQuery' in data) || (data.mapQuery is string && data.mapQuery.size() <= 300))
         && (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
         && (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
-        && data.foodAvailable is bool
         && (!('foodDetails' in data) || (data.foodDetails is string && data.foodDetails.size() <= 240))
         && (!('parkingAvailability' in data) || data.parkingAvailability in ['two_wheeler', 'two_and_four_wheeler', 'not_available'])
         && (!('additionalInfo' in data) || (data.additionalInfo is string && data.additionalInfo.size() <= 3000))
       ) && (
-        (!('paymentAmountInr' in data) || (data.paymentAmountInr is int && data.paymentAmountInr >= 0 && data.paymentAmountInr <= 100000))
-        && (!('paymentSubtotalInr' in data) || (data.paymentSubtotalInr is int && data.paymentSubtotalInr >= 0 && data.paymentSubtotalInr <= 100000))
+        (!('paymentSubtotalInr' in data) || (data.paymentSubtotalInr is int && data.paymentSubtotalInr >= 0 && data.paymentSubtotalInr <= 100000))
         && (!('paymentTaxInr' in data) || (data.paymentTaxInr is int && data.paymentTaxInr >= 0 && data.paymentTaxInr <= 50000))
         && (!('paymentTaxRatePercent' in data) || (data.paymentTaxRatePercent is number && data.paymentTaxRatePercent >= 0 && data.paymentTaxRatePercent <= 30))
         && (!('paymentMethod' in data) || data.paymentMethod in ['upi', 'card', 'netbanking'])
         && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() >= 6 && data.paymentReference.size() <= 64))
-        && (!('paymentGateway' in data) || data.paymentGateway in ['manual_exempt'])
         && (!('paymentFailureReason' in data) || (data.paymentFailureReason is string && data.paymentFailureReason.size() <= 300))
-        && (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'pending', 'paid', 'failed', 'exempt'])
-        && data.status in ['draft', 'published', 'pending', 'live', 'cancelled', 'completed']
-        && data.moderationStatus in ['approved', 'pending', 'rejected', 'private_live', 'live']
-        && (!('visibility' in data) || data.visibility in ['public', 'private'])
-        && (!('visibility' in data) || data.visibility == 'public' || data.moderationStatus != 'approved')
         && (!('privateToken' in data) || (isValidId(data.privateToken) && data.privateToken.size() >= 16 && data.privateToken.size() <= 64))
         && (!('inviteLinkActive' in data) || data.inviteLinkActive is bool)
-      ) && (
-        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
-        && data.yesCount is int && data.yesCount >= 0
-        && data.noCount is int && data.noCount >= 0
-        && data.maybeCount is int && data.maybeCount >= 0
-        && data.totalResponses is int && data.totalResponses >= 0
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && (!('country' in data) || (data.country is string && data.country.size() <= 80))
         && (!('state' in data) || (data.state is string && data.state.size() <= 80))
         && (!('area' in data) || (data.area is string && data.area.size() <= 120))
@@ -388,8 +390,6 @@ service cloud.firestore {
         && (!('repeatWeekly' in data) || data.repeatWeekly is bool)
         && (!('repeatParentId' in data) || isValidId(data.repeatParentId))
         && (!('repeatNextCreated' in data) || data.repeatNextCreated is bool)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp
       );
     }
 
@@ -428,15 +428,18 @@ service cloud.firestore {
           'placement', 'status', 'submittedByUid', 'clicks', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'title', 'subtitle', 'type', 'businessName', 'businessCategory',
+          'id', 'title', 'subtitle', 'tagline', 'type', 'businessName', 'businessCategory',
           'contactDetails', 'imageUrl', 'mobileImageUrl', 'desktopImageUrl',
-          'linkUrl', 'city', 'startDate', 'endDate',
-          'durationDays', 'placement', 'status', 'submittedByUid', 'clicks', 'createdAt', 'updatedAt'
+          'linkUrl', 'city', 'startDate', 'endDate', 'durationDays',
+          'placement', 'status', 'priceInr', 'paymentStatus', 'paymentReference',
+          'adminNote', 'rejectionReason', 'submittedByUid', 'views', 'clicks',
+          'createdAt', 'updatedAt'
         ])
         && data.id == bannerId
         && isValidId(data.id)
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 220))
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 60))
         && data.type in ['community', 'announcement', 'sponsored']
         && (!('businessName' in data) || (data.businessName is string && data.businessName.size() <= 120))
         && (!('businessCategory' in data) || (data.businessCategory is string && data.businessCategory.size() <= 80))
@@ -450,10 +453,25 @@ service cloud.firestore {
         && data.endDate is string && data.endDate.size() == 10
         && (!('durationDays' in data) || (data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365))
         && data.placement in ['home_carousel', 'explore_featured']
-        && data.status in ['pending', 'active', 'inactive', 'rejected']
+        && data.status in ['pending', 'active', 'inactive', 'rejected', 'expired']
+        && (!('priceInr' in data) || (data.priceInr is number && data.priceInr >= 0))
+        && (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'paid', 'failed', 'refunded', 'exempt'])
+        && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80))
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
         && isValidId(data.submittedByUid)
+        && (!('views' in data) || (data.views is int && data.views >= 0))
         && data.clicks is int && data.clicks >= 0
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromotionPrivateContact(data) {
+      return data.keys().hasAll(['contactNumber', 'ownerUid', 'updatedAt'])
+        && data.keys().hasOnly(['contactNumber', 'ownerUid', 'updatedAt'])
+        && data.contactNumber is string
+        && data.contactNumber.matches('^[0-9]{10}$')
+        && isValidId(data.ownerUid)
         && data.updatedAt is timestamp;
     }
 
@@ -529,6 +547,36 @@ service cloud.firestore {
         && (!('listingMode' in data) || data.listingMode in ['free', 'paid'])
         && (!('paidListingPlaceholderPriceInr' in data) || (data.paidListingPlaceholderPriceInr is int && data.paidListingPlaceholderPriceInr >= 0 && data.paidListingPlaceholderPriceInr <= 100000))
         && (!('paidMonthlyPlanPriceInr' in data) || (data.paidMonthlyPlanPriceInr is int && data.paidMonthlyPlanPriceInr >= 0 && data.paidMonthlyPlanPriceInr <= 500000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInteqalCore(data, announcementId) {
+      return data.keys().hasAll([
+          'id', 'deceasedName', 'fatherName', 'gender', 'burialDate', 'burialTime',
+          'applicantName', 'applicantRelation', 'requestNamazEWehshat',
+          'graveyardName', 'graveyardLocation', 'city',
+          'status', 'submittedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == announcementId
+        && isValidId(data.id)
+        && data.deceasedName is string && data.deceasedName.size() >= 2 && data.deceasedName.size() <= 120
+        && data.fatherName is string && data.fatherName.size() >= 2 && data.fatherName.size() <= 120
+        && data.gender in ['male', 'female']
+        && data.burialDate is string && data.burialDate.size() == 10 && data.burialDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.burialTime is string && data.burialTime.size() >= 2 && data.burialTime.size() <= 60
+        && data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 120
+        && data.applicantRelation is string && data.applicantRelation.size() >= 2 && data.applicantRelation.size() <= 60
+        && data.requestNamazEWehshat is bool
+        && data.graveyardName is string && data.graveyardName.size() >= 2 && data.graveyardName.size() <= 140
+        && data.graveyardLocation is string && data.graveyardLocation.size() >= 3 && data.graveyardLocation.size() <= 300
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.status in ['pending', 'published', 'expired', 'archived', 'rejected']
+        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
+        && (!('thumbnailUrl' in data) || isValidImageUrlOrDataUri(data.thumbnailUrl, 90000))
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('expireAt' in data) || data.expireAt is timestamp)
+        && isValidId(data.submittedByUid)
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -913,11 +961,12 @@ service cloud.firestore {
       allow create: if (
         isVerified()
         && isValidId(eventId)
-        && isValidEvent(incoming(), eventId)
+        && isValidEventCore(incoming(), eventId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
       ) && (
         isAdmin() || (
+          isValidEventOptional(incoming()) &&
           (
             isNotBlockedUser()
             && ('userId' in incoming()) && incoming().userId == request.auth.uid
@@ -971,11 +1020,9 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (
-            isValidEvent(incoming(), eventId) && (
+            isValidEventCore(incoming(), eventId) && (
               (
                 isAdmin()
-                && incoming().id == eventId
-                && isValidId(incoming().organizerId)
                 && (
                   !('createdAt' in existing()) || !(existing().createdAt is timestamp)
                     ? incoming().createdAt == request.time
@@ -985,46 +1032,13 @@ service cloud.firestore {
                 (
                   isEventCreator(existing())
                   && isNotBlockedUser()
+                  && isValidEventOptional(incoming())
                   && (!('id' in existing()) ? incoming().id == eventId : incoming().id == existing().id)
-                  && ('organizerId' in existing()) && incoming().organizerId == existing().organizerId
-                  && (
-                    !('userId' in existing())
-                      ? !('userId' in incoming())
-                      : (('userId' in incoming()) && incoming().userId == existing().userId)
-                  )
-                  && (
-                    !('createdBy' in existing())
-                      ? (!('createdBy' in incoming()) || incoming().createdBy == existing().organizerId)
-                      : (('createdBy' in incoming()) && incoming().createdBy == existing().createdBy)
-                  )
+                  && ('organizerId' in existing())
                   && (
                     !('createdAt' in existing()) || !(existing().createdAt is timestamp)
                       ? incoming().createdAt == request.time
                       : incoming().createdAt == existing().createdAt
-                  )
-                  && incoming().yesCount == existing().yesCount
-                  && incoming().noCount == existing().noCount
-                  && incoming().maybeCount == existing().maybeCount
-                  && incoming().totalResponses == existing().totalResponses
-                  && (
-                    !('reportCount' in existing())
-                      ? !('reportCount' in incoming())
-                      : (('reportCount' in incoming()) && incoming().reportCount == existing().reportCount)
-                  )
-                  && (
-                    !('isUrgent' in existing())
-                      ? !('isUrgent' in incoming())
-                      : (('isUrgent' in incoming()) && incoming().isUrgent == existing().isUrgent)
-                  )
-                  && (
-                    !('isVerifiedOrganizer' in existing())
-                      ? !('isVerifiedOrganizer' in incoming())
-                      : (('isVerifiedOrganizer' in incoming()) && incoming().isVerifiedOrganizer == existing().isVerifiedOrganizer)
-                  )
-                  && (
-                    !('rejectionReason' in existing())
-                      ? !('rejectionReason' in incoming())
-                      : (('rejectionReason' in incoming()) && incoming().rejectionReason == existing().rejectionReason)
                   )
                 ) && (
                   (
@@ -1406,12 +1420,15 @@ service cloud.firestore {
         && incoming().submittedByUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && (!('linkUrl' in incoming()) || incoming().linkUrl.matches('^https://.*'))
         && (
           isAdmin() ||
           (
             incoming().clicks == 0
+            && (!('views' in incoming()) || incoming().views == 0)
             && incoming().status == 'pending'
             && incoming().type == 'sponsored'
+            && !('contactDetails' in incoming())
           )
         );
       allow update: if isVerified()
@@ -1422,14 +1439,42 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin() ||
+          (
+            isAdmin()
+            && (
+              !('linkUrl' in incoming())
+              || (('linkUrl' in existing()) && incoming().linkUrl == existing().linkUrl)
+              || incoming().linkUrl.matches('^https://.*')
+            )
+          ) ||
           (
             existing().status == 'active'
             && incoming().clicks == existing().clicks + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['clicks', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'active'
+            && incoming().views == (('views' in existing() ? existing().views : 0) + 1)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['views', 'updatedAt'])
           )
         );
       allow delete: if isAdmin() && isValidId(bannerId);
+
+      // Private contact phone isolated strictly to banner owner and admin
+      match /private/{docId} {
+        allow get: if isValidId(bannerId) && docId == 'contact' && isSignedIn() && (
+          isAdmin() ||
+          resource.data.ownerUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create, update: if isVerified()
+          && isValidId(bannerId)
+          && docId == 'contact'
+          && isValidPromotionPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && (isAdmin() || incoming().ownerUid == request.auth.uid);
+        allow delete: if isAdmin() && isValidId(bannerId) && docId == 'contact';
+      }
     }
 
     // Donations & Financial Reports: Strictly Owner, Admin, or own donor receipt
@@ -1514,100 +1559,112 @@ service cloud.firestore {
       );
       allow create: if isVerified()
         && isValidId(announcementId)
-        && isValidInteqalAnnouncement(incoming(), announcementId)
         && incoming().submittedByUid == request.auth.uid
-        && incoming().paymentStatus in ['paid', 'exempt']
         && ('expiresAt' in incoming())
         && incoming().expiresAt is timestamp
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
-            ? (
-                incoming().status in ['published', 'pending']
-                && (!('moderationStatus' in incoming()) || incoming().moderationStatus in ['approved', 'pending'])
-              )
-            : (
-                isNotBlockedUser()
-                && incoming().status == 'pending'
-                && (!('moderationStatus' in incoming()) || incoming().moderationStatus == 'pending')
-                && !('rejectionReason' in incoming())
-                && (!('isUrgent' in incoming()) || incoming().isUrgent == false)
-                && (
-                  !('isVerifiedOrganizer' in incoming()) ||
-                  incoming().isVerifiedOrganizer == false ||
-                  isVerifiedOrganizerUser()
-                )
-              )
+          (
+            isAdmin()
+            && isValidInteqalCore(incoming(), announcementId)
+            && (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['paid', 'exempt'])
+            && incoming().status in ['published', 'pending']
+            && (!('moderationStatus' in incoming()) || incoming().moderationStatus in ['approved', 'pending'])
+          ) || (
+            isValidInteqalAnnouncement(incoming(), announcementId)
+            && incoming().paymentStatus in ['paid', 'exempt']
+            && isNotBlockedUser()
+            && incoming().status == 'pending'
+            && (!('moderationStatus' in incoming()) || incoming().moderationStatus == 'pending')
+            && !('rejectionReason' in incoming())
+            && (!('isUrgent' in incoming()) || incoming().isUrgent == false)
+            && (
+              !('isVerifiedOrganizer' in incoming()) ||
+              incoming().isVerifiedOrganizer == false ||
+              isVerifiedOrganizerUser()
+            )
+          )
         );
       allow update: if isVerified()
         && isValidId(announcementId)
-        && isValidInteqalAnnouncement(incoming(), announcementId)
-        && incoming().id == existing().id
-        && incoming().submittedByUid == existing().submittedByUid
-        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().paymentStatus == existing().paymentStatus
-        && incoming().paymentReference == existing().paymentReference
-        && incoming().paymentAmountInr == existing().paymentAmountInr
-        && (!('paymentMethod' in existing())
-          ? !('paymentMethod' in incoming())
-          : (('paymentMethod' in incoming()) && incoming().paymentMethod == existing().paymentMethod))
         && (
-          isAdmin() ||
           (
-            existing().submittedByUid == request.auth.uid
-            && existing().status in ['pending', 'published', 'expired']
-            && ('expiresAt' in incoming())
-            && incoming().expiresAt is timestamp
+            isAdmin()
+            && isValidInteqalCore(incoming(), announcementId)
             && (
-              (existing().status == 'pending' && incoming().status == 'pending') ||
-              (existing().status in ['published', 'expired'] && (
-                (incoming().status == 'published' && incoming().expiresAt > request.time) ||
-                incoming().status == 'expired'
-              ))
+              !('createdAt' in existing()) || !(existing().createdAt is timestamp)
+                ? incoming().createdAt == request.time
+                : incoming().createdAt == existing().createdAt
             )
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'deceasedName', 'fatherName', 'motherOrFatherName', 'photoUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
-              'age', 'birthDate', 'inteqalDate', 'gender', 'burialDate', 'burialTime', 'janazaPlace',
-              'applicantName', 'applicantContact', 'applicantRelation', 'showContactPublicly', 'contactVisibility',
-              'requestNamazEWehshat', 'graveyardName', 'graveyardLocation', 'city',
-              'condolenceNotice', 'parkingAvailability', 'parkingNote', 'status', 'expiresAt', 'expireAt', 'updatedAt'
-            ])
           ) || (
-            existing().submittedByUid == request.auth.uid
-            && incoming().status == existing().status
-            && (!('moderationStatus' in existing())
-              ? !('moderationStatus' in incoming())
-              : (('moderationStatus' in incoming()) && incoming().moderationStatus == existing().moderationStatus))
-            && !('applicantContact' in incoming())
-            && !('showContactPublicly' in incoming())
-            && incoming().contactVisibility in ['public', 'yes_attendees', 'hidden']
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'applicantContact', 'showContactPublicly', 'contactVisibility', 'updatedAt'
-            ])
-          ) ||
-          (
-            isNotBlockedUser()
-            && existing().status == 'published'
-            && (!('moderationStatus' in existing()) || existing().moderationStatus == 'approved')
-            && ('reportCount' in incoming())
-            && incoming().reportCount is int
-            && incoming().reportCount == (('reportCount' in existing()) ? existing().reportCount + 1 : 1)
+            isValidInteqalAnnouncement(incoming(), announcementId)
+            && incoming().id == existing().id
+            && incoming().submittedByUid == existing().submittedByUid
+            && incoming().createdAt == existing().createdAt
+            && incoming().paymentStatus == existing().paymentStatus
+            && incoming().paymentReference == existing().paymentReference
+            && incoming().paymentAmountInr == existing().paymentAmountInr
+            && (!('paymentMethod' in existing())
+              ? !('paymentMethod' in incoming())
+              : (('paymentMethod' in incoming()) && incoming().paymentMethod == existing().paymentMethod))
             && (
-              incoming().reportCount >= 3
-                ? (
-                    incoming().status == 'pending'
-                    && incoming().moderationStatus == 'pending'
-                    && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'status', 'moderationStatus', 'updatedAt'])
-                  )
-                : (
-                    incoming().status == existing().status
-                    && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
-                  )
+              (
+                existing().submittedByUid == request.auth.uid
+                && existing().status in ['pending', 'published', 'expired']
+                && ('expiresAt' in incoming())
+                && incoming().expiresAt is timestamp
+                && (
+                  (existing().status == 'pending' && incoming().status == 'pending') ||
+                  (existing().status in ['published', 'expired'] && (
+                    (incoming().status == 'published' && incoming().expiresAt > request.time) ||
+                    incoming().status == 'expired'
+                  ))
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'deceasedName', 'fatherName', 'motherOrFatherName', 'photoUrl', 'imageUrl', 'thumbnailUrl', 'imageType',
+                  'age', 'birthDate', 'inteqalDate', 'gender', 'burialDate', 'burialTime', 'janazaPlace',
+                  'applicantName', 'applicantContact', 'applicantRelation', 'showContactPublicly', 'contactVisibility',
+                  'requestNamazEWehshat', 'graveyardName', 'graveyardLocation', 'city',
+                  'condolenceNotice', 'parkingAvailability', 'parkingNote', 'status', 'expiresAt', 'expireAt', 'updatedAt'
+                ])
+              ) || (
+                existing().submittedByUid == request.auth.uid
+                && incoming().status == existing().status
+                && (!('moderationStatus' in existing())
+                  ? !('moderationStatus' in incoming())
+                  : (('moderationStatus' in incoming()) && incoming().moderationStatus == existing().moderationStatus))
+                && !('applicantContact' in incoming())
+                && !('showContactPublicly' in incoming())
+                && incoming().contactVisibility in ['public', 'yes_attendees', 'hidden']
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'applicantContact', 'showContactPublicly', 'contactVisibility', 'updatedAt'
+                ])
+              ) ||
+              (
+                isNotBlockedUser()
+                && existing().status == 'published'
+                && (!('moderationStatus' in existing()) || existing().moderationStatus == 'approved')
+                && ('reportCount' in incoming())
+                && incoming().reportCount is int
+                && incoming().reportCount == (('reportCount' in existing()) ? existing().reportCount + 1 : 1)
+                && (
+                  incoming().reportCount >= 3
+                    ? (
+                        incoming().status == 'pending'
+                        && incoming().moderationStatus == 'pending'
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'status', 'moderationStatus', 'updatedAt'])
+                      )
+                    : (
+                        incoming().status == existing().status
+                        && incoming().diff(existing()).affectedKeys().hasOnly(['reportCount', 'updatedAt'])
+                      )
+                )
+                && !exists(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
+              )
             )
-            && !exists(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
-            && existsAfter(/databases/$(database)/documents/reports/$('inteqal_' + announcementId + '_' + request.auth.uid))
           )
         );
       allow delete: if isVerified() && isValidId(announcementId) && (isAdmin() || existing().submittedByUid == request.auth.uid);
@@ -1902,21 +1959,34 @@ service cloud.firestore {
           'price', 'currency', 'country', 'paymentStatus', 'approvalStatus'
         ])
         && data.keys().hasOnly([
-          'id', 'businessId', 'businessName', 'ownerUid', 'title', 'bannerUrls', 'description',
-          'category', 'placement', 'packageId', 'packageName', 'startDate', 'endDate', 'durationDays',
-          'price', 'currency', 'country', 'paymentStatus', 'approvalStatus', 'paymentId', 'createdAt', 'updatedAt'
+          'id', 'businessId', 'businessName', 'ownerUid', 'title', 'tagline', 'imageUrl',
+          'linkUrl', 'city', 'bannerUrls', 'description', 'category', 'placement',
+          'packageId', 'packageName', 'startDate', 'endDate', 'durationDays',
+          'price', 'priceInr', 'currency', 'country', 'paymentStatus', 'paymentReference',
+          'approvalStatus', 'adminNote', 'rejectionReason', 'views', 'clicks',
+          'paymentId', 'createdAt', 'updatedAt'
         ])
         && data.id == promotionId
         && isValidId(data.id)
         && isValidId(data.businessId)
         && isValidId(data.ownerUid)
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 60))
+        && (!('imageUrl' in data) || isValidImageUrlOrDataUri(data.imageUrl, 350000))
+        && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 400))
+        && (!('city' in data) || (data.city is string && data.city.size() <= 80))
         && data.placement in ['homepage_featured', 'sponsored_listing', 'category_promotion', 'banner_ad', 'featured_profile']
         && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365
         && data.price is number && data.price >= 0
+        && (!('priceInr' in data) || (data.priceInr is number && data.priceInr >= 0))
         && data.currency in ['INR', 'USD', 'GBP', 'IQD', 'CAD']
         && data.paymentStatus in ['paid', 'pending', 'failed', 'refunded']
-        && data.approvalStatus in ['pending', 'approved', 'rejected', 'active', 'expired', 'paused'];
+        && (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80))
+        && data.approvalStatus in ['pending', 'approved', 'rejected', 'active', 'expired', 'paused']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && (!('views' in data) || (data.views is int && data.views >= 0))
+        && (!('clicks' in data) || (data.clicks is int && data.clicks >= 0));
     }
 
     match /businessPromotions/{promotionId} {
@@ -1931,6 +2001,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(promotionId)
         && isValidBusinessPromotion(incoming(), promotionId)
+        && (!('linkUrl' in incoming()) || incoming().linkUrl.matches('^https://.*'))
         && (
           isAdmin() ||
           (incoming().ownerUid == request.auth.uid && incoming().paymentStatus == 'pending' && incoming().approvalStatus == 'pending')
@@ -1938,8 +2009,29 @@ service cloud.firestore {
       allow update: if isAdmin()
         && isValidId(promotionId)
         && isValidBusinessPromotion(incoming(), promotionId)
-        && incoming().id == existing().id;
+        && incoming().id == existing().id
+        && (
+          !('linkUrl' in incoming())
+          || (('linkUrl' in existing()) && incoming().linkUrl == existing().linkUrl)
+          || incoming().linkUrl.matches('^https://.*')
+        );
       allow delete: if isAdmin() && isValidId(promotionId);
+
+      // Private contact phone isolated strictly to promotion owner and admin
+      match /private/{docId} {
+        allow get: if isValidId(promotionId) && docId == 'contact' && isSignedIn() && (
+          isAdmin() ||
+          resource.data.ownerUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create, update: if isVerified()
+          && isValidId(promotionId)
+          && docId == 'contact'
+          && isValidPromotionPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && (isAdmin() || incoming().ownerUid == request.auth.uid);
+        allow delete: if isAdmin() && isValidId(promotionId) && docId == 'contact';
+      }
     }
 
     // Business Promotion Packages, Pricing Rules & Placements

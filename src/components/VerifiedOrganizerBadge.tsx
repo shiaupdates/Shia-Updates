@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { Icon } from './ui';
 
 interface VerifiedOrganizerBadgeProps {
   showLabel?: boolean;
@@ -13,25 +14,20 @@ export function VerifiedOrganizerBadge({
   size = 'xs',
   className = '',
 }: VerifiedOrganizerBadgeProps) {
-  const iconBoxCls =
-    size === 'sm' ? 'w-4 h-4' : 'w-3.5 h-3.5';
-  const tickCls =
-    size === 'sm' ? 'w-2.5 h-2.5' : 'w-2 h-2';
-
   return (
     <span
       title="Verified Organizer"
       aria-label="Verified Organizer"
-      className={`inline-flex items-center gap-1 shrink-0 align-middle ${className}`}
+      className={`inline-flex items-center gap-1 shrink-0 align-middle text-primary ${className}`}
     >
       <span
-        className={`${iconBoxCls} rounded-full bg-[#15803D] text-white inline-flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.12)]`}
+        className="w-5 h-5 rounded-full bg-primary/10 text-primary border border-primary/25 inline-flex items-center justify-center"
         aria-hidden="true"
       >
-        <Check className={`${tickCls} stroke-[3]`} />
+        <Icon icon={Check} size={size === 'sm' ? 'sm' : 'sm'} />
       </span>
       {showLabel && (
-        <span className="text-[11px] font-semibold text-[#15803D] leading-none">
+        <span className="ds-caption font-semibold text-primary leading-none">
           {label}
         </span>
       )}

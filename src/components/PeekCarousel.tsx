@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Heading, Icon, Text } from './ui';
 
 export interface PeekCarouselItemContext {
   trackRef: RefObject<HTMLUListElement | null>;
@@ -26,7 +27,9 @@ export interface PeekCarouselProps<T> {
   title?: ReactNode;
   headingSubtitle?: ReactNode;
   headingExtra?: ReactNode;
-  /** Default: '86%' on mobile (automatically expands to 92% on large/xlarge text scale unless 'auto'). */
+  /** Optional row rendered directly below the heading line (e.g. Calendar filter tabs). */
+  headingBelow?: ReactNode;
+  /** Default: '86%' on mobile (automatically expands to 92% on large text scale unless 'auto'). */
   cardWidth?: string;
   /** Optional desktop slide width CSS expression (e.g. '100%' for Hero Banner, 'auto' for chips). */
   desktopCardWidth?: string;
@@ -51,7 +54,7 @@ export interface PeekCarouselProps<T> {
   sober?: boolean;
   /** When true and items.length === 1, spans full width on both mobile & desktop. */
   singleFullWidth?: boolean;
-  /** Default true: scales mobile slide width from 86% to 92% on large/xlarge text scale. Set false for Home banner. */
+  /** Default true: scales mobile slide width from 86% to 92% on large text scale. Set false for Home banner. */
   scalable?: boolean;
   previousLabel?: string;
   nextLabel?: string;
@@ -76,6 +79,7 @@ export function PeekCarousel<T>({
   title,
   headingSubtitle,
   headingExtra,
+  headingBelow,
   cardWidth = '86%',
   desktopCardWidth,
   gap = 12,
@@ -347,10 +351,10 @@ export function PeekCarousel<T>({
   if (items.length === 0) return null;
 
   const arrowToneClass = isBanner
-    ? 'bg-[#043D2E]/80 hover:bg-[#075B45] border-[#BD984B]/60 text-[#FAF7F0] backdrop-blur-sm'
+    ? 'bg-primary-deep/80 hover:bg-primary border-accent/60 text-bg backdrop-blur-sm'
     : sober
-    ? 'bg-white/95 border-slate-300 text-[#1F2937] hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937]'
-    : 'bg-[#FFFDF8]/95 border-[#BD984B]/55 text-[#075B45] hover:bg-[#075B45] hover:text-[#FAF7F0] hover:border-[#075B45]';
+    ? 'bg-mourning-surface/95 border-mourning-border text-mourning hover:bg-mourning hover:text-white hover:border-mourning'
+    : 'bg-surface/95 border-border-strong text-primary hover:bg-primary hover:text-bg hover:border-primary';
 
   const getDesktopColumnsClass = () => {
     if (desktopCardWidth === '100%') return 'md:w-full';
@@ -394,56 +398,64 @@ export function PeekCarousel<T>({
       onWheel={() => {
         if (autoPlay) setAutoStopped(true);
       }}
-      className={`${isBanner ? 'space-y-2' : 'space-y-3.5'} ${className}`}
+      className={`flex flex-col gap-[var(--ds-gap-title)] ${className}`}
     >
-      {(title || headingExtra || (showViewAll && onViewAll)) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0 flex-1">
-            {typeof title === 'string' ? (
-              <div className="flex items-center gap-2.5 min-w-0">
-                <svg
-                  viewBox="0 0 24 24"
-                  className={`w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] shrink-0 ${
-                    sober ? 'text-[#111827]' : 'text-[#BD984B]'
-                  }`}
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
-                </svg>
-                <h2
-                  className={`text-lg sm:text-xl font-bold tracking-tight truncate ${
-                    sober ? 'text-[#1F2937]' : 'text-[#075B45]'
-                  }`}
-                >
-                  {title}
-                </h2>
+      {(title || headingExtra || headingBelow || (showViewAll && onViewAll)) && (
+        <div className="flex flex-col gap-[var(--ds-gap-title)]">
+          {(title || headingExtra || (showViewAll && onViewAll)) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <div className="min-w-0 flex-1">
+                {typeof title === 'string' ? (
+                  <div className="flex items-center gap-2 min-w-0">
+                    <svg
+                      viewBox="0 0 24 24"
+                      className={`w-4 h-4 shrink-0 ${
+                        sober ? 'text-mourning-deep' : 'text-accent'
+                      }`}
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2.5L21.5 12L12 21.5L2.5 12L12 2.5Z" />
+                    </svg>
+                    <Heading
+                      level={2}
+                      className={`truncate ${sober ? 'text-mourning' : 'text-primary'}`}
+                    >
+                      {title}
+                    </Heading>
+                  </div>
+                ) : (
+                  title
+                )}
+                {headingSubtitle && <div className="mt-0.5">{headingSubtitle}</div>}
               </div>
-            ) : (
-              title
-            )}
-            {headingSubtitle && <div className="mt-0.5">{headingSubtitle}</div>}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-            {headingExtra}
-            {showViewAll && onViewAll && (
-              <button
-                type="button"
-                onClick={onViewAll}
-                className={`inline-flex items-center gap-1 text-sm font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
-                  sober
-                    ? 'text-slate-600 hover:text-[#263238]'
-                    : 'text-[#075B45] hover:text-[#054635]'
-                }`}
-              >
-                <span>{viewAllLabel}</span>
-                <ArrowRight
-                  className={`w-4 h-4 ${sober ? 'text-slate-400' : 'text-[#BD984B]'}`}
-                />
-              </button>
-            )}
-          </div>
+              {(headingExtra || (showViewAll && onViewAll)) && (
+                <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+                  {headingExtra}
+                  {showViewAll && onViewAll && (
+                    <button
+                      type="button"
+                      onClick={onViewAll}
+                      className={`inline-flex items-center gap-1.5 text-sm font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0 min-h-12 -my-2 px-1 ${
+                        sober
+                          ? 'text-mourning-muted hover:text-text-primary'
+                          : 'text-primary hover:text-primary-hover'
+                      }`}
+                    >
+                      <span>{viewAllLabel}</span>
+                      <Icon
+                        icon={ArrowRight}
+                        size="sm"
+                        className={sober ? 'text-mourning-muted' : 'text-accent'}
+                      />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {headingBelow}
         </div>
       )}
 
@@ -462,15 +474,15 @@ export function PeekCarousel<T>({
               scrollByStep(-1, true);
             }}
             aria-label={previousLabel}
-            className={`hidden md:flex items-center justify-center rounded-full border shadow-md transition-colors absolute top-1/2 -translate-y-1/2 z-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#075B45] focus-visible:outline-offset-2 ${
+            className={`hidden md:flex items-center justify-center rounded-full border shadow-md transition-colors absolute top-1/2 -translate-y-1/2 z-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${
               isBanner
-                ? 'w-10 h-10 left-3'
+                ? 'w-12 h-12 left-3'
                 : isChips
-                ? 'w-9 h-9 -left-3'
-                : 'w-11 h-11 -left-3'
+                ? 'w-10 h-10 -left-3'
+                : 'w-12 h-12 -left-3'
             } ${arrowToneClass}`}
           >
-            <ChevronLeft className="w-5 h-5" />
+            <Icon icon={ChevronLeft} size="md" />
           </button>
         )}
 
@@ -482,15 +494,15 @@ export function PeekCarousel<T>({
               scrollByStep(1, true);
             }}
             aria-label={nextLabel}
-            className={`hidden md:flex items-center justify-center rounded-full border shadow-md transition-colors absolute top-1/2 -translate-y-1/2 z-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#075B45] focus-visible:outline-offset-2 ${
+            className={`hidden md:flex items-center justify-center rounded-full border shadow-md transition-colors absolute top-1/2 -translate-y-1/2 z-20 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${
               isBanner
-                ? 'w-10 h-10 right-3'
+                ? 'w-12 h-12 right-3'
                 : isChips
-                ? 'w-9 h-9 -right-3'
-                : 'w-11 h-11 -right-3'
+                ? 'w-10 h-10 -right-3'
+                : 'w-12 h-12 -right-3'
             } ${arrowToneClass}`}
           >
-            <ChevronRight className="w-5 h-5" />
+            <Icon icon={ChevronRight} size="md" />
           </button>
         )}
 
@@ -508,14 +520,14 @@ export function PeekCarousel<T>({
           }
           className={
             isSingle
-              ? `flex items-stretch list-none m-0 p-0 ${
+              ? `flex ${variant === 'cards' ? 'items-start' : 'items-stretch'} list-none m-0 p-0 ${
                   isBanner
-                    ? 'rounded-2xl overflow-hidden bg-[#043D2E] border border-[#BD984B]/45 shadow-sm'
+                    ? 'rounded-2xl overflow-hidden bg-primary-deep border border-border shadow-sm'
                     : ''
                 }`
-              : `peek-carousel-track flex items-stretch list-none m-0 overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-smooth no-scrollbar pl-3 pr-3 scroll-pl-3 md:px-0 md:scroll-pl-0 ${
+              : `peek-carousel-track flex ${variant === 'cards' ? 'items-start' : 'items-stretch'} list-none m-0 overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-smooth no-scrollbar pl-3 pr-3 scroll-pl-3 md:px-0 md:scroll-pl-0 ${
                   isBanner
-                    ? 'pb-0 md:rounded-2xl md:border md:border-[#BD984B]/45 md:bg-[#043D2E] md:shadow-sm'
+                    ? 'pb-0 md:rounded-2xl md:border md:border-border md:bg-primary-deep md:shadow-sm'
                     : 'pb-1 rounded-2xl'
                 } ${isDragging ? 'cursor-grabbing' : 'md:cursor-grab'}`
           }
@@ -545,15 +557,17 @@ export function PeekCarousel<T>({
                     if (Date.now() < suppressClickUntilRef.current) return;
                     onViewAll?.();
                   }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] ${
+                  className={`min-h-12 px-4 rounded-xl border text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     sober
-                      ? 'bg-slate-50 border-slate-300 text-[#1F2937] hover:bg-slate-100 hover:border-slate-500'
-                      : 'bg-[#FFFDF8] border-[#BD984B]/55 text-[#075B45] hover:bg-[#FAF7F0] hover:border-[#075B45]'
+                      ? 'bg-mourning-tint border-mourning-border text-mourning hover:bg-mourning-border/40'
+                      : 'bg-surface border-border-strong text-primary hover:bg-bg hover:border-primary'
                   }`}
                 >
                   <span>{viewAllLabel}</span>
-                  <ArrowRight
-                    className={`w-3.5 h-3.5 ${sober ? 'text-slate-500' : 'text-[#BD984B]'}`}
+                  <Icon
+                    icon={ArrowRight}
+                    size="sm"
+                    className={sober ? 'text-mourning-muted' : 'text-accent'}
                   />
                 </button>
               ) : (
@@ -563,35 +577,33 @@ export function PeekCarousel<T>({
                     if (Date.now() < suppressClickUntilRef.current) return;
                     onViewAll?.();
                   }}
-                  className={`w-full h-full rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-2.5 text-center p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] ${
+                  className={`w-full h-full rounded-2xl border transition-all cursor-pointer flex flex-col items-center justify-center gap-3 text-center p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     variant === 'status' ? 'min-h-[84px] py-3 px-4' : 'min-h-[170px]'
                   } ${
                     sober
-                      ? 'bg-slate-50 border-slate-300 text-[#1F2937] hover:bg-slate-100 hover:border-slate-500 shadow-xs'
-                      : 'bg-[#FFFDF8] border-[#BD984B]/45 text-[#075B45] hover:bg-[#FAF7F0] hover:border-[#075B45] shadow-[0_2px_10px_-4px_rgba(7,91,69,0.08)]'
+                      ? 'bg-mourning-tint border-mourning-border text-mourning hover:bg-mourning-border/35 shadow-xs'
+                      : 'bg-surface border-border text-primary hover:bg-bg hover:border-primary shadow-xs'
                   }`}
                 >
-                  <span
-                    className={`w-11 h-11 rounded-full flex items-center justify-center border shrink-0 ${
-                      sober
-                        ? 'bg-white border-slate-300 text-[#1F2937]'
-                        : 'bg-[#075B45]/10 border-[#075B45]/25 text-[#075B45]'
-                    }`}
-                  >
-                    <ArrowRight className="w-5 h-5" />
-                  </span>
+                  <Icon
+                    icon={ArrowRight}
+                    size="md"
+                    box
+                    boxTone={sober ? 'mourning' : 'primary'}
+                    className={sober ? 'border-mourning-border' : 'border-primary/25'}
+                  />
                   <span className="space-y-0.5">
-                    <span className="block text-sm sm:text-base font-bold leading-snug">
+                    <span className="block text-base font-semibold leading-6">
                       {viewAllLabel}
                     </span>
                     {viewAllSubtitle && (
-                      <span
-                        className={`block text-xs ${
-                          sober ? 'text-slate-500' : 'text-[#4E5B61]'
-                        }`}
+                      <Text
+                        variant="caption"
+                        tone={sober ? 'mourning' : 'muted'}
+                        className="block"
                       >
                         {viewAllSubtitle}
-                      </span>
+                      </Text>
                     )}
                   </span>
                 </button>
@@ -624,10 +636,10 @@ export function PeekCarousel<T>({
                   scrollToSlide(idx);
                 }}
                 aria-label={`Slide ${idx + 1} of ${items.length}`}
-                className={`h-[8px] rounded-full transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#075B45] focus-visible:outline-offset-2 ${
+                className={`h-2 rounded-full transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 ${
                   idx === activeIndex
-                    ? 'w-[22px] bg-[#075B45]'
-                    : 'w-[8px] bg-[#BD984B]/45 hover:bg-[#BD984B]/80'
+                    ? 'w-6 bg-primary'
+                    : 'w-2 bg-accent/45 hover:bg-accent/80'
                 }`}
               />
             ))}

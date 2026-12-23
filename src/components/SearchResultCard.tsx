@@ -6,7 +6,6 @@ import {
   Link2,
   MapPin,
   MessageSquare,
-  Navigation,
   Share2,
   User,
   Users,
@@ -49,6 +48,7 @@ import { CategoryIcon, ResilientImage } from './CategoryIcon';
 import type { ContactRequestTarget } from './ContactRequestModal';
 import { InteqalStrip } from './InteqalStrip';
 import { VerifiedOrganizerBadge } from './VerifiedOrganizerBadge';
+import { Button, EventMetaRow, Heading, Icon, Text } from './ui';
 
 interface EventSearchResultCardProps {
   kind: 'event';
@@ -141,12 +141,13 @@ export function SearchResultCard(props: SearchResultCardProps) {
           : `${rawAge} Years`
         : rawAge
       : '';
-    const dateLabel = item.inteqalDate
-      ? formatReadableDate(item.inteqalDate, lang)
-      : item.burialDate
-      ? formatReadableDate(item.burialDate, lang)
+    const targetDateStr = item.inteqalDate || item.burialDate || '';
+    const dateLabel = targetDateStr ? formatReadableDate(targetDateStr, lang) : '';
+    const hijriDateLabel = targetDateStr
+      ? formatIndianHijriDateLabel(targetDateStr, hijriMonthStarts, lang)
       : '';
     const timeLabel = item.burialTime ? formatTime12h(item.burialTime) : '';
+    const sublineWithAge = [deceasedSubline, ageText].filter(Boolean).join(' · ');
     const locationLabel = buildShortVenueLocation(
       item.graveyardName,
       item.graveyardLocation,
@@ -173,12 +174,12 @@ export function SearchResultCard(props: SearchResultCardProps) {
             onSelect(item);
           }
         }}
-        className="group bg-white rounded-2xl border border-slate-300 hover:border-slate-500 hover:shadow-md transition-all duration-200 cursor-pointer overflow-hidden flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]"
+        className="group bg-surface rounded-2xl border border-mourning-border hover:border-mourning hover:shadow-md transition-all duration-200 cursor-pointer overflow-hidden flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
       >
-        <div className="p-4 flex-1 flex flex-col justify-center space-y-2.5">
-          <div className="flex items-start gap-3.5">
-            {/* Left: 3:4 Portrait Thumbnail */}
-            <div className="w-[100px] sm:w-[112px] aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 self-start">
+        <div className="ds-card-pad flex flex-col gap-2">
+          <div className="flex items-start gap-3">
+            {/* Left: 38% 3:4 Portrait Thumbnail */}
+            <div className="w-[38%] aspect-[3/4] rounded-xl border border-mourning-border bg-slate-200 overflow-hidden shrink-0 self-start">
               {img.cardSrc ? (
                 <ResilientImage
                   src={img.cardSrc}
@@ -188,71 +189,62 @@ export function SearchResultCard(props: SearchResultCardProps) {
                   className="w-full h-full object-cover object-top block"
                 />
               ) : (
-                <div className="w-full h-full bg-slate-100 flex items-center justify-center">
-                  <User className="w-6 h-6 text-slate-400" />
+                <div className="w-full h-full bg-mourning-tint flex items-center justify-center text-mourning-muted">
+                  <Icon icon={User} size="lg" />
                 </div>
               )}
             </div>
 
-            {/* Right: Name, Father/Mother, Age, Thin Divider, 3 Compact Lines */}
+            {/* Right: Single-line Name, S/o + Age, Thin Divider, 3 Compact Rows */}
             <div className="flex-1 min-w-0 space-y-1">
-              <h3 className="text-[15px] sm:text-base font-bold text-[#111827] leading-snug break-words group-hover:text-black transition-colors flex items-center gap-1.5 flex-wrap">
-                <span>{deceasedInfo.name || item.deceasedName}</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Heading level={3} tone="mourning" className="truncate min-w-0 group-hover:text-mourning-deep transition-colors">
+                  {deceasedInfo.name || item.deceasedName}
+                </Heading>
                 {item.isVerifiedOrganizer && (
                   <VerifiedOrganizerBadge size="xs" className="shrink-0" />
                 )}
-              </h3>
+              </div>
 
-              {deceasedSubline && (
-                <div className="text-xs font-medium text-slate-700 leading-snug break-words">
-                  {deceasedSubline}
-                </div>
-              )}
-
-              {ageText && (
-                <div className="text-xs text-slate-500 tabular-nums leading-snug">
-                  {ageText}
-                </div>
+              {sublineWithAge && (
+                <Text variant="label" className="font-normal text-mourning-muted truncate tabular-nums">
+                  {sublineWithAge}
+                </Text>
               )}
 
               {(dateLabel || timeLabel || displayLocation) && (
-                <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1 text-xs text-slate-700">
+                <div className="pt-1.5 mt-1 border-t border-mourning-border space-y-1.5">
                   {dateLabel && (
-                    <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <div className="min-w-0 tabular-nums break-words">
-                        <span className="font-semibold text-[#263238]">{dateLabel}</span>
-                      </div>
-                    </div>
+                    <EventMetaRow
+                      icon={Calendar}
+                      text={dateLabel}
+                      sub={hijriDateLabel || undefined}
+                      singleLine
+                      tabular
+                      tone="mourning"
+                      iconTone="mourning"
+                    />
                   )}
 
                   {timeLabel && (
-                    <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                      <Clock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <span className="min-w-0 tabular-nums break-words font-medium text-[#263238]">
-                        {timeLabel}
-                      </span>
-                    </div>
+                    <EventMetaRow
+                      icon={Clock}
+                      text={timeLabel}
+                      singleLine
+                      tabular
+                      tone="mourning"
+                    />
                   )}
 
                   {displayLocation && (
-                    <a
-                      href={buildInteqalMapsUrl(item)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      aria-label={`Directions to ${displayLocation}`}
-                      className="flex items-start justify-between gap-1.5 min-w-0 rounded-lg -mx-1 px-1 py-0.5 hover:bg-slate-100/80 transition-colors group/loc"
-                    >
-                      <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                        <span className="min-w-0 flex-1 font-medium text-[#263238] leading-snug line-clamp-2 break-words group-hover/loc:underline">
-                          {displayLocation}
-                        </span>
-                      </div>
-                      <Navigation className="w-3.5 h-3.5 text-slate-500 group-hover/loc:text-[#111827] mt-0.5 shrink-0" />
-                    </a>
+                    <EventMetaRow
+                      icon={MapPin}
+                      text={displayLocation}
+                      singleLine
+                      tone="mourning"
+                      directionsHref={buildInteqalMapsUrl(item)}
+                      directionsAriaLabel={`Directions to ${displayLocation}`}
+                    />
                   )}
                 </div>
               )}
@@ -260,9 +252,11 @@ export function SearchResultCard(props: SearchResultCardProps) {
           </div>
 
           {showSamparkBtn && (
-            <div className="pt-2 border-t border-slate-100 flex justify-start">
-              <button
+            <div className="pt-2 border-t border-mourning-border flex justify-start">
+              <Button
                 type="button"
+                variant="mourning-outline"
+                icon={MessageSquare}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -276,11 +270,10 @@ export function SearchResultCard(props: SearchResultCardProps) {
                     sober: true,
                   });
                 }}
-                className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-[#1F2937] hover:bg-[#1F2937] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-3 whitespace-nowrap"
               >
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span>Sampark karein</span>
-              </button>
+                {t.contactPrivacy.contactButton}
+              </Button>
             </div>
           )}
         </div>
@@ -346,12 +339,12 @@ export function SearchResultCard(props: SearchResultCardProps) {
             onSelect(event);
           }
         }}
-        className="group bg-white rounded-2xl border border-slate-300 hover:border-slate-500 hover:shadow-md transition-all duration-200 cursor-pointer overflow-hidden flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]"
+        className="group bg-surface rounded-2xl border border-mourning-border hover:border-mourning hover:shadow-md transition-all duration-200 cursor-pointer overflow-hidden flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
       >
-        <div className="p-4 flex-1 flex flex-col justify-center space-y-2.5">
-          <div className="flex items-start gap-3.5">
-            {/* Left: 3:4 Portrait Thumbnail */}
-            <div className="w-[100px] sm:w-[112px] aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shrink-0 self-start">
+        <div className="ds-card-pad flex flex-col gap-2">
+          <div className="flex items-start gap-3">
+            {/* Left: 38% 3:4 Portrait Thumbnail */}
+            <div className="w-[38%] aspect-[3/4] rounded-xl border border-mourning-border bg-slate-200 overflow-hidden shrink-0 self-start">
               {thumbSrc ? (
                 <ResilientImage
                   src={thumbSrc}
@@ -361,83 +354,77 @@ export function SearchResultCard(props: SearchResultCardProps) {
                   className="w-full h-full object-cover object-top block"
                 />
               ) : (
-                <div className="w-full h-full bg-slate-100 flex items-center justify-center">
-                  <User className="w-6 h-6 text-slate-400" />
+                <div className="w-full h-full bg-mourning-tint flex items-center justify-center text-mourning-muted">
+                  <Icon icon={User} size="lg" />
                 </div>
               )}
             </div>
 
-            {/* Right: Badge, Name, Father/Mother, Thin Divider, 3 Compact Lines */}
+            {/* Right: Badge, Single-line Name, S/o, Thin Divider, 3 Compact Rows */}
             <div className="flex-1 min-w-0 space-y-1">
               <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-[11px] font-semibold text-[#1F2937] whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-md bg-mourning-tint border border-mourning-border ds-caption font-semibold text-mourning whitespace-nowrap">
                   {subTypeBadge}
                 </span>
               </div>
 
-              <h3 className="text-[15px] sm:text-base font-bold text-[#111827] leading-snug break-words group-hover:text-black transition-colors flex items-center gap-1.5 flex-wrap">
-                <span>{deceasedInfo.name || event.title}</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Heading level={3} tone="mourning" className="truncate min-w-0 group-hover:text-mourning-deep transition-colors">
+                  {deceasedInfo.name || event.title}
+                </Heading>
                 {event.isVerifiedOrganizer && (
                   <VerifiedOrganizerBadge size="xs" className="shrink-0" />
                 )}
-              </h3>
+              </div>
 
               {deceasedSubline && (
-                <div className="text-xs font-medium text-slate-700 leading-snug break-words">
+                <Text variant="label" className="font-normal text-mourning-muted truncate">
                   {deceasedSubline}
-                </div>
+                </Text>
               )}
 
-              <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1 text-xs text-slate-700">
-                <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                  <div className="min-w-0 tabular-nums break-words">
-                    <span className="font-semibold text-[#263238]">{fatehaDateLabel}</span>
-                    {hijriDateLabel && (
-                      <span className="text-[11px] text-slate-500 font-normal">
-                        {' '}· {hijriDateLabel}
-                      </span>
-                    )}
-                  </div>
-                </div>
+              <div className="pt-1.5 mt-1 border-t border-mourning-border space-y-1.5">
+                <EventMetaRow
+                  icon={Calendar}
+                  text={fatehaDateLabel}
+                  sub={hijriDateLabel || undefined}
+                  singleLine
+                  tabular
+                  tone="mourning"
+                  iconTone="mourning"
+                />
 
                 {fatehaTimeLabel && (
-                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                    <span className="min-w-0 tabular-nums break-words font-medium text-[#263238]">
-                      {fatehaTimeLabel}
-                    </span>
-                  </div>
+                  <EventMetaRow
+                    icon={Clock}
+                    text={fatehaTimeLabel}
+                    singleLine
+                    tabular
+                    tone="mourning"
+                  />
                 )}
 
                 {locationText && (
-                  <a
-                    href={buildGoogleMapsDirectionsUrl(event)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    aria-label={`Directions to ${locationText}`}
-                    className="flex items-start justify-between gap-1.5 min-w-0 rounded-lg -mx-1 px-1 py-0.5 hover:bg-slate-100/80 transition-colors group/loc"
-                  >
-                    <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <span className="min-w-0 flex-1 font-medium text-[#263238] leading-snug line-clamp-2 break-words group-hover/loc:underline">
-                        {locationText}
-                      </span>
-                    </div>
-                    <Navigation className="w-3.5 h-3.5 text-slate-500 group-hover/loc:text-[#111827] mt-0.5 shrink-0" />
-                  </a>
+                  <EventMetaRow
+                    icon={MapPin}
+                    text={locationText}
+                    singleLine
+                    tone="mourning"
+                    directionsHref={buildGoogleMapsDirectionsUrl(event)}
+                    directionsAriaLabel={`Directions to ${locationText}`}
+                  />
                 )}
               </div>
             </div>
           </div>
 
           {((event.linkedInteqalId && onSelectInteqalById) || showEventSamparkBtn) && (
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <div className="pt-2 border-t border-mourning-border flex flex-wrap items-center gap-2">
               {showEventSamparkBtn && (
-                <button
+                <Button
                   type="button"
+                  variant="mourning-outline"
+                  icon={MessageSquare}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -451,26 +438,26 @@ export function SearchResultCard(props: SearchResultCardProps) {
                       sober: true,
                     });
                   }}
-                  className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-[#1F2937] hover:bg-[#1F2937] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="px-3 whitespace-nowrap"
                 >
-                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                  <span>Sampark karein</span>
-                </button>
+                  {t.contactPrivacy.contactButton}
+                </Button>
               )}
               {event.linkedInteqalId && onSelectInteqalById && (
-                <button
+                <Button
                   type="button"
+                  variant="mourning-outline"
+                  icon={Link2}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSelectInteqalById(event.linkedInteqalId!);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#1F2937] cursor-pointer transition-colors"
+                  className="px-3"
                 >
-                  <Link2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate max-w-[180px]">
                     {event.linkedInteqalTitle || 'View Inteqal'}
                   </span>
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -523,10 +510,10 @@ export function SearchResultCard(props: SearchResultCardProps) {
           onSelect(event);
         }
       }}
-      className="group bg-[#FFFDF9] rounded-2xl border border-[#B89B52]/30 hover:border-[#075B46]/55 hover:shadow-md transition-all duration-200 cursor-pointer p-3.5 sm:p-4 flex items-start gap-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B46]"
+      className="group bg-surface rounded-2xl border border-border hover:border-primary/55 hover:shadow-md transition-all duration-200 cursor-pointer ds-card-pad flex items-start gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       {/* Left: Square Event Thumbnail */}
-      <div className="w-20 h-20 sm:w-24 sm:h-24 aspect-square rounded-xl border border-[#B89B52]/30 bg-[#F8F5EB] overflow-hidden shrink-0">
+      <div className="w-20 h-20 sm:w-24 sm:h-24 aspect-square rounded-xl border border-border bg-surface-subtle overflow-hidden shrink-0">
         {thumbSrc ? (
           <ResilientImage
             src={thumbSrc}
@@ -535,22 +522,22 @@ export function SearchResultCard(props: SearchResultCardProps) {
             className="w-full h-full object-cover block transition-transform duration-200 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#075B46] via-[#064A39] to-[#043629] islamic-lattice-bg flex items-center justify-center">
+          <div className="w-full h-full bg-gradient-to-br from-primary via-primary-hover to-primary-deep islamic-lattice-bg flex items-center justify-center text-accent">
             <CategoryIcon
               iconName={category?.iconName || 'calendar'}
-              className="w-7 h-7 text-[#B89B52]"
+              className="ds-icon-lg"
             />
           </div>
         )}
       </div>
 
       {/* Right: Event Information Hierarchy */}
-      <div className="flex-1 min-w-0 space-y-1">
+      <div className="flex-1 min-w-0 space-y-1.5">
         <div className="flex items-start justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0 flex-1 pt-0.5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8D702A] truncate">
+            <Text variant="caption" as="span" className="font-semibold uppercase tracking-wider text-accent-ink truncate">
               {categoryLine}
-            </div>
+            </Text>
             {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" />}
           </div>
           <button
@@ -566,73 +553,63 @@ export function SearchResultCard(props: SearchResultCardProps) {
                 onCopied: () => setCopiedShare(true),
               });
             }}
-            className="min-h-[28px] px-2.5 py-0.5 rounded-full border border-[#B89B52]/45 bg-[#F8F5EB] hover:bg-[#EFE7D5] text-xs font-semibold text-[#075B46] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="min-h-10 px-3 py-1 rounded-full border border-border-strong bg-bg hover:bg-surface-subtle ds-caption font-semibold text-primary inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            {copiedShare ? (
-              <>
-                <Check className="w-3.5 h-3.5 shrink-0 text-[#075B46]" />
-                <span>{t.actions.linkCopied}</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{t.actions.share}</span>
-              </>
-            )}
+            <Icon icon={copiedShare ? Check : Share2} size="sm" />
+            <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
           </button>
         </div>
 
-        <h3 className="text-sm sm:text-[15px] font-bold text-[#252B29] leading-snug break-words line-clamp-2 group-hover:text-[#075B46] transition-colors">
+        <Heading level={3} className="break-words line-clamp-2 group-hover:text-primary transition-colors">
           {event.title}
-        </h3>
+        </Heading>
 
         {deceasedDetailText && (
-          <div className="text-xs font-medium text-[#075B46] truncate">
+          <Text variant="caption" className="font-semibold text-primary truncate">
             {deceasedDetailText}
-          </div>
+          </Text>
         )}
 
         {showAudienceBadge && (
-          <div className="text-xs text-[#777A73] flex items-center gap-1.5">
-            <Users className="w-3.5 h-3.5 text-[#B89B52] shrink-0" />
-            <span className="truncate">{audienceLabel}</span>
+          <div className="text-text-secondary flex items-center gap-2">
+            <Icon icon={Users} size="sm" />
+            <Text variant="caption" as="span" className="truncate">{audienceLabel}</Text>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#252B29] tabular-nums">
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            <Calendar className="w-3.5 h-3.5 text-[#B89B52] shrink-0" />
-            <span className="truncate">{dateText}</span>
-          </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <EventMetaRow
+            icon={Calendar}
+            text={dateText}
+            singleLine
+            tabular
+            iconTone="primary"
+          />
           {timeText && (
-            <span className="inline-flex items-center gap-1.5 shrink-0 text-[#777A73]">
-              <Clock className="w-3.5 h-3.5 text-[#B89B52] shrink-0" />
-              <span>{timeText}</span>
-            </span>
+            <EventMetaRow
+              icon={Clock}
+              text={timeText}
+              singleLine
+              tabular
+            />
           )}
         </div>
 
         {locationText && (
-          <a
-            href={buildGoogleMapsDirectionsUrl(event)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            aria-label={`Directions to ${locationText}`}
-            className="flex items-center justify-between gap-2 text-xs text-[#777A73] hover:text-[#075B46] min-w-0 rounded-lg -mx-1.5 px-1.5 py-1 hover:bg-[#F8F5EB] transition-colors group/loc"
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <MapPin className="w-3.5 h-3.5 text-[#B89B52] shrink-0" />
-              <span className="truncate group-hover/loc:underline">{locationText}</span>
-            </div>
-            <Navigation className="w-3.5 h-3.5 text-[#075B46] shrink-0" />
-          </a>
+          <EventMetaRow
+            icon={MapPin}
+            text={locationText}
+            singleLine
+            directionsHref={buildGoogleMapsDirectionsUrl(event)}
+            directionsAriaLabel={`Directions to ${locationText}`}
+          />
         )}
         {showEventSamparkBtn && (
           <div className="pt-1">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              icon={MessageSquare}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -646,11 +623,10 @@ export function SearchResultCard(props: SearchResultCardProps) {
                   sober: false,
                 });
               }}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#075B45]/35 bg-[#075B45]/8 text-xs font-semibold text-[#075B45] hover:bg-[#075B45] hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 whitespace-nowrap"
             >
-              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-              <span>Sampark karein</span>
-            </button>
+              {t.contactPrivacy.contactButton}
+            </Button>
           </div>
         )}
       </div>

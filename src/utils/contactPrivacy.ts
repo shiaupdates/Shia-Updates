@@ -5,6 +5,7 @@ import type {
   InteqalAnnouncement,
   LanguageCode,
 } from '../types';
+import { getTranslations } from '../i18n/translations';
 
 export const CONTACT_VISIBILITY_OPTIONS: readonly ContactVisibility[] = [
   'hidden',
@@ -26,15 +27,14 @@ export function getContactVisibilityLabel(
   visibility: ContactVisibility,
   lang: LanguageCode = 'en'
 ): string {
+  const t = getTranslations(lang);
   if (visibility === 'public') {
-    return lang === 'hi' ? 'सबको दिखे' : 'Sabko dikhe';
+    return t.contactPrivacy.publicLabel;
   }
   if (visibility === 'yes_attendees') {
-    return lang === 'hi'
-      ? 'सिर्फ Yes दबाने वालों को'
-      : 'Sirf Yes dabane walon ko';
+    return t.contactPrivacy.yesAttendeesLabel;
   }
-  return lang === 'hi' ? 'छुपा हुआ' : 'Chhupa hua';
+  return t.contactPrivacy.hiddenLabel;
 }
 
 export function canViewerAccessPrivateContact(params: {

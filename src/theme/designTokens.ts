@@ -1,6 +1,6 @@
 /**
  * Official Shia Updates Global Design Tokens & Reusable Style Presets
- * Grounded in the approved Inteqal & Fateha Emerald, Champagne Gold, Warm Ivory, and Charcoal visual language.
+ * Grounded in the semantic tokens defined in src/index.css (@theme).
  */
 
 export const THEME_COLORS = {
@@ -8,66 +8,78 @@ export const THEME_COLORS = {
   emeraldHover: '#054635',
   emeraldDeep: '#043D2E',
   gold: '#BD984B',
-  goldInk: '#755718', // Accessible bronze-gold for small text on #FAF7F0 / #FFFDF8 (>= 4.5:1)
+  goldInk: '#755718', // Accessible bronze-gold for small text on bg/surface (>= 4.5:1)
   ivory: '#FAF7F0',
   surface: '#FFFDF8',
   surfaceCream: '#FCF9F1',
   surfaceSubtle: '#F4EFE2',
   charcoal: '#263238',
   charcoalMuted: '#4E5B61',
+  // Mourning / Inteqal & Esal E Sawab slate tokens (also used by canvas share renderer)
+  mourning: '#1F2937',
+  mourningDeep: '#111827',
+  mourningMuted: '#475569',
+  mourningInk: '#334155',
+  mourningSurface: '#FFFFFF',
+  mourningTint: '#F1F5F9',
+  mourningLine: '#E2E8F0',
+  mourningBorder: '#CBD5E1',
+  maroon: '#800020',
 } as const;
 
 export const SURFACE_STYLES = {
-  pageCanvas: 'bg-[#FAF7F0] text-[#263238]',
-  card: 'bg-[#FFFDF8] border border-[#BD984B]/40 rounded-2xl shadow-xs',
+  pageCanvas: 'bg-bg text-text-primary',
+  card: 'bg-surface border border-border rounded-2xl shadow-xs',
   cardInteractive:
-    'bg-[#FFFDF8] border border-[#BD984B]/40 rounded-2xl shadow-xs hover:border-[#075B45]/45 hover:shadow-md transition-all',
+    'bg-surface border border-border rounded-2xl shadow-xs hover:border-primary/45 hover:shadow-md transition-all',
   cardWarmCream:
-    'bg-gradient-to-br from-[#FFFDF8] via-[#FCF9F1] to-[#F4EFE2] border border-[#BD984B]/45 rounded-[20px] shadow-xs',
-  well: 'bg-[#F4EFE2]/70 border border-[#BD984B]/30 rounded-xl',
+    'bg-gradient-to-br from-surface via-surface-cream to-surface-subtle border border-border rounded-2xl shadow-xs',
+  well: 'bg-surface-subtle/70 border border-border rounded-xl',
   modalPanel:
-    'bg-[#FFFDF8] border border-[#BD984B]/45 rounded-2xl shadow-2xl text-[#263238]',
-  modalBackdrop: 'bg-[#263238]/60 backdrop-blur-xs',
-  headerSticky: 'bg-[#FAF7F0]/95 backdrop-blur-md border-b border-[#BD984B]/35',
-  bottomNavSticky: 'bg-[#FAF7F0]/95 backdrop-blur-md border-t border-[#BD984B]/35',
+    'bg-surface border border-border rounded-2xl shadow-2xl text-text-primary',
+  modalBackdrop: 'bg-text-primary/60 backdrop-blur-xs',
+  headerSticky: 'bg-bg/95 backdrop-blur-md border-b border-border',
+  bottomNavSticky: 'bg-bg/95 backdrop-blur-md border-t border-border',
   heroEmeraldBanner:
-    'bg-gradient-to-br from-[#075B45] via-[#064E3B] to-[#043D2E] text-[#FAF7F0] islamic-lattice-bg',
+    'bg-gradient-to-br from-primary via-primary-hover to-primary-deep text-bg islamic-lattice-bg',
 } as const;
 
 export const BUTTON_STYLES = {
   primary:
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#075B45] px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#FAF7F0] shadow-xs hover:bg-[#054635] active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none',
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 min-h-12 text-base font-semibold text-bg shadow-xs hover:bg-primary-hover active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none',
   secondaryGold:
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/60 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#263238] hover:border-[#075B45]/50 hover:bg-[#F4EFE2] transition-all disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-bg border border-border-strong px-4 py-2.5 min-h-12 text-base font-semibold text-text-primary hover:border-primary/50 hover:bg-surface-subtle transition-all disabled:opacity-50',
   subtle:
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-[#F4EFE2] border border-[#BD984B]/35 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-[#263238] hover:bg-[#EDE5D3] transition-colors disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-surface-subtle border border-border px-4 py-2.5 min-h-12 text-base font-semibold text-text-primary hover:bg-accent-soft transition-colors disabled:opacity-50',
   destructive:
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-red-800 transition-colors disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-danger px-4 py-2.5 min-h-12 text-base font-semibold text-white hover:bg-danger/90 transition-colors disabled:opacity-50',
   destructiveSoft:
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2 min-h-[44px] text-xs font-semibold text-red-800 hover:bg-red-100 transition-colors',
+    'inline-flex items-center justify-center gap-2 rounded-xl bg-danger-soft border border-danger/25 px-3.5 py-2 min-h-12 text-sm font-semibold text-danger hover:bg-danger-soft/80 transition-colors',
   iconChip:
-    'inline-flex items-center justify-center rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-[#263238] hover:border-[#075B45]/45 hover:text-[#075B45] transition-colors min-h-[44px] min-w-[44px]',
+    'inline-flex items-center justify-center rounded-xl border border-border bg-surface text-text-primary hover:border-primary/45 hover:text-primary transition-colors min-h-12 min-w-12',
 } as const;
 
 export const INPUT_STYLES = {
   base:
-    'w-full rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] px-3.5 py-2.5 min-h-[44px] text-sm text-[#263238] placeholder:text-[#4E5B61]/70 focus:border-[#075B45] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#075B45]/20 transition-colors',
+    'w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 min-h-12 text-base text-text-primary placeholder:text-text-secondary/70 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors',
   compact:
-    'w-full rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] px-3 py-2 text-sm text-[#263238] placeholder:text-[#4E5B61]/70 focus:border-[#075B45] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#075B45]/20 transition-colors',
-  label: 'block text-xs font-semibold text-[#263238] mb-1.5',
-  hint: 'text-xs text-[#4E5B61] mt-1',
+    'w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 min-h-12 text-base text-text-primary placeholder:text-text-secondary/70 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors',
+  label: 'block text-sm font-semibold text-text-primary mb-1.5',
+  hint: 'text-xs text-text-secondary mt-1',
+  error: 'text-sm text-danger mt-1',
+  required: 'text-danger',
 } as const;
 
 export const SECTION_HEADING_STYLES = {
-  eyebrowDiamond: 'text-xs text-[#BD984B] leading-none',
-  title: 'text-lg sm:text-xl font-bold tracking-tight text-[#075B45]',
-  subtitle: 'text-xs sm:text-sm text-[#4E5B61]',
+  eyebrowDiamond: 'text-xs text-accent leading-none',
+  title: 'ds-h2 text-primary',
+  subtitle: 'text-sm text-text-secondary',
 } as const;
 
 export const STATUS_BADGES = {
-  approved: 'bg-[#075B45]/10 text-[#075B45] border border-[#075B45]/25',
-  pending: 'bg-[#BD984B]/15 text-[#755718] border border-[#BD984B]/45',
-  rejected: 'bg-red-50 text-red-800 border border-red-200',
-  featured: 'bg-[#075B45] text-[#FAF7F0] border border-[#BD984B]/60',
-  goldAccent: 'bg-[#FAF7F0] text-[#755718] border border-[#BD984B]/55',
+  approved: 'bg-primary/10 text-primary border border-primary/25',
+  pending: 'bg-accent/15 text-accent-ink border border-accent/45',
+  rejected: 'bg-danger-soft text-danger border border-danger/25',
+  featured: 'bg-primary text-bg border border-accent/60',
+  goldAccent: 'bg-bg text-accent-ink border border-accent/55',
 } as const;

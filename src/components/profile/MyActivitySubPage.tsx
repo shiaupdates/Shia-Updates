@@ -25,7 +25,7 @@ import type {
   PromotionalBanner,
   UserGeoLocation,
 } from '../../types';
-import { TRANSLATIONS } from '../../i18n/translations';
+import { TRANSLATIONS, interpolate } from '../../i18n/translations';
 import { classifyNotificationColor } from '../../utils/activityIndicator';
 import { formatReadableDate, getDistanceToEventKm } from '../../utils/formatters';
 import { isEventEnded, isEventExpiredForCleanup } from '../../utils/eventExpiry';
@@ -40,6 +40,7 @@ import { isPrivateEvent } from '../../utils/privateInvite';
 import { EventCard } from '../EventCard';
 import { InteqalCard, type InteqalStatusBadge } from '../InteqalViews';
 import { PeekCarousel } from '../PeekCarousel';
+import { Icon } from '../ui';
 
 export type MyActivityMainTab = 'my-events' | 'interested' | 'notifications';
 export type MyEventsFilter = 'added' | 'pending' | 'approved' | 'rejected';
@@ -100,58 +101,48 @@ function getCreatedMs(val: unknown): number {
 
 function buildInteqalCardMeta(
   item: InteqalAnnouncement,
+  lang: LanguageCode,
   isAdmin = false
 ): { statusBadge: InteqalStatusBadge; expiryLabel?: string } {
   const lifecycle = getInteqalLifecycleState(item);
   const expiryMs = getInteqalExpiryMs(item);
   const formattedExpiry =
     isAdmin && expiryMs !== null ? formatIstDateTimeLabel(expiryMs) : undefined;
+  const liveLabel = TRANSLATIONS[lang].inteqalForm.liveFor24hAfterJanaza;
 
   if (item.status === 'rejected' || item.moderationStatus === 'rejected') {
     return {
       statusBadge: { label: 'Rejected', tone: 'expired' },
-      expiryLabel: formattedExpiry
-        ? `Window ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+      expiryLabel: formattedExpiry ? `Window ${formattedExpiry}` : liveLabel,
     };
   }
   if (item.status === 'pending' || item.moderationStatus === 'pending') {
     return {
       statusBadge: { label: 'Pending', tone: 'upcoming' },
-      expiryLabel: formattedExpiry
-        ? `Visible until ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+      expiryLabel: formattedExpiry ? `Visible until ${formattedExpiry}` : liveLabel,
     };
   }
   if (lifecycle === 'upcoming') {
     return {
       statusBadge: { label: 'Upcoming', tone: 'upcoming' },
-      expiryLabel: formattedExpiry
-        ? `Visible until ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+      expiryLabel: formattedExpiry ? `Visible until ${formattedExpiry}` : liveLabel,
     };
   }
   if (lifecycle === 'active') {
     return {
       statusBadge: { label: 'Active · 24h Window', tone: 'active' },
-      expiryLabel: formattedExpiry
-        ? `Visible until ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+      expiryLabel: formattedExpiry ? `Visible until ${formattedExpiry}` : liveLabel,
     };
   }
   if (lifecycle === 'expired') {
     return {
       statusBadge: { label: 'Expired', tone: 'expired' },
-      expiryLabel: formattedExpiry
-        ? `Expired ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+      expiryLabel: formattedExpiry ? `Expired ${formattedExpiry}` : liveLabel,
     };
   }
   return {
     statusBadge: { label: 'Archived', tone: 'archived' },
-    expiryLabel: formattedExpiry
-      ? `Window ended ${formattedExpiry}`
-      : 'Janaza ke 24 ghante baad tak live',
+    expiryLabel: formattedExpiry ? `Window ended ${formattedExpiry}` : liveLabel,
   };
 }
 
@@ -369,8 +360,7 @@ export function MyActivitySubPage({
     } catch (err) {
       setRequestActionErrors((prev) => ({
         ...prev,
-        [req.id]:
-          err instanceof Error ? err.message : 'Jawab bhejne mein masla aaya.',
+        [req.id]: err instanceof Error ? err.message : t.activity.replyError,
       }));
     } finally {
       setBusyRequestId(null);
@@ -379,12 +369,14 @@ export function MyActivitySubPage({
 
   const getEventStatusLabel = (ev: CommunityEvent): string => {
     if (isPrivateEvent(ev)) {
-      if (ev.status === 'cancelled') return 'Khaas Dawat · Hidden';
+      if (ev.status === 'cancelled') return t.privateInvite.statusHidden;
       if (ev.status === 'draft') return t.statusLabels.draft;
-      if (ev.moderationStatus === 'pending') return 'Khaas Dawat · Pending';
-      if (ev.moderationStatus === 'rejected') return 'Khaas Dawat · Rejected';
-      if (ev.status === 'completed' || isEventEnded(ev, nowMs)) return `Khaas Dawat · ${t.organizer.past}`;
-      return 'Khaas Dawat · Live';
+      if (ev.moderationStatus === 'pending') return t.privateInvite.statusPending;
+      if (ev.moderationStatus === 'rejected') return t.privateInvite.statusRejected;
+      if (ev.status === 'completed' || isEventEnded(ev, nowMs)) {
+        return interpolate(t.privateInvite.statusPast, { past: t.organizer.past });
+      }
+      return t.privateInvite.statusLive;
     }
     if (ev.status === 'cancelled') return t.statusLabels.cancelled;
     if (ev.status === 'draft') return t.statusLabels.draft;
@@ -420,7 +412,7 @@ export function MyActivitySubPage({
   return (
     <div className="max-w-4xl mx-auto space-y-5">
       {/* Top Tabs inside My Activity: My Events | Interested | Notifications */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-[#F2ECE0] border border-[#BD984B]/35 rounded-xl w-full sm:w-auto sm:inline-flex">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-surface-subtle border border-accent/35 rounded-xl w-full sm:w-auto sm:inline-flex">
         {(
           [
             { id: 'my-events', label: t.myEvents.tabMyEvents, count: myEventsCounts.added },
@@ -438,18 +430,18 @@ export function MyActivitySubPage({
             onClick={() => setActiveTab(tab.id)}
             className={`min-h-[42px] px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap tabular-nums inline-flex items-center gap-1.5 ${
               activeTab === tab.id
-                ? 'bg-[#075B45] text-[#FAF7F0] shadow-xs border border-[#BD984B]/40'
-                : 'text-[#263238] hover:text-[#075B45]'
+                ? 'bg-primary text-bg shadow-xs border border-accent/40'
+                : 'text-text-primary hover:text-primary'
             }`}
           >
             <span>{tab.label}</span>
             {tab.id === 'notifications' ? (
               tab.count > 0 && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  className={`px-1.5 py-0.5 rounded-full text-xs font-bold ${
                     activeTab === tab.id
-                      ? 'bg-[#FAF7F0] text-[#075B45]'
-                      : 'bg-[#800020] text-white'
+                      ? 'bg-bg text-primary'
+                      : 'bg-maroon text-white'
                   }`}
                 >
                   {tab.count}
@@ -466,12 +458,12 @@ export function MyActivitySubPage({
       {activeTab === 'my-events' && (
         <div className="space-y-4">
           {!isSignedIn ? (
-            <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 text-center space-y-4 shadow-xs">
-              <p className="text-sm text-[#4E5B61]">{t.details.signInToRsvp}</p>
+            <div className="bg-surface rounded-3xl border border-accent/40 p-8 text-center space-y-4 shadow-xs">
+              <p className="text-sm text-text-secondary">{t.details.signInToRsvp}</p>
               <button
                 type="button"
                 onClick={onRequireSignIn}
-                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer"
               >
                 {t.actions.loginOrSignup}
               </button>
@@ -479,21 +471,23 @@ export function MyActivitySubPage({
           ) : (
             <>
               {showContactPrivacyNotice && (
-                <div className="rounded-2xl border border-[#BD984B]/55 bg-[#FCF9F1] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
+                <div className="rounded-2xl border border-accent/55 bg-surface-cream p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <Lock className="w-4 h-4 text-[#075B45] shrink-0 mt-0.5" />
-                    <div className="text-xs sm:text-sm text-[#263238] leading-relaxed">
-                      <span className="font-semibold text-[#075B45]">Contact Privacy Update: </span>
-                      Purani listings ka contact number ab default <span className="font-semibold">&ldquo;Chhupa hua&rdquo;</span> set kar diya gaya hai. Aap apni listing ko Edit karke ise badal sakte hain.
+                    <Icon icon={Lock} size="sm" className="text-primary mt-0.5" />
+                    <div className="text-xs sm:text-sm text-text-primary leading-relaxed">
+                      <span className="font-semibold text-primary">{t.contactPrivacy.privacyUpdateTitle}: </span>
+                      {t.contactPrivacy.legacyNoticeBannerPrefix}
+                      <span className="font-semibold">&ldquo;{t.contactPrivacy.hiddenLabel}&rdquo;</span>
+                      {t.contactPrivacy.legacyNoticeBannerSuffix}
                     </div>
                   </div>
                   {onDismissContactPrivacyNotice && (
                     <button
                       type="button"
                       onClick={onDismissContactPrivacyNotice}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-xs font-semibold hover:bg-[#054635] cursor-pointer whitespace-nowrap self-start sm:self-center shrink-0"
+                      className="min-h-12 px-3.5 py-1.5 rounded-xl bg-primary text-bg text-xs font-semibold hover:bg-primary-hover cursor-pointer whitespace-nowrap self-start sm:self-center shrink-0"
                     >
-                      Samajh gaya
+                      {t.contactPrivacy.gotIt}
                     </button>
                   )}
                 </div>
@@ -548,11 +542,11 @@ export function MyActivitySubPage({
                   const activeClasses =
                     card.tone === 'red'
                       ? 'bg-red-700 text-white border-red-700 shadow-sm'
-                      : 'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-sm';
+                      : 'bg-primary text-bg border-primary shadow-sm';
                   const idleClasses =
                     card.tone === 'red'
-                      ? 'bg-[#FFFDF8] text-[#263238] border-red-200 hover:border-red-400'
-                      : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/40 hover:border-[#075B45]/60';
+                      ? 'bg-surface text-text-primary border-red-200 hover:border-red-400'
+                      : 'bg-surface text-text-primary border-accent/40 hover:border-primary/60';
                   return (
                     <button
                       type="button"
@@ -572,8 +566,8 @@ export function MyActivitySubPage({
                               : card.tone === 'red'
                               ? 'text-red-700'
                               : card.tone === 'gold'
-                              ? 'text-[#8C6D27]'
-                              : 'text-[#075B45]'
+                              ? 'text-accent-ink'
+                              : 'text-primary'
                           }`}
                         >
                           {card.label}
@@ -585,8 +579,8 @@ export function MyActivitySubPage({
                               : card.tone === 'red'
                               ? 'text-red-600'
                               : card.tone === 'gold'
-                              ? 'text-[#BD984B]'
-                              : 'text-[#075B45]'
+                              ? 'text-accent'
+                              : 'text-primary'
                           }`}
                         />
                       </div>
@@ -595,8 +589,8 @@ export function MyActivitySubPage({
                           {card.count}
                         </span>
                         <span
-                          className={`text-[11px] truncate ${
-                            active ? 'text-white/80' : 'text-[#4E5B61]'
+                          className={`text-xs truncate ${
+                            active ? 'text-white/80' : 'text-text-secondary'
                           }`}
                         >
                           {card.subtitle}
@@ -611,10 +605,10 @@ export function MyActivitySubPage({
                 {activeMyEventsBucket.events.length === 0 &&
                 activeMyEventsBucket.inteqal.length === 0 &&
                 !(myEventsFilter === 'pending' && userBanners.some((b) => b.status === 'pending')) ? (
-                  <p className="py-2 text-sm text-[#4E5B61]">
+                  <p className="py-2 text-sm text-text-secondary">
                     {myEventsFilter === 'added'
-                      ? 'Aapne abhi tak koi listing add nahi ki hai.'
-                      : `Koi ${myEventsFilter} listing nahi hai.`}
+                      ? t.activity.emptyListings
+                      : interpolate(t.activity.emptyFilteredListings, { filter: myEventsFilter })}
                   </p>
                 ) : (
                   <div className="space-y-4">
@@ -629,21 +623,20 @@ export function MyActivitySubPage({
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-red-700">Rejected</span>
-                            <span className="text-xs text-[#4E5B61]">·</span>
-                            <span className="text-sm font-semibold text-[#263238] truncate">
+                            <span className="text-xs text-text-secondary">·</span>
+                            <span className="text-sm font-semibold text-text-primary truncate">
                               {ev.title}
                             </span>
                           </div>
                           <p className="text-xs text-red-800 break-words">
                             Reason:{' '}
-                            {ev.rejectionReason?.trim() ||
-                              'Listing admin guidelines ke mutabik nahi thi.'}
+                            {ev.rejectionReason?.trim() || t.activity.defaultRejectionReason}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => onSelectEvent(ev)}
-                          className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer self-start sm:self-auto"
+                          className="shrink-0 min-h-12 px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer self-start sm:self-auto"
                         >
                           Details
                         </button>
@@ -660,22 +653,21 @@ export function MyActivitySubPage({
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-red-700">Rejected</span>
-                            <span className="text-xs text-[#4E5B61]">·</span>
-                            <span className="text-sm font-semibold text-[#263238] truncate">
+                            <span className="text-xs text-text-secondary">·</span>
+                            <span className="text-sm font-semibold text-text-primary truncate">
                               Inteqal: {item.deceasedName}
                             </span>
                           </div>
                           <p className="text-xs text-red-800 break-words">
                             Reason:{' '}
-                            {item.rejectionReason?.trim() ||
-                              'Listing admin guidelines ke mutabik nahi thi.'}
+                            {item.rejectionReason?.trim() || t.activity.defaultRejectionReason}
                           </p>
                         </div>
                         {onSelectInteqal && (
                           <button
                             type="button"
                             onClick={() => onSelectInteqal(item)}
-                            className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer self-start sm:self-auto"
+                            className="shrink-0 min-h-12 px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer self-start sm:self-auto"
                           >
                             Details
                           </button>
@@ -691,17 +683,17 @@ export function MyActivitySubPage({
                           .map((b) => (
                             <div
                               key={b.id}
-                              className="p-4 rounded-2xl bg-[#FFFDF8] border border-[#BD984B]/40 flex items-center justify-between gap-3"
+                              className="p-4 rounded-2xl bg-surface border border-accent/40 flex items-center justify-between gap-3"
                             >
                               <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#263238] truncate">
+                                <div className="text-sm font-semibold text-text-primary truncate">
                                   {b.title}
                                 </div>
-                                <div className="text-xs text-[#4E5B61] truncate">
+                                <div className="text-xs text-text-secondary truncate">
                                   {b.businessName || b.city} · {t.statusLabels.pending}
                                 </div>
                               </div>
-                              <Clock className="w-4 h-4 text-[#BD984B] shrink-0" />
+                              <Icon icon={Clock} size="sm" className="text-accent" />
                             </div>
                           ))}
                       </div>
@@ -709,7 +701,7 @@ export function MyActivitySubPage({
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {activeMyEventsBucket.inteqal.map((item) => {
-                      const meta = buildInteqalCardMeta(item, isAdmin);
+                      const meta = buildInteqalCardMeta(item, lang, isAdmin);
                       return (
                         <InteqalCard
                           key={item.id}
@@ -770,12 +762,12 @@ export function MyActivitySubPage({
       {activeTab === 'interested' && (
         <div className="space-y-4">
           {!isSignedIn ? (
-            <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-8 text-center space-y-4 shadow-xs">
-              <p className="text-sm text-[#4E5B61]">{t.details.signInToRsvp}</p>
+            <div className="bg-surface rounded-3xl border border-accent/40 p-8 text-center space-y-4 shadow-xs">
+              <p className="text-sm text-text-secondary">{t.details.signInToRsvp}</p>
               <button
                 type="button"
                 onClick={onRequireSignIn}
-                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer"
+                className="min-h-[44px] px-6 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer"
               >
                 {t.actions.loginOrSignup}
               </button>
@@ -836,8 +828,8 @@ export function MyActivitySubPage({
                       }}
                       className={`w-full h-full min-h-[96px] rounded-2xl border p-4 text-left flex flex-col justify-between gap-2 cursor-pointer transition-all ${
                         active
-                          ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45] shadow-sm'
-                          : 'bg-[#FFFDF8] text-[#263238] border-[#BD984B]/40 hover:border-[#075B45]/60'
+                          ? 'bg-primary text-bg border-primary shadow-sm'
+                          : 'bg-surface text-text-primary border-accent/40 hover:border-primary/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
@@ -846,10 +838,10 @@ export function MyActivitySubPage({
                             active
                               ? 'text-white/90'
                               : card.tone === 'gold'
-                              ? 'text-[#8C6D27]'
+                              ? 'text-accent-ink'
                               : card.tone === 'slate'
-                              ? 'text-[#4E5B61]'
-                              : 'text-[#075B45]'
+                              ? 'text-text-secondary'
+                              : 'text-primary'
                           }`}
                         >
                           {card.label}
@@ -859,10 +851,10 @@ export function MyActivitySubPage({
                             active
                               ? 'text-white'
                               : card.tone === 'gold'
-                              ? 'text-[#BD984B]'
+                              ? 'text-accent'
                               : card.tone === 'slate'
-                              ? 'text-[#4E5B61]'
-                              : 'text-[#075B45]'
+                              ? 'text-text-secondary'
+                              : 'text-primary'
                           }`}
                         />
                       </div>
@@ -871,8 +863,8 @@ export function MyActivitySubPage({
                           {card.count}
                         </span>
                         <span
-                          className={`text-[11px] truncate ${
-                            active ? 'text-white/80' : 'text-[#4E5B61]'
+                          className={`text-xs truncate ${
+                            active ? 'text-white/80' : 'text-text-secondary'
                           }`}
                         >
                           {card.subtitle}
@@ -885,10 +877,10 @@ export function MyActivitySubPage({
 
               <div ref={interestedListRef}>
                 {activeInterestedList.length === 0 ? (
-                  <p className="py-2 text-sm text-[#4E5B61]">
+                  <p className="py-2 text-sm text-text-secondary">
                     {interestedFilter === 'all'
-                      ? 'Aapne abhi tak kisi event par Yes, Maybe ya No nahi dabaya hai.'
-                      : 'Is filter ke liye koi event nahi mila.'}
+                      ? t.activity.emptyRsvp
+                      : t.activity.emptyFilteredRsvp}
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -932,21 +924,21 @@ export function MyActivitySubPage({
         <div className="space-y-4">
           {isSignedIn &&
             (incomingContactRequests.length > 0 || outgoingContactRequests.length > 0) && (
-              <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 shadow-xs overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-[#BD984B]/20 bg-[#FAF7F0] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#075B45]">
-                    <MessageSquare className="w-4 h-4 shrink-0" />
-                    <span>Sampark Requests Inbox</span>
+              <div className="bg-surface rounded-3xl border border-accent/40 shadow-xs overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-accent/20 bg-bg flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-primary">
+                    <Icon icon={MessageSquare} size="sm" />
+                    <span>{t.activity.inboxHeading}</span>
                   </div>
                   {pendingIncomingRequestsCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#075B45] text-[#FAF7F0] text-[11px] font-semibold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-primary text-bg text-xs font-semibold tabular-nums">
                       {pendingIncomingRequestsCount} pending
                     </span>
                   )}
                 </div>
 
                 {incomingContactRequests.length > 0 && (
-                  <div className="divide-y divide-[#BD984B]/20">
+                  <div className="divide-y divide-accent/20">
                     {incomingContactRequests.map((req) => {
                       const isPending = req.status === 'pending';
                       const isBusy = busyRequestId === req.id;
@@ -955,15 +947,15 @@ export function MyActivitySubPage({
                         <div key={req.id} className="p-4 sm:p-5 space-y-3">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0 space-y-0.5">
-                              <div className="text-sm font-bold text-[#263238] break-words">
+                              <div className="text-sm font-bold text-text-primary break-words">
                                 {req.requesterName}
                               </div>
-                              <div className="text-xs text-[#4E5B61] truncate">
-                                Listing: <span className="font-medium text-[#075B45]">{req.targetTitle}</span>
+                              <div className="text-xs text-text-secondary truncate">
+                                Listing: <span className="font-medium text-primary">{req.targetTitle}</span>
                               </div>
                             </div>
                             <span
-                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap border ${
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap border ${
                                 req.status === 'replied'
                                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                   : req.status === 'declined'
@@ -981,13 +973,13 @@ export function MyActivitySubPage({
                             </span>
                           </div>
 
-                          <p className="text-xs sm:text-sm text-[#263238] bg-[#FAF7F0] border border-[#BD984B]/25 rounded-xl p-3 break-words">
+                          <p className="text-xs sm:text-sm text-text-primary bg-bg border border-accent/25 rounded-xl p-3 break-words">
                             &ldquo;{req.message}&rdquo;
                           </p>
 
                           {req.replyMessage && (
-                            <div className="text-xs text-[#4E5B61] px-1">
-                              <span className="font-semibold text-[#263238]">Aapka jawab: </span>
+                            <div className="text-xs text-text-secondary px-1">
+                              <span className="font-semibold text-text-primary">{t.activity.yourReplyLabel} </span>
                               {req.replyMessage}
                             </div>
                           )}
@@ -1004,8 +996,8 @@ export function MyActivitySubPage({
                                     [req.id]: e.target.value,
                                   }))
                                 }
-                                placeholder="Apna chhota jawab likhein (optional)..."
-                                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#BD984B]/40 text-xs sm:text-sm text-[#263238] focus:outline-none focus:ring-2 focus:ring-[#075B45]"
+                                placeholder={t.activity.replyPlaceholder}
+                                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-accent/40 text-base sm:text-base text-text-primary focus:outline-none focus:ring-2 focus:ring-primary min-h-12"
                               />
                               {actionErr && (
                                 <p className="text-xs font-medium text-red-700">{actionErr}</p>
@@ -1015,19 +1007,19 @@ export function MyActivitySubPage({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleContactReply(req, 'reply_share')}
-                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#075B45] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
-                                  <Phone className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Jawab dein &amp; Number Share karein</span>
+                                  <Icon icon={Phone} size="sm" />
+                                  <span>{t.activity.replyAndShare}</span>
                                 </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleContactReply(req, 'reply_only')}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#075B45]/40 bg-white hover:bg-[#FAF7F0] text-[#075B45] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-primary/40 bg-white hover:bg-bg text-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                 >
-                                  <Send className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Sirf Jawab dein</span>
+                                  <Icon icon={Send} size="sm" />
+                                  <span>{t.activity.replyOnly}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1035,7 +1027,7 @@ export function MyActivitySubPage({
                                   onClick={() => void handleContactReply(req, 'decline')}
                                   className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium cursor-pointer disabled:opacity-50"
                                 >
-                                  Mana karein
+                                  {t.activity.decline}
                                 </button>
                               </div>
                             </div>
@@ -1047,38 +1039,40 @@ export function MyActivitySubPage({
                 )}
 
                 {outgoingContactRequests.length > 0 && (
-                  <div className="border-t border-[#BD984B]/25 divide-y divide-[#BD984B]/15 bg-[#FAF7F0]/45">
-                    <div className="px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-[#4E5B61]">
-                      Aapki Bheji Hui Requests
+                  <div className="border-t border-accent/25 divide-y divide-accent/15 bg-bg/45">
+                    <div className="px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                      {t.activity.sentRequestsHeading}
                     </div>
                     {outgoingContactRequests.map((req) => (
                       <div key={req.id} className="px-5 py-3.5 space-y-1.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#263238] break-words">
+                          <span className="font-semibold text-text-primary break-words">
                             {req.targetTitle}
                           </span>
                           {req.contactShared && req.sharedContactNumber ? (
                             <a
                               href={`tel:${req.sharedContactNumber}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#075B45] text-white font-semibold tabular-nums hover:bg-[#054635]"
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-primary text-white font-semibold tabular-nums hover:bg-primary-hover"
                             >
-                              <Phone className="w-3 h-3 shrink-0" />
+                              <Icon icon={Phone} size="sm" />
                               <span>{req.sharedContactNumber}</span>
                             </a>
                           ) : (
-                            <span className="text-[11px] font-semibold text-[#755718]">
+                            <span className="text-xs font-semibold text-accent-ink">
                               {req.status === 'replied'
-                                ? 'Jawab mila'
+                                ? t.contactPrivacy.repliedBadge
                                 : req.status === 'declined'
-                                ? 'Number share nahi hua'
-                                : 'Organizer ke jawab ka intezar'}
+                                ? t.contactPrivacy.notSharedBadge
+                                : t.contactPrivacy.waitingReplyBadge}
                             </span>
                           )}
                         </div>
-                        <p className="text-[#4E5B61]">Aapka message: &ldquo;{req.message}&rdquo;</p>
+                        <p className="text-text-secondary">
+                          {t.contactPrivacy.yourMessageLabel} &ldquo;{req.message}&rdquo;
+                        </p>
                         {req.replyMessage && (
-                          <div className="p-2.5 rounded-xl bg-white border border-[#BD984B]/25 text-[#263238]">
-                            <span className="font-semibold">Organizer jawab: </span>
+                          <div className="p-2.5 rounded-xl bg-white border border-accent/25 text-text-primary">
+                            <span className="font-semibold">{t.contactPrivacy.organizerReplyLabel} </span>
                             {req.replyMessage}
                           </div>
                         )}
@@ -1089,24 +1083,24 @@ export function MyActivitySubPage({
               </div>
             )}
 
-          <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 shadow-xs overflow-hidden">
+          <div className="bg-surface rounded-3xl border border-accent/40 shadow-xs overflow-hidden">
             {/* 2-Hour Event Reminder Switch */}
-            <div className="px-5 py-4 border-b border-[#BD984B]/20 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-accent/20 flex items-center justify-between gap-3">
               <div className="min-w-0 flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#075B45] shrink-0 mt-0.5" />
+                <Icon icon={Clock} size="sm" className="text-primary mt-0.5" />
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-[#263238]">
+                    <span className="text-sm font-semibold text-text-primary">
                       Event Reminders (2 hours before)
                     </span>
                     {scheduledReminderCount > 0 && (
-                      <span className="text-xs font-semibold text-[#075B45] tabular-nums">
+                      <span className="text-xs font-semibold text-primary tabular-nums">
                         · {scheduledReminderCount} active
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#4E5B61] leading-snug">
-                    Yes ya Maybe karne par event shuru hone se 2 ghante pehle reminder aayega.
+                  <p className="text-xs text-text-secondary leading-snug">
+                    {t.activity.reminderHint}
                   </p>
                 </div>
               </div>
@@ -1120,8 +1114,8 @@ export function MyActivitySubPage({
                 onClick={() => void handleToggleRemindersClick()}
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-60 ${
                   eventRemindersEnabled
-                    ? 'bg-[#075B45] border-[#075B45]'
-                    : 'bg-[#D6CFC0] border-[#BD984B]/40'
+                    ? 'bg-primary border-primary'
+                    : 'bg-border-warm border-accent/40'
                 }`}
               >
                 <span
@@ -1133,9 +1127,9 @@ export function MyActivitySubPage({
             </div>
 
             {/* Mark all as read bar */}
-            <div className="px-5 py-3 border-b border-[#BD984B]/20 bg-[#FAF7F0] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#4E5B61]">
-                <Bell className="w-3.5 h-3.5 text-[#075B45]" />
+            <div className="px-5 py-3 border-b border-accent/20 bg-bg flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-text-secondary">
+                <Icon icon={Bell} size="sm" className="text-primary" />
                 <span>
                   {unreadNotifications.length > 0
                     ? `${unreadNotifications.length} unread · ${notifications.length} total`
@@ -1148,24 +1142,24 @@ export function MyActivitySubPage({
                   data-compact-icon="true"
                   disabled={unreadNotifications.length === 0}
                   onClick={onMarkAllNotificationsRead}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B45] hover:underline cursor-pointer disabled:opacity-45 disabled:cursor-default"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer disabled:opacity-45 disabled:cursor-default"
                 >
-                  <CheckCheck className="w-3.5 h-3.5" />
+                  <Icon icon={CheckCheck} size="sm" />
                   <span>Mark all as read</span>
                 </button>
               )}
             </div>
 
             {!isSignedIn && (
-              <div className="px-5 py-3 border-b border-[#BD984B]/20 flex items-center justify-between gap-2 bg-[#FFFDF8]">
-                <span className="text-xs text-[#4E5B61]">
-                  Account alerts sync karne ke liye sign in karein.
+              <div className="px-5 py-3 border-b border-accent/20 flex items-center justify-between gap-2 bg-surface">
+                <span className="text-xs text-text-secondary">
+                  {t.activity.signInNotificationsHint}
                 </span>
                 <button
                   type="button"
                   data-compact-icon="true"
                   onClick={onSignInOrPrompt(onRequireSignIn)}
-                  className="text-xs font-semibold text-[#075B45] hover:underline cursor-pointer shrink-0"
+                  className="text-xs font-semibold text-primary hover:underline cursor-pointer shrink-0"
                 >
                   Sign In
                 </button>
@@ -1173,11 +1167,11 @@ export function MyActivitySubPage({
             )}
 
             {notifications.length === 0 ? (
-              <div className="px-5 py-10 text-center text-sm text-[#4E5B61]">
-                Abhi koi notification nahi hai.
+              <div className="px-5 py-10 text-center text-sm text-text-secondary">
+                {t.activity.emptyNotifications}
               </div>
             ) : (
-              <div className="divide-y divide-[#BD984B]/20">
+              <div className="divide-y divide-accent/20">
                 {notifications.map((n) => {
                   const isRead = readNotificationIds.has(n.id);
                   const dotColor = classifyNotificationColor(n);
@@ -1185,7 +1179,7 @@ export function MyActivitySubPage({
                     dotColor === 'red'
                       ? 'bg-red-500'
                       : dotColor === 'maroon'
-                      ? 'bg-[#800020]'
+                      ? 'bg-maroon'
                       : 'bg-emerald-600';
 
                   return (
@@ -1200,46 +1194,46 @@ export function MyActivitySubPage({
                         }
                       }}
                       className={`w-full px-5 py-4 text-left transition-colors cursor-pointer flex items-start gap-3 ${
-                        isRead ? 'bg-[#FFFDF8] opacity-80' : 'bg-[#FAF7F0] hover:bg-[#F3EDE0]'
+                        isRead ? 'bg-surface opacity-80' : 'bg-bg hover:bg-surface-subtle'
                       }`}
                     >
                       <span
                         className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${
-                          isRead ? 'bg-[#BD984B]/35' : dotClass
+                          isRead ? 'bg-accent/35' : dotClass
                         }`}
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[#075B45] truncate">
+                          <span className="font-semibold text-primary truncate">
                             {n.type === 'reminder'
                               ? `Reminder · ${n.city || 'Upcoming Event'}`
                               : n.type === 'contact_request'
-                              ? `Sampark · ${n.city || 'Direct Message'}`
+                              ? `${t.activity.contactNotifPrefix} · ${n.city || t.activity.directMessageFallback}`
                               : n.city || 'Community Update'}
                           </span>
                           <span
                             className={`shrink-0 font-semibold ${
                               isRead
-                                ? 'text-[#4E5B61]'
+                                ? 'text-text-secondary'
                                 : dotColor === 'red'
                                 ? 'text-red-700'
                                 : dotColor === 'maroon'
-                                ? 'text-[#800020]'
+                                ? 'text-maroon'
                                 : 'text-emerald-700'
                             }`}
                           >
                             {isRead ? 'Read' : 'New'}
                           </span>
                         </div>
-                        <div className="text-sm font-semibold text-[#263238] break-words">
+                        <div className="text-sm font-semibold text-text-primary break-words">
                           {n.title}
                         </div>
-                        <p className="text-xs text-[#4E5B61] leading-relaxed break-words">
+                        <p className="text-xs text-text-secondary leading-relaxed break-words">
                           {n.message}
                         </p>
                         {typeof n.createdAt === 'string' && n.createdAt.length >= 10 && (
-                          <div className="text-[11px] text-[#4E5B61]/80">
+                          <div className="text-xs text-text-secondary/80">
                             {formatReadableDate(n.createdAt.slice(0, 10), lang)}
                           </div>
                         )}

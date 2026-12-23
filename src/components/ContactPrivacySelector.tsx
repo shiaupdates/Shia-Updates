@@ -1,5 +1,7 @@
 import { AlertTriangle, Check, Eye, EyeOff, Users } from 'lucide-react';
 import type { AudienceType, ContactVisibility, LanguageCode } from '../types';
+import { getTranslations } from '../i18n/translations';
+import { Icon } from './ui';
 
 export function ContactPrivacySelector({
   value,
@@ -16,6 +18,7 @@ export function ContactPrivacySelector({
   lang?: LanguageCode;
   isInteqal?: boolean;
 }) {
+  const t = getTranslations(lang);
   const isWomenOrBoth = audienceType === 'women' || audienceType === 'both';
 
   const options: Array<{
@@ -26,51 +29,47 @@ export function ContactPrivacySelector({
   }> = [
     {
       id: 'hidden',
-      title: lang === 'hi' ? 'छुपा हुआ' : 'Chhupa hua',
-      subtitle:
-        'Number card aur detail page par nahi dikhega. Log "Sampark karein" se message bhej sakenge.',
+      title: t.contactPrivacy.hiddenLabel,
+      subtitle: t.contactPrivacy.hiddenSubtitle,
       icon: EyeOff,
     },
     {
       id: 'yes_attendees',
-      title:
-        lang === 'hi'
-          ? 'सिर्फ Yes दबाने वालों को'
-          : 'Sirf Yes dabane walon ko',
+      title: t.contactPrivacy.yesAttendeesLabel,
       subtitle: isInteqal
-        ? 'Sirf un users ko dikhega jinhone Yes/confirm kiya ho, baaki "Sampark karein" use karenge.'
-        : 'Sirf wahi login users number dekh sakenge jinhone is event par "Yes" dabaya ho.',
+        ? t.contactPrivacy.yesAttendeesSubtitleInteqal
+        : t.contactPrivacy.yesAttendeesSubtitleEvent,
       icon: Users,
     },
     {
       id: 'public',
-      title: lang === 'hi' ? 'सबको दिखे' : 'Sabko dikhe',
-      subtitle: 'Login kiye hue sabhi users contact number dekh sakenge.',
+      title: t.contactPrivacy.publicLabel,
+      subtitle: t.contactPrivacy.publicSubtitle,
       icon: Eye,
     },
   ];
 
   const activeBorder = sober
-    ? 'border-[#1F2937] bg-slate-100/90 text-[#111827] ring-1 ring-[#1F2937]'
-    : 'border-[#075B45] bg-[#075B45]/8 text-[#075B45] ring-1 ring-[#075B45]';
+    ? 'border-mourning bg-slate-100/90 text-mourning-deep ring-1 ring-mourning'
+    : 'border-primary bg-primary/8 text-primary ring-1 ring-primary';
 
   const idleBorder = sober
-    ? 'border-slate-300 bg-white text-[#263238] hover:border-slate-400'
-    : 'border-[#BD984B]/35 bg-white text-[#263238] hover:border-[#075B45]/50';
+    ? 'border-slate-300 bg-white text-text-primary hover:border-slate-400'
+    : 'border-accent/35 bg-white text-text-primary hover:border-primary/50';
 
   const radioActive = sober
-    ? 'bg-[#1F2937] border-[#1F2937] text-white'
-    : 'bg-[#075B45] border-[#075B45] text-white';
+    ? 'bg-mourning border-mourning text-white'
+    : 'bg-primary border-primary text-white';
 
   return (
     <div className="space-y-2 pt-1">
-      <label className="block text-sm font-medium text-[#263238]">
-        Number kaun dekh sakta hai?
+      <label className="block text-sm font-medium text-text-primary">
+        {t.contactPrivacy.questionLabel}
       </label>
 
-      <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Number kaun dekh sakta hai?">
+      <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label={t.contactPrivacy.questionLabel}>
         {options.map((opt) => {
-          const Icon = opt.icon;
+          const OptIcon = opt.icon;
           const selected = value === opt.id;
           return (
             <button
@@ -79,7 +78,7 @@ export function ContactPrivacySelector({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(opt.id)}
-              className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 min-h-[48px] ${
+              className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 min-h-12 ${
                 selected ? activeBorder : idleBorder
               }`}
             >
@@ -90,26 +89,26 @@ export function ContactPrivacySelector({
                     : 'border-slate-300 bg-white text-transparent'
                 }`}
               >
-                <Check className="w-3 h-3" />
+                <Icon icon={Check} size="sm" />
               </span>
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 text-sm font-semibold leading-snug">
-                  <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  <Icon icon={OptIcon} size="sm" className="opacity-80" />
                   <span>{opt.title}</span>
                   {opt.id === 'hidden' && (
                     <span
-                      className={`ml-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
+                      className={`ml-1 text-xs font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
                         sober
                           ? 'bg-slate-200 text-slate-700'
-                          : 'bg-[#FAF7F0] text-[#755718] border border-[#BD984B]/30'
+                          : 'bg-bg text-accent-ink border border-accent/30'
                       }`}
                     >
-                      Default
+                      {t.contactPrivacy.defaultBadge}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#4E5B61] leading-relaxed mt-0.5">
+                <p className="text-xs text-text-secondary leading-relaxed mt-0.5">
                   {opt.subtitle}
                 </p>
               </div>
@@ -127,12 +126,12 @@ export function ContactPrivacySelector({
               : 'bg-amber-50/75 border-amber-200 text-amber-900'
           }`}
         >
-          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <Icon icon={AlertTriangle} size="sm" className="text-amber-700 mt-0.5" />
           <div>
-            <span className="font-semibold">Ye number sabhi users ko dikhega.</span>
+            <span className="font-semibold">{t.contactPrivacy.publicWarningTitle}</span>
             {isWomenOrBoth && (
               <span className="block mt-0.5">
-                Women aur Both events mein suraksha ke liye &ldquo;Chhupa hua&rdquo; ya &ldquo;Sirf Yes dabane walon ko&rdquo; chunna behtar hai.
+                {t.contactPrivacy.publicWarningWomenBoth}
               </span>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -88,9 +88,26 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { resolveEffectiveAdminRole } from '../data/adminSeedData';
 import {
   addDaysToDateStr,
+  formatReadableDate,
   getTodayDateStr,
-  sanitizeExternalBannerUrl,
 } from '../utils/formatters';
+import {
+  ALL_CITIES_VALUE,
+  calculatePromotionPriceInr,
+  computePromotionEndDate,
+  getEffectiveBannerStatus,
+  isValidPhone10Digits,
+  normalizeDurationOption,
+  normalizePhone10Digits,
+  PROMOTION_BANNER_MAX_BYTES,
+  PROMOTION_BRAND_MAX_LEN,
+  PROMOTION_DURATION_OPTIONS,
+  PROMOTION_TAGLINE_MAX_LEN,
+  resolveBannerBrandName,
+  resolveBannerImageSrc,
+  resolveBannerTagline,
+  sanitizeHttpsPromotionUrl,
+} from '../utils/promotionHelpers';
 import { isEventEnded } from '../utils/eventExpiry';
 import { getIstTodayDateStr } from '../utils/eventDateValidation';
 import {
@@ -104,6 +121,7 @@ import {
   resolveInteqalCardImage,
 } from '../utils/deceasedPerson';
 import {
+  fetchListingPrivateContact,
   fetchPrivateContactsMap,
   migrateLegacyListingsContactPrivacy,
 } from '../services/firestoreService';
@@ -153,6 +171,8 @@ import {
   type FullAdminSection,
 } from './admin/AdminShared';
 import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
+import { SponsoredBannerCard } from './SponsoredBannerCard';
+import { Badge, Button, Card, Heading, Icon, Text } from './ui';
 
 export type AdminSection =
   | FullAdminSection
@@ -205,6 +225,9 @@ interface AdminDashboardProps {
   shiaOccasionOverrides?: ShiaOccasionItem[];
   appSettings: AppSettings | null;
   initialSection?: AdminSection;
+  onActiveSectionChange?: (section: AdminSection) => void;
+  truncatedCollections?: Array<{ key: string; label: string; limit: number }>;
+  onLoadMoreCollection?: (key: string) => void;
   // Extended Worldwide Admin Datasets
   organizers?: OrganizerProfile[];
   preachers?: PreacherProfile[];
@@ -268,19 +291,32 @@ interface AdminDashboardProps {
         | 'status'
         | 'startDate'
         | 'endDate'
+        | 'durationDays'
+        | 'city'
         | 'placement'
         | 'linkUrl'
         | 'title'
         | 'subtitle'
+        | 'tagline'
         | 'businessName'
         | 'imageUrl'
         | 'mobileImageUrl'
         | 'desktopImageUrl'
+        | 'priceInr'
+        | 'paymentStatus'
+        | 'paymentReference'
+        | 'adminNote'
+        | 'rejectionReason'
       >
-    >
+    > & {
+      contactPhone?: string;
+      ownerUid?: string;
+    }
   ) => Promise<void>;
   onCreateCommunityBanner: (
-    input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'>
+    input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'> & {
+      contactPhone?: string;
+    }
   ) => Promise<void>;
   onDeleteBanner: (bannerId: string) => Promise<void>;
   onUpdateUserRole: (uid: string, role: UserProfile['role'], isActive: boolean) => Promise<void>;
@@ -338,7 +374,10 @@ interface AdminDashboardProps {
   ) => Promise<void>;
   onUpdateBusinessStatus?: (business: BusinessProfile, status: BusinessStatus) => Promise<void>;
   onSaveBusinessPromotion?: (
-    input: Omit<BusinessPromotionListing, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    input: Omit<BusinessPromotionListing, 'id' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+      contactPhone?: string;
+    }
   ) => Promise<void>;
   onUpdateBusinessPromotionStatus?: (
     promotion: BusinessPromotionListing,
@@ -453,6 +492,9 @@ export function AdminDashboard({
   shiaOccasionOverrides = [],
   appSettings,
   initialSection = 'overview',
+  onActiveSectionChange,
+  truncatedCollections = [],
+  onLoadMoreCollection,
   organizers = [],
   preachers = [],
   worldwideLocations = [],
@@ -588,26 +630,102 @@ export function AdminDashboard({
     };
   }, [inteqalAnnouncements]);
 
-  // Banner composer state (1080x1080 1:1 Mobile + optional 2:1 Desktop)
-  const [bannerTitle, setBannerTitle] = useState('');
-  const [bannerSubtitle, setBannerSubtitle] = useState('');
-  const [bannerBusinessName, setBannerBusinessName] = useState('');
-  const [bannerType, setBannerType] = useState<'community' | 'announcement' | 'sponsored'>('sponsored');
+  // Banner composer state (exact 8 user fields + Admin extras)
+  const [bannerStatusFilter, setBannerStatusFilter] = useState<'all' | 'active' | 'pending' | 'expired'>('all');
+  const [bannerBrandName, setBannerBrandName] = useState('');
+  const [bannerTagline, setBannerTagline] = useState('');
   const [bannerCity, setBannerCity] = useState(cities[0]?.name || 'Mumbai');
+  const [bannerStartDate, setBannerStartDate] = useState(todayStr);
+  const [bannerDurationDays, setBannerDurationDays] = useState<number>(7);
+  const [bannerContactPhone, setBannerContactPhone] = useState('');
   const [bannerLinkUrl, setBannerLinkUrl] = useState('');
   const [bannerLinkError, setBannerLinkError] = useState<string | null>(null);
   const [bannerMobileImage, setBannerMobileImage] = useState('');
-  const [bannerDesktopImage, setBannerDesktopImage] = useState('');
   const [bannerImageError, setBannerImageError] = useState<string | null>(null);
+  const [bannerPaymentStatus, setBannerPaymentStatus] = useState<NonNullable<PromotionalBanner['paymentStatus']>>('exempt');
+  const [bannerPaymentRef, setBannerPaymentRef] = useState('');
+  const [bannerAdminNote, setBannerAdminNote] = useState('');
+  const [bannerContactsMap, setBannerContactsMap] = useState<Record<string, string>>({});
+
   const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
-  const [editingBannerTitle, setEditingBannerTitle] = useState('');
-  const [editingBannerSubtitle, setEditingBannerSubtitle] = useState('');
-  const [editingBannerBusinessName, setEditingBannerBusinessName] = useState('');
+  const [editingBannerBrandName, setEditingBannerBrandName] = useState('');
+  const [editingBannerTagline, setEditingBannerTagline] = useState('');
   const [editingBannerLinkValue, setEditingBannerLinkValue] = useState('');
+  const [editingBannerCity, setEditingBannerCity] = useState('Mumbai');
+  const [editingBannerStartDate, setEditingBannerStartDate] = useState(todayStr);
+  const [editingBannerDurationDays, setEditingBannerDurationDays] = useState<number>(7);
+  const [editingBannerContactPhone, setEditingBannerContactPhone] = useState('');
   const [editingBannerMobileImage, setEditingBannerMobileImage] = useState('');
-  const [editingBannerDesktopImage, setEditingBannerDesktopImage] = useState('');
+  const [editingBannerStatus, setEditingBannerStatus] = useState<PromotionalBanner['status']>('active');
+  const [editingBannerPaymentStatus, setEditingBannerPaymentStatus] = useState<NonNullable<PromotionalBanner['paymentStatus']>>('pending');
+  const [editingBannerPaymentRef, setEditingBannerPaymentRef] = useState('');
+  const [editingBannerAdminNote, setEditingBannerAdminNote] = useState('');
+  const [editingBannerRejectionReason, setEditingBannerRejectionReason] = useState('');
   const [editingBannerError, setEditingBannerError] = useState<string | null>(null);
   const [savingBannerEdit, setSavingBannerEdit] = useState(false);
+  const [bannerFormSuccess, setBannerFormSuccess] = useState<string | null>(null);
+  const [previewingBannerId, setPreviewingBannerId] = useState<string | null>(null);
+  const [deletingBannerId, setDeletingBannerId] = useState<string | null>(null);
+  const [deletingBannerBusy, setDeletingBannerBusy] = useState(false);
+
+  const syncedExpiredBannerIdsRef = useRef<Set<string>>(new Set());
+
+  // Automatically sync expired banners in Firestore (stored status -> 'expired')
+  useEffect(() => {
+    const overdue = banners.filter(
+      (b) =>
+        b.endDate &&
+        b.endDate < todayStr &&
+        b.status !== 'expired' &&
+        b.status !== 'rejected' &&
+        !syncedExpiredBannerIdsRef.current.has(b.id)
+    );
+    if (overdue.length === 0) return;
+    for (const b of overdue) {
+      syncedExpiredBannerIdsRef.current.add(b.id);
+      void onUpdateBanner(b.id, { status: 'expired' });
+    }
+  }, [banners, todayStr, onUpdateBanner]);
+
+  // Fetch private contact phones for Admin Banners section (admin-only subcollection)
+  useEffect(() => {
+    if (section !== 'banners' || banners.length === 0) return;
+    let active = true;
+    const rows = banners.map((b) => ({
+      id: b.id,
+      legacyContact: b.contactDetails,
+    }));
+    void fetchPrivateContactsMap('banner', rows).then((map) => {
+      if (active) setBannerContactsMap(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, [section, banners]);
+
+  const activeBannerCityOptions = useMemo(() => {
+    const names = cities.filter((c) => c.isActive).map((c) => c.name);
+    if (!names.some((n) => n.toLowerCase() === 'mumbai')) names.unshift('Mumbai');
+    return names;
+  }, [cities]);
+
+  const bannerCounts = useMemo(() => {
+    let activeCount = 0;
+    let pendingCount = 0;
+    let expiredCount = 0;
+    for (const b of banners) {
+      const eff = getEffectiveBannerStatus(b, todayStr);
+      if (eff === 'active') activeCount += 1;
+      else if (eff === 'pending') pendingCount += 1;
+      else if (eff === 'expired') expiredCount += 1;
+    }
+    return { all: banners.length, active: activeCount, pending: pendingCount, expired: expiredCount };
+  }, [banners, todayStr]);
+
+  const filteredAdminBanners = useMemo(() => {
+    if (bannerStatusFilter === 'all') return banners;
+    return banners.filter((b) => getEffectiveBannerStatus(b, todayStr) === bannerStatusFilter);
+  }, [banners, bannerStatusFilter, todayStr]);
 
   // Date-range filtered public events for dashboard/reports when not 'all'
   const dateScopedEvents = useMemo(() => {
@@ -625,6 +743,11 @@ export function AdminDashboard({
       setSection('overview');
     }
   }, [canViewFinancials, section]);
+
+  // Notify parent of active Admin section so Firestore listeners lazy-load per section
+  useEffect(() => {
+    onActiveSectionChange?.(section);
+  }, [section, onActiveSectionChange]);
 
   const navigateTo = (next: AdminSection) => {
     if (!canViewFinancials && FINANCIAL_ONLY_SECTIONS.has(next)) {
@@ -935,83 +1058,128 @@ export function AdminDashboard({
 
   const handleAddBannerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bannerTitle.trim()) return;
+    const cleanBrand = bannerBrandName.trim().slice(0, PROMOTION_BRAND_MAX_LEN);
     setBannerLinkError(null);
     setBannerImageError(null);
-    if (!bannerMobileImage) {
-      setBannerImageError('Please upload a 1:1 square mobile banner (1080×1080 WebP < 150 KB).');
+    setBannerFormSuccess(null);
+    if (!cleanBrand) {
+      setBannerImageError(t.ads.brandNameRequiredError);
       return;
     }
-    let normalizedLinkUrl: string | undefined;
-    if (bannerLinkUrl.trim()) {
-      const safe = sanitizeExternalBannerUrl(bannerLinkUrl);
-      if (!safe) {
-        setBannerLinkError('Please enter a valid external URL (https://...).');
-        return;
-      }
-      normalizedLinkUrl = safe;
+    if (!bannerMobileImage) {
+      setBannerImageError(t.ads.bannerRequiredError);
+      return;
     }
+    const rawLink = bannerLinkUrl.trim();
+    const safeLink = rawLink ? sanitizeHttpsPromotionUrl(rawLink) : null;
+    if (rawLink && !safeLink) {
+      setBannerLinkError(t.ads.linkHttpsError);
+      return;
+    }
+    const rawPhone = bannerContactPhone.trim();
+    const cleanPhone = rawPhone ? normalizePhone10Digits(rawPhone) : '';
+    if (rawPhone && !isValidPhone10Digits(cleanPhone)) {
+      setBannerImageError(t.ads.contactPhoneError);
+      return;
+    }
+    const cleanTagline = bannerTagline.replace(/\s+/g, ' ').trim().slice(0, PROMOTION_TAGLINE_MAX_LEN);
+    const computedEndDate = computePromotionEndDate(bannerStartDate, bannerDurationDays);
+    const computedPriceInr = calculatePromotionPriceInr(bannerDurationDays, bannerCity);
+
     await onCreateCommunityBanner({
-      title: bannerTitle.trim(),
-      subtitle: bannerSubtitle.trim(),
-      ...(bannerBusinessName.trim() ? { businessName: bannerBusinessName.trim() } : {}),
-      type: bannerType,
+      title: cleanBrand,
+      businessName: cleanBrand,
+      ...(cleanTagline ? { tagline: cleanTagline } : {}),
+      type: 'sponsored',
       imageUrl: bannerMobileImage,
       mobileImageUrl: bannerMobileImage,
-      ...(bannerDesktopImage ? { desktopImageUrl: bannerDesktopImage } : {}),
-      ...(normalizedLinkUrl ? { linkUrl: normalizedLinkUrl } : {}),
+      ...(safeLink ? { linkUrl: safeLink } : {}),
       city: bannerCity,
-      startDate: todayStr,
-      endDate: addDaysToDateStr(todayStr, 30),
-      durationDays: 30,
+      startDate: bannerStartDate,
+      endDate: computedEndDate,
+      durationDays: bannerDurationDays,
+      priceInr: computedPriceInr,
+      paymentStatus: bannerPaymentStatus,
+      ...(bannerPaymentRef.trim() ? { paymentReference: bannerPaymentRef.trim() } : {}),
+      ...(bannerAdminNote.trim() ? { adminNote: bannerAdminNote.trim() } : {}),
       placement: 'home_carousel',
       submittedByUid: adminUid,
+      ...(cleanPhone ? { contactPhone: cleanPhone } : {}),
     });
     void onRecordActivityLog?.({
       action: 'Published Promotional Banner',
       module: 'cms',
-      targetLabel: bannerTitle.trim(),
-      details: `Published ${bannerType} banner for ${bannerCity}.`,
+      targetLabel: cleanBrand,
+      details: `Published sponsored banner for ${bannerCity} (${bannerDurationDays}d).`,
     });
-    setBannerTitle('');
-    setBannerSubtitle('');
-    setBannerBusinessName('');
+    setBannerBrandName('');
+    setBannerTagline('');
     setBannerLinkUrl('');
+    setBannerContactPhone('');
+    setBannerStartDate(todayStr);
+    setBannerDurationDays(7);
+    setBannerPaymentStatus('exempt');
+    setBannerPaymentRef('');
+    setBannerAdminNote('');
     setBannerMobileImage('');
-    setBannerDesktopImage('');
+    setBannerFormSuccess(`"${cleanBrand}" published successfully.`);
   };
 
-  const handleSaveBannerEdit = async (bannerId: string) => {
+  const handleSaveBannerEdit = async (banner: PromotionalBanner) => {
     setEditingBannerError(null);
-    if (!editingBannerTitle.trim()) {
-      setEditingBannerError('Banner headline is required.');
+    const cleanBrand = editingBannerBrandName.trim().slice(0, PROMOTION_BRAND_MAX_LEN);
+    if (!cleanBrand) {
+      setEditingBannerError(t.ads.brandNameRequiredError);
       return;
     }
     if (!editingBannerMobileImage) {
-      setEditingBannerError('1:1 mobile banner image is required.');
+      setEditingBannerError(t.ads.bannerRequiredError);
       return;
     }
-    const trimmedLink = editingBannerLinkValue.trim();
-    let nextLinkUrl = '';
-    if (trimmedLink) {
-      const safe = sanitizeExternalBannerUrl(trimmedLink);
-      if (!safe) {
-        setEditingBannerError('Please enter a valid external URL (https://...).');
-        return;
-      }
-      nextLinkUrl = safe;
+    const rawEditLink = editingBannerLinkValue.trim();
+    const safeLink = rawEditLink ? sanitizeHttpsPromotionUrl(rawEditLink) : null;
+    if (rawEditLink && !safeLink) {
+      setEditingBannerError(t.ads.linkHttpsError);
+      return;
     }
+    const cleanPhone = editingBannerContactPhone.trim()
+      ? normalizePhone10Digits(editingBannerContactPhone)
+      : '';
+    if (editingBannerContactPhone.trim() && !isValidPhone10Digits(cleanPhone)) {
+      setEditingBannerError(t.ads.contactPhoneError);
+      return;
+    }
+    const computedEndDate = computePromotionEndDate(editingBannerStartDate, editingBannerDurationDays);
+    const computedPriceInr = calculatePromotionPriceInr(editingBannerDurationDays, editingBannerCity);
+    const cleanTagline = editingBannerTagline
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, PROMOTION_TAGLINE_MAX_LEN);
+
     setSavingBannerEdit(true);
     try {
-      await onUpdateBanner(bannerId, {
-        title: editingBannerTitle.trim(),
-        subtitle: editingBannerSubtitle.trim(),
-        businessName: editingBannerBusinessName.trim(),
-        linkUrl: nextLinkUrl,
+      await onUpdateBanner(banner.id, {
+        title: cleanBrand,
+        businessName: cleanBrand,
+        tagline: cleanTagline,
+        linkUrl: safeLink || '',
+        city: editingBannerCity,
+        startDate: editingBannerStartDate,
+        endDate: computedEndDate,
+        durationDays: editingBannerDurationDays,
+        priceInr: computedPriceInr,
         imageUrl: editingBannerMobileImage,
         mobileImageUrl: editingBannerMobileImage,
-        desktopImageUrl: editingBannerDesktopImage,
+        status: editingBannerStatus,
+        paymentStatus: editingBannerPaymentStatus,
+        paymentReference: editingBannerPaymentRef.trim(),
+        adminNote: editingBannerAdminNote.trim(),
+        rejectionReason: editingBannerRejectionReason.trim(),
+        ...(cleanPhone ? { contactPhone: cleanPhone, ownerUid: banner.submittedByUid } : {}),
       });
+      if (cleanPhone) {
+        setBannerContactsMap((prev) => ({ ...prev, [banner.id]: cleanPhone }));
+      }
       setEditingBannerId(null);
     } catch (err) {
       setEditingBannerError(err instanceof Error ? err.message : 'Unable to save banner updates.');
@@ -1031,13 +1199,13 @@ export function AdminDashboard({
   const activeBreadcrumbs = SECTION_LABELS[section] || 'Dashboard';
 
   return (
-    <div className="min-h-screen bg-[#FAF8F1] text-[#252525] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-bg text-text-primary flex flex-col lg:flex-row">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#053B2B] text-[#FAF8F1] border-r border-[#C5A04A]/25">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-primary-hover text-bg border-r border-accent/25">
         <div className="islamic-lattice-bg px-5 py-4 border-b border-white/10">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-widest text-[#E9C97B]">
+              <div className="text-xs font-bold uppercase tracking-widest text-accent-light">
                 Worldwide Admin
               </div>
               <div className="text-lg font-bold tracking-tight text-white">Shia Updates</div>
@@ -1046,9 +1214,9 @@ export function AdminDashboard({
               type="button"
               onClick={onExitAdmin}
               title="Back to Public App"
-              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-[#FAF8F1] flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-bg flex items-center justify-center cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <Icon icon={ArrowLeft} size="sm" />
             </button>
           </div>
         </div>
@@ -1065,7 +1233,7 @@ export function AdminDashboard({
             if (visibleItems.length === 0) return null;
             return (
               <div key={group.heading} className="space-y-1">
-                <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#FAF8F1]/55">
+                <div className="px-3 text-xs font-bold uppercase tracking-wider text-bg/55">
                   {group.heading}
                 </div>
                 {visibleItems.map((item) => {
@@ -1078,16 +1246,16 @@ export function AdminDashboard({
                       onClick={() => navigateTo(item.id)}
                       className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#075C43] text-white border border-[#C5A04A]/50 shadow-xs'
-                          : 'text-[#FAF8F1]/80 hover:bg-white/8 hover:text-white'
+                          ? 'bg-primary text-white border border-accent/50 shadow-xs'
+                          : 'text-bg/80 hover:bg-white/8 hover:text-white'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2.5 truncate">
-                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#E9C97B]' : ''}`} />
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-accent-light' : ''}`} />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className="text-[11px] font-bold tabular-nums text-[#E9C97B]">
+                        <span className="text-xs font-bold tabular-nums text-accent-light">
                           {item.badge}
                         </span>
                       )}
@@ -1105,16 +1273,16 @@ export function AdminDashboard({
             onClick={onExitAdmin}
             className="w-full h-9 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#E9C97B]" />
+            <Icon icon={ArrowLeft} size="sm" className="text-accent-light" />
             <span>Back to Discovery App</span>
           </button>
           {onLogout && (
             <button
               type="button"
               onClick={onLogout}
-              className="w-full h-9 px-3 rounded-xl hover:bg-red-500/20 text-xs font-medium text-[#FAF8F1]/85 flex items-center gap-2 cursor-pointer"
+              className="w-full h-9 px-3 rounded-xl hover:bg-red-500/20 text-xs font-medium text-bg/85 flex items-center gap-2 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <Icon icon={LogOut} size="sm" />
               <span>Logout</span>
             </button>
           )}
@@ -1128,12 +1296,12 @@ export function AdminDashboard({
           onClick={() => setMobileNavOpen(false)}
         >
           <div
-            className="w-72 bg-[#053B2B] text-[#FAF8F1] h-full overflow-y-auto p-4 space-y-4"
+            className="w-72 bg-primary-hover text-bg h-full overflow-y-auto p-4 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
-                <div className="text-[10px] uppercase tracking-wider text-[#E9C97B] font-bold">
+                <div className="text-xs uppercase tracking-wider text-accent-light font-bold">
                   Worldwide Admin
                 </div>
                 <div className="text-base font-bold text-white">Shia Updates</div>
@@ -1143,7 +1311,7 @@ export function AdminDashboard({
                 onClick={() => setMobileNavOpen(false)}
                 className="p-1.5 rounded-lg bg-white/10 text-white"
               >
-                <X className="w-4 h-4" />
+                <Icon icon={X} size="sm" />
               </button>
             </div>
             {navGroups.map((group) => {
@@ -1157,7 +1325,7 @@ export function AdminDashboard({
               if (visibleItems.length === 0) return null;
               return (
                 <div key={group.heading} className="space-y-1">
-                  <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-[#FAF8F1]/55">
+                  <div className="px-2 text-xs font-bold uppercase tracking-wider text-bg/55">
                     {group.heading}
                   </div>
                   {visibleItems.map((item) => {
@@ -1169,7 +1337,7 @@ export function AdminDashboard({
                         type="button"
                         onClick={() => navigateTo(item.id)}
                         className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 ${
-                          active ? 'bg-[#075C43] text-white' : 'text-[#FAF8F1]/80'
+                          active ? 'bg-primary text-white' : 'text-bg/80'
                         }`}
                       >
                         <Icon className="w-4 h-4" />
@@ -1188,9 +1356,9 @@ export function AdminDashboard({
                   setMobileNavOpen(false);
                   (onGoToHome ?? onExitAdmin)();
                 }}
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#075C43] border border-[#C5A04A]/50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer hover:bg-[#096E50] transition-colors"
+                className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-primary border border-accent/50 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer hover:bg-primary transition-colors"
               >
-                <Home className="w-4 h-4 text-[#E9C97B] shrink-0" />
+                <Icon icon={Home} size="sm" className="text-accent-light" />
                 <span>Shia Updates</span>
               </button>
             </div>
@@ -1201,7 +1369,7 @@ export function AdminDashboard({
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top SaaS Navigation Header */}
-        <header className="sticky top-0 z-30 bg-white border-b border-[#E5DFCF] px-4 sm:px-6 py-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-border px-4 sm:px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Left: Mobile menu + Breadcrumbs + Mobile App Home Button */}
             <div className="flex items-center justify-between gap-2 w-full lg:w-auto min-w-0">
@@ -1210,68 +1378,68 @@ export function AdminDashboard({
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
                   aria-label="Open Navigation"
-                  className="lg:hidden w-9 h-9 rounded-lg border border-[#E5DFCF] flex items-center justify-center text-[#252525] shrink-0"
+                  className="lg:hidden w-9 h-9 rounded-lg border border-border flex items-center justify-center text-text-primary shrink-0"
                 >
-                  <Menu className="w-4 h-4" />
+                  <Icon icon={Menu} size="sm" />
                 </button>
                 <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
                   <button
                     type="button"
                     onClick={() => navigateTo('overview')}
-                    className="font-semibold text-[#5B666B] hover:text-[#075C43] cursor-pointer shrink-0"
+                    className="font-semibold text-text-secondary hover:text-primary cursor-pointer shrink-0"
                   >
                     Admin
                   </button>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#C5A04A] shrink-0" />
-                  <span className="font-bold text-[#252525] truncate">{activeBreadcrumbs}</span>
+                  <Icon icon={ChevronRight} size="sm" className="text-accent" />
+                  <span className="font-bold text-text-primary truncate">{activeBreadcrumbs}</span>
                 </nav>
               </div>
 
               <button
                 type="button"
                 onClick={() => (onGoToHome ?? onExitAdmin)()}
-                className="lg:hidden min-h-[38px] px-3 py-1.5 rounded-xl bg-[#075C43] border border-[#C5A04A]/50 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-xs hover:bg-[#054635] cursor-pointer transition-colors"
+                className="lg:hidden min-h-[38px] px-3 py-1.5 rounded-xl bg-primary border border-accent/50 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 shadow-xs hover:bg-primary-hover cursor-pointer transition-colors"
               >
-                <Home className="w-3.5 h-3.5 text-[#E9C97B] shrink-0" />
+                <Icon icon={Home} size="sm" className="text-accent-light" />
                 <span>Shia Updates</span>
               </button>
             </div>
 
             {/* Center: Global Search */}
             <div className="relative flex-1 max-w-md min-w-[200px]">
-              <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
                 placeholder="Global search events, users, organizers, invoices..."
-                className="w-full h-9 pl-9 pr-8 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+                className="w-full min-h-12 pl-9 pr-8 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary"
               />
               {globalQuery && (
                 <button
                   type="button"
                   onClick={() => setGlobalQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5B666B] hover:text-[#252525]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <Icon icon={X} size="sm" />
                 </button>
               )}
               {globalMatches.length > 0 && (
-                <div className="absolute left-0 right-0 top-11 z-40 bg-white rounded-xl border border-[#E5DFCF] shadow-xl divide-y divide-[#EFECE2] max-h-72 overflow-y-auto">
+                <div className="absolute left-0 right-0 top-11 z-40 bg-white rounded-xl border border-border shadow-xl divide-y divide-surface-subtle max-h-72 overflow-y-auto">
                   {globalMatches.map((m) => (
                     <button
                       key={m.id}
                       type="button"
                       onClick={m.onClick}
-                      className="w-full px-3.5 py-2.5 text-left hover:bg-[#FAF8F1] flex items-center justify-between gap-2 cursor-pointer"
+                      className="w-full px-3.5 py-2.5 text-left hover:bg-bg flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#252525] truncate">
+                        <div className="text-xs font-semibold text-text-primary truncate">
                           {m.label}
                         </div>
-                        <div className="text-[11px] text-[#5B666B] truncate">{m.sub}</div>
+                        <div className="text-xs text-text-secondary truncate">{m.sub}</div>
                       </div>
-                      <span className="text-[10px] font-bold uppercase text-[#075C43] shrink-0">
+                      <span className="text-xs font-bold uppercase text-primary shrink-0">
                         {m.kind}
                       </span>
                     </button>
@@ -1280,138 +1448,127 @@ export function AdminDashboard({
               )}
             </div>
 
-            {/* Right: Date Range, Language, Notifications, Role Switcher */}
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Dashboard Date Range"
-                value={dateRangeFilter}
-                onChange={(e) =>
-                  setDateRangeFilter(e.target.value as '7d' | '30d' | '90d' | 'all')
-                }
-                className="h-9 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#252525]"
-              >
-                <option value="7d">Last 7 Days</option>
-                <option value="30d">Last 30 Days</option>
-                <option value="90d">Last 90 Days</option>
-                <option value="all">All Time</option>
-              </select>
-
-              {onChangeLang && (
+            {/* Right: Days, Role, and Notification Bell aligned horizontally in a single row */}
+            <div className="flex items-center flex-nowrap gap-2 w-full lg:w-auto justify-between lg:justify-end min-w-0">
+              <div className="flex items-center flex-nowrap gap-2 min-w-0 flex-1 lg:flex-initial">
                 <select
-                  aria-label="Admin Language"
-                  value={lang}
-                  onChange={(e) => onChangeLang(e.target.value as LanguageCode)}
-                  className="h-9 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] uppercase"
+                  aria-label="Dashboard Date Range"
+                  value={dateRangeFilter}
+                  onChange={(e) =>
+                    setDateRangeFilter(e.target.value as '7d' | '30d' | '90d' | 'all')
+                  }
+                  className="h-11 px-2.5 rounded-xl border border-border bg-bg text-sm font-medium text-text-primary min-w-0 flex-1 sm:flex-initial lg:w-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <option value="en">EN</option>
-                  <option value="ur">UR</option>
-                  <option value="hinglish">HINGLISH</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                  <option value="90d">Last 90 Days</option>
+                  <option value="all">All Time</option>
                 </select>
-              )}
 
-              {/* Notification Bell */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setBellOpen((o) => !o)}
-                  aria-label="Admin Notifications"
-                  className="w-9 h-9 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#EFECE2] flex items-center justify-center relative cursor-pointer"
-                >
-                  <Bell className="w-4 h-4 text-[#075C43]" />
-                  {(expiringSoonCount > 0 || pendingBannersCount > 0 || pendingInteqalCount > 0 || openReportsCount > 0) && (
-                    <span className="w-2 h-2 rounded-full bg-[#C5A04A] absolute top-1.5 right-1.5" />
-                  )}
-                </button>
-                {bellOpen && (
-                  <div className="absolute right-0 top-11 z-40 w-72 bg-white rounded-2xl border border-[#E5DFCF] shadow-xl p-3 space-y-2 text-xs">
-                    <div className="font-bold text-[#252525] border-b border-[#EFECE2] pb-2">
-                      Operational Alerts
-                    </div>
-                    {openReportsCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBellOpen(false);
-                          navigateTo('reported_listings');
-                        }}
-                        className="w-full text-left p-2 rounded-lg bg-amber-50 hover:bg-amber-100/70 cursor-pointer"
-                      >
-                        <div className="font-semibold text-amber-900 tabular-nums">
-                          {openReportsCount} open community report{openReportsCount === 1 ? '' : 's'}
-                        </div>
-                        <div className="text-[11px] text-[#5B666B]">Review reported listings</div>
-                      </button>
-                    )}
-                    {pendingInteqalCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBellOpen(false);
-                          navigateTo('inteqal');
-                        }}
-                        className="w-full text-left p-2 rounded-lg bg-red-50/70 hover:bg-red-50 cursor-pointer"
-                      >
-                        <div className="font-semibold text-red-700 tabular-nums">
-                          Urgent: {pendingInteqalCount} Inteqal pending approval
-                        </div>
-                        <div className="text-[11px] text-[#5B666B]">Review & publish immediately</div>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBellOpen(false);
-                        navigateTo('events');
-                      }}
-                      className="w-full text-left p-2 rounded-lg hover:bg-[#FAF8F1] cursor-pointer"
-                    >
-                      <div className="font-semibold text-[#075C43] tabular-nums">
-                        {expiringSoonCount} listings expiring within 7 days
-                      </div>
-                      <div className="text-[11px] text-[#5B666B]">Review & extend durations</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBellOpen(false);
-                        navigateTo('banners');
-                      }}
-                      className="w-full text-left p-2 rounded-lg hover:bg-[#FAF8F1] cursor-pointer"
-                    >
-                      <div className="font-semibold text-[#9A7729] tabular-nums">
-                        {pendingBannersCount} banner approvals pending
-                      </div>
-                      <div className="text-[11px] text-[#5B666B]">Inspect promotional requests</div>
-                    </button>
-                  </div>
+                {/* Active Role Switcher (allows Owner to verify Organizer RBAC scoping live) */}
+                {isPlatformOwner && (
+                  <select
+                    aria-label="Preview Admin Role"
+                    value={activeRole}
+                    onChange={(e) => setPreviewRole(e.target.value as AdminPanelRole)}
+                    className="h-11 px-2.5 rounded-xl border border-accent/60 bg-bg text-sm font-semibold text-primary min-w-0 flex-1 sm:flex-initial lg:w-auto truncate focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    title="Preview Role Access & Financial Restrictions"
+                  >
+                    <option value="owner">Role: Owner</option>
+                    <option value="super_admin">Role: Super Admin</option>
+                    <option value="admin">Role: Admin</option>
+                    <option value="organizer">Preview: Organizer (No Finance)</option>
+                  </select>
                 )}
+
+                {/* Notification Bell */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setBellOpen((o) => !o)}
+                    aria-label="Admin Notifications"
+                    className="h-11 w-11 rounded-xl border border-border bg-bg hover:bg-surface-subtle flex items-center justify-center relative cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <Icon icon={Bell} size="md" className="text-primary" />
+                    {(expiringSoonCount > 0 || pendingBannersCount > 0 || pendingInteqalCount > 0 || openReportsCount > 0) && (
+                      <span className="w-2 h-2 rounded-full bg-accent absolute top-2 right-2" />
+                    )}
+                  </button>
+                  {bellOpen && (
+                    <div className="absolute right-0 top-12 z-40 w-72 bg-white rounded-2xl border border-border shadow-xl p-3 space-y-2 text-xs">
+                      <div className="font-bold text-text-primary border-b border-surface-subtle pb-2">
+                        Operational Alerts
+                      </div>
+                      {openReportsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBellOpen(false);
+                            navigateTo('reported_listings');
+                          }}
+                          className="w-full text-left p-2 rounded-lg bg-amber-50 hover:bg-amber-100/70 cursor-pointer"
+                        >
+                          <div className="font-semibold text-amber-900 tabular-nums">
+                            {openReportsCount} open community report{openReportsCount === 1 ? '' : 's'}
+                          </div>
+                          <div className="text-xs text-text-secondary">Review reported listings</div>
+                        </button>
+                      )}
+                      {pendingInteqalCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBellOpen(false);
+                            navigateTo('inteqal');
+                          }}
+                          className="w-full text-left p-2 rounded-lg bg-red-50/70 hover:bg-red-50 cursor-pointer"
+                        >
+                          <div className="font-semibold text-red-700 tabular-nums">
+                            Urgent: {pendingInteqalCount} Inteqal pending approval
+                          </div>
+                          <div className="text-xs text-text-secondary">Review & publish immediately</div>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigateTo('events');
+                        }}
+                        className="w-full text-left p-2 rounded-lg hover:bg-bg cursor-pointer"
+                      >
+                        <div className="font-semibold text-primary tabular-nums">
+                          {expiringSoonCount} listings expiring within 7 days
+                        </div>
+                        <div className="text-xs text-text-secondary">Review & extend durations</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBellOpen(false);
+                          navigateTo('banners');
+                        }}
+                        className="w-full text-left p-2 rounded-lg hover:bg-bg cursor-pointer"
+                      >
+                        <div className="font-semibold text-accent-ink tabular-nums">
+                          {pendingBannersCount} banner approvals pending
+                        </div>
+                        <div className="text-xs text-text-secondary">Inspect promotional requests</div>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Active Role Switcher (allows Owner to verify Organizer RBAC scoping live) */}
-              {isPlatformOwner && (
-                <select
-                  aria-label="Preview Admin Role"
-                  value={activeRole}
-                  onChange={(e) => setPreviewRole(e.target.value as AdminPanelRole)}
-                  className="h-9 px-2.5 rounded-lg border border-[#C5A04A]/60 bg-[#FAF8F1] text-xs font-semibold text-[#075C43]"
-                  title="Preview Role Access & Financial Restrictions"
-                >
-                  <option value="owner">Role: Owner</option>
-                  <option value="super_admin">Role: Super Admin</option>
-                  <option value="admin">Role: Admin</option>
-                  <option value="organizer">Preview: Organizer (No Finance)</option>
-                </select>
-              )}
-
-              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-[#E5DFCF]">
-                <div className="w-8 h-8 rounded-full bg-[#075C43] text-white text-xs font-bold flex items-center justify-center">
+              <div className="hidden xl:flex items-center gap-2 pl-2 border-l border-border shrink-0">
+                <div className="w-8 h-8 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center">
                   {currentAdminName.slice(0, 2).toUpperCase()}
                 </div>
                 <div className="text-left leading-tight">
-                  <div className="text-xs font-bold text-[#252525] max-w-[110px] truncate">
+                  <div className="text-xs font-bold text-text-primary max-w-[110px] truncate">
                     {currentAdminName}
                   </div>
-                  <div className="text-[10px] text-[#5B666B] uppercase">
+                  <div className="text-xs text-text-secondary">
                     {activeRole.replace('_', ' ')}
                   </div>
                 </div>
@@ -1434,20 +1591,20 @@ export function AdminDashboard({
                 setEventsTabSyncKey((k) => k + 1);
                 navigateTo('events');
               }}
-              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-primary/50 hover:shadow-xs ${
                 section === 'events' && initialEventsTab === 'pending'
-                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
-                  : 'border-[#E5DFCF]'
+                  ? 'border-primary ring-1 ring-primary/25'
+                  : 'border-border'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#5B666B]">Pending approvals</span>
-                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="text-xs font-semibold text-text-secondary">Pending approvals</span>
+                <Icon icon={Clock} size="sm" className="text-amber-600" />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-[#252525] tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {totalPendingApprovals}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+              <div className="mt-0.5 text-xs text-text-secondary truncate">
                 {pendingEventsCount} events · {pendingInteqalCount} inteqal
               </div>
             </button>
@@ -1462,21 +1619,21 @@ export function AdminDashboard({
                 setEventsTabSyncKey((k) => k + 1);
                 navigateTo('events');
               }}
-              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-primary/50 hover:shadow-xs ${
                 section === 'events' && initialEventsTab === 'today'
-                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
-                  : 'border-[#E5DFCF]'
+                  ? 'border-primary ring-1 ring-primary/25'
+                  : 'border-border'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#5B666B]">Aaj ke events</span>
-                <Calendar className="w-4 h-4 text-[#075C43] shrink-0" />
+                <span className="text-xs font-semibold text-text-secondary">{t.adminUi.todaysEventsLabel}</span>
+                <Icon icon={Calendar} size="sm" className="text-primary" />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-[#075C43] tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold text-primary tabular-nums">
                 {todaysEventsCount}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
-                Aaj ke live aur scheduled events
+              <div className="mt-0.5 text-xs text-text-secondary truncate">
+                {t.adminUi.todaysEventsSub}
               </div>
             </button>
 
@@ -1484,20 +1641,20 @@ export function AdminDashboard({
               type="button"
               data-testid="admin-summary-users"
               onClick={() => navigateTo('users')}
-              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-primary/50 hover:shadow-xs ${
                 section === 'users'
-                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
-                  : 'border-[#E5DFCF]'
+                  ? 'border-primary ring-1 ring-primary/25'
+                  : 'border-border'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#5B666B]">Total users</span>
-                <Users className="w-4 h-4 text-[#075C43] shrink-0" />
+                <span className="text-xs font-semibold text-text-secondary">Total users</span>
+                <Icon icon={Users} size="sm" className="text-primary" />
               </div>
-              <div className="mt-1.5 text-2xl font-bold text-[#252525] tabular-nums">
+              <div className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
                 {users.length}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+              <div className="mt-0.5 text-xs text-text-secondary truncate">
                 Registered community accounts
               </div>
             </button>
@@ -1506,24 +1663,52 @@ export function AdminDashboard({
               type="button"
               data-testid="admin-summary-today-reports"
               onClick={() => navigateTo('reported_listings')}
-              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-[#075C43]/50 hover:shadow-xs ${
+              className={`bg-white rounded-2xl border p-3.5 text-left transition-all cursor-pointer hover:border-primary/50 hover:shadow-xs ${
                 section === 'reported_listings'
-                  ? 'border-[#075C43] ring-1 ring-[#075C43]/25'
-                  : 'border-[#E5DFCF]'
+                  ? 'border-primary ring-1 ring-primary/25'
+                  : 'border-border'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#5B666B]">Aaj ki reports</span>
-                <Flag className="w-4 h-4 text-red-700 shrink-0" />
+                <span className="text-xs font-semibold text-text-secondary">{t.adminUi.todaysReportsLabel}</span>
+                <Icon icon={Flag} size="sm" className="text-red-700" />
               </div>
               <div className="mt-1.5 text-2xl font-bold text-red-700 tabular-nums">
                 {todaysReportsCount}
               </div>
-              <div className="mt-0.5 text-[11px] text-[#5B666B] truncate">
+              <div className="mt-0.5 text-xs text-text-secondary truncate">
                 {openReportsCount} open review queue
               </div>
             </button>
           </section>
+
+          {truncatedCollections.length > 0 && onLoadMoreCollection && (
+            <div
+              data-testid="admin-load-more-bar"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-950"
+            >
+              <span>
+                Showing the latest records for{' '}
+                <strong>
+                  {truncatedCollections.map((c) => `${c.label} (${c.limit})`).join(', ')}
+                </strong>
+                . Older records can be loaded on demand.
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {truncatedCollections.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    data-testid={`admin-load-more-${item.key}`}
+                    onClick={() => onLoadMoreCollection(item.key)}
+                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
+                  >
+                    Load more {item.label} (+200)
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {section === 'overview' && (
             <AdminOverviewSection
@@ -1621,23 +1806,23 @@ export function AdminDashboard({
           {section === 'private_events' && (
             <section
               aria-label="Private Events"
-              className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden"
+              className="bg-white rounded-2xl border border-border overflow-hidden"
             >
-              <div className="p-4 sm:p-5 border-b border-[#F1ECE0] flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 sm:p-5 border-b border-surface-subtle flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] flex items-center justify-center text-[#075C43] shrink-0">
-                    <Lock className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-xl bg-bg border border-border flex items-center justify-center text-primary shrink-0">
+                    <Icon icon={Lock} size="sm" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-[#252525]">
-                      Private Events (Khaas Dawat)
+                    <h2 className="text-sm font-bold text-text-primary">
+                      {t.adminUi.privateEventsTitle}
                     </h2>
-                    <p className="text-xs text-[#5B666B]">
+                    <p className="text-xs text-text-secondary">
                       Invited-only listings. Shown minimally here so admin inspects only when needed.
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-[#4E5B61] tabular-nums">
+                <span className="text-xs font-semibold text-text-secondary tabular-nums">
                   {privateEvents.length} total
                 </span>
               </div>
@@ -1645,7 +1830,7 @@ export function AdminDashboard({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+                    <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                       <th className="py-3 px-4">Name</th>
                       <th className="py-3 px-3">Organizer</th>
                       <th className="py-3 px-3">Date</th>
@@ -1653,7 +1838,7 @@ export function AdminDashboard({
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F1ECE0]">
+                  <tbody className="divide-y divide-surface-subtle">
                     {privateEvents.map((ev) => {
                       const isHidden = ev.status === 'cancelled';
                       const isPendingReview = ev.moderationStatus === 'pending';
@@ -1666,7 +1851,7 @@ export function AdminDashboard({
                         : isRejected
                         ? 'Rejected'
                         : isLinkOff
-                        ? 'Link Band'
+                        ? 'Link Paused'
                         : 'Live';
                       const statusTone: 'emerald' | 'gold' | 'red' | 'slate' = isHidden || isRejected
                         ? 'red'
@@ -1675,17 +1860,17 @@ export function AdminDashboard({
                         : 'emerald';
 
                       return (
-                        <tr key={ev.id} className="hover:bg-[#FAF8F1]/60 transition-colors">
-                          <td className="py-3 px-4 font-semibold text-[#252525]">
+                        <tr key={ev.id} className="hover:bg-bg/60 transition-colors">
+                          <td className="py-3 px-4 font-semibold text-text-primary">
                             <span className="inline-flex items-center gap-1.5">
-                              <Lock className="w-3.5 h-3.5 text-[#5B666B] shrink-0" />
+                              <Icon icon={Lock} size="sm" className="text-text-secondary" />
                               <span>{ev.title}</span>
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-[#252525]">
+                          <td className="py-3 px-3 text-text-primary">
                             {ev.organizerName || ev.organizerId || '—'}
                           </td>
-                          <td className="py-3 px-3 text-[#4E5B61] tabular-nums">
+                          <td className="py-3 px-3 text-text-secondary tabular-nums">
                             {ev.eventDate || '—'}
                           </td>
                           <td className="py-3 px-3">
@@ -1700,9 +1885,9 @@ export function AdminDashboard({
                                   setEventViewTrigger('list');
                                   navigateTo('events');
                                 }}
-                                className="h-7 px-2.5 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-[#075C43] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                className="h-7 px-2.5 rounded-lg border border-border bg-white hover:bg-bg text-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                               >
-                                <Eye className="w-3 h-3" />
+                                <Icon icon={Eye} size="sm" />
                                 <span>View</span>
                               </button>
                               <button
@@ -1721,9 +1906,9 @@ export function AdminDashboard({
                                       : 'Hidden private event from invite access.',
                                   });
                                 }}
-                                className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                                className={`h-7 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                                   isHidden
-                                    ? 'border-[#075C43]/30 bg-[#075C43]/10 text-[#075C43] hover:bg-[#075C43]/15'
+                                    ? 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
                                     : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
                                 }`}
                               >
@@ -1735,7 +1920,7 @@ export function AdminDashboard({
                                 onClick={() => setConfirmDeletePrivateEv(ev)}
                                 className="h-7 px-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center justify-center cursor-pointer"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Icon icon={Trash2} size="sm" />
                               </button>
                             </div>
                           </td>
@@ -1744,8 +1929,8 @@ export function AdminDashboard({
                     })}
                     {privateEvents.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="py-10 text-center text-[#5B666B]">
-                          Abhi koi private event (Khaas Dawat) nahi hai.
+                        <td colSpan={5} className="py-10 text-center text-text-secondary">
+                          {t.adminUi.privateEventsEmpty}
                         </td>
                       </tr>
                     )}
@@ -2033,6 +2218,8 @@ export function AdminDashboard({
             section === 'promotion_pricing' ||
             section === 'promotion_payments') && (
             <AdminBusinessPromotionSection
+              lang={lang}
+              cities={cities}
               activeTab={section as BusinessPromotionTab}
               onSelectTab={(tab) => navigateTo(tab)}
               canViewFinancials={canViewFinancials}
@@ -2191,10 +2378,10 @@ export function AdminDashboard({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+                  <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
                     {t.admin.inteqal}
                   </h1>
-                  <p className="text-xs text-[#5B666B] mt-0.5">
+                  <p className="text-xs text-text-secondary mt-0.5">
                     Moderate 24-hour bereavement & Namaz-e-Janaza announcements.
                   </p>
                 </div>
@@ -2202,22 +2389,22 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => navigateTo('events')}
-                    className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs font-semibold text-[#075C43] cursor-pointer"
+                    className="h-9 px-3 rounded-lg border border-border bg-white text-xs font-semibold text-primary cursor-pointer"
                   >
                     Open Event Listings
                   </button>
                 )}
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+              <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
                 {inteqalAnnouncements.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-[#5B666B]">
+                  <div className="p-8 text-center text-sm text-text-secondary">
                     {t.inteqal.noListings}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left tabular-nums">
-                      <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                      <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                         <tr>
                           <th className="py-3 px-4 font-semibold">Deceased</th>
                           <th className="py-3 px-4 font-semibold">Burial & Kabrastan</th>
@@ -2229,7 +2416,7 @@ export function AdminDashboard({
                           <th className="py-3 px-4 font-semibold text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#EFECE2]">
+                      <tbody className="divide-y divide-surface-subtle">
                         {sortedInteqalAnnouncements.map((item) => {
                           const lifecycle = getInteqalLifecycleState(item);
                           const expiryMs = getInteqalExpiryMs(item);
@@ -2241,7 +2428,7 @@ export function AdminDashboard({
                           const isPendingMod =
                             item.moderationStatus === 'pending' && item.status !== 'archived';
                           return (
-                            <tr key={item.id} className="hover:bg-[#FAF8F1]/65 align-top">
+                            <tr key={item.id} className="hover:bg-bg/65 align-top">
                               <td className="py-3 px-4">
                                 <div className="flex items-start gap-2.5">
                                   <div className="w-12 aspect-[3/4] rounded-lg border border-slate-200 bg-slate-100 overflow-hidden shrink-0">
@@ -2253,7 +2440,7 @@ export function AdminDashboard({
                                         className="w-full h-full object-cover object-top"
                                       />
                                     ) : (
-                                      <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-slate-400">
+                                      <div className="w-full h-full flex items-center justify-center text-xs font-semibold text-slate-400">
                                         3:4
                                       </div>
                                     )}
@@ -2261,20 +2448,20 @@ export function AdminDashboard({
                                   <div className="min-w-0 space-y-0.5">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {item.isUrgent && isPendingMod && (
-                                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold uppercase">
+                                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-xs font-bold uppercase">
                                           Urgent
                                         </span>
                                       )}
-                                      <span className="font-semibold text-[#252525]">
+                                      <span className="font-semibold text-text-primary">
                                         {deceasedInfo.name || item.deceasedName}
                                       </span>
                                     </div>
                                     {deceasedSubline && (
-                                      <div className="text-xs font-medium text-[#075C43]">
+                                      <div className="text-xs font-medium text-primary">
                                         {deceasedSubline}
                                       </div>
                                     )}
-                                    <div className="text-[11px] text-[#5B666B]">
+                                    <div className="text-xs text-text-secondary">
                                       {[
                                         deceasedInfo.gender
                                           ? getDeceasedGenderLabel(deceasedInfo.gender, lang)
@@ -2287,12 +2474,12 @@ export function AdminDashboard({
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-3 px-4 text-xs text-[#5B666B]">
-                                <div className="font-medium text-[#252525]">
+                              <td className="py-3 px-4 text-xs text-text-secondary">
+                                <div className="font-medium text-text-primary">
                                   {item.burialDate} · {item.burialTime}
                                 </div>
                                 {item.janazaPlace && (
-                                  <div className="text-[11px] text-[#4E5B61]">
+                                  <div className="text-xs text-text-secondary">
                                     Janaza: {item.janazaPlace}
                                   </div>
                                 )}
@@ -2300,13 +2487,13 @@ export function AdminDashboard({
                                   {item.graveyardName}, {item.city}
                                 </div>
                                 {expiryMs !== null && (
-                                  <div className="text-[11px] mt-0.5">
+                                  <div className="text-xs mt-0.5">
                                     Expires: {formatIstDateTimeLabel(expiryMs)}
                                   </div>
                                 )}
                               </td>
-                              <td className="py-3 px-4 text-xs text-[#5B666B]">
-                                <div className="font-medium text-[#252525]">
+                              <td className="py-3 px-4 text-xs text-text-secondary">
+                                <div className="font-medium text-text-primary">
                                   {item.applicantName} ({item.applicantRelation})
                                 </div>
                                 <div className="tabular-nums">
@@ -2315,10 +2502,10 @@ export function AdminDashboard({
                               </td>
                               {canViewFinancials && (
                                 <td className="py-3 px-4 text-xs">
-                                  <div className="font-semibold text-[#075C43]">
+                                  <div className="font-semibold text-primary">
                                     ₹{item.paymentAmountInr ?? 0} · {(item.paymentMethod || 'free').toUpperCase()}
                                   </div>
-                                  <div className="font-mono text-[#5B666B]">
+                                  <div className="font-mono text-text-secondary">
                                     {item.paymentReference}
                                   </div>
                                 </td>
@@ -2331,10 +2518,10 @@ export function AdminDashboard({
                                       : item.moderationStatus === 'rejected'
                                       ? 'text-red-700'
                                       : lifecycle === 'active' || lifecycle === 'upcoming'
-                                      ? 'text-[#075C43]'
+                                      ? 'text-primary'
                                       : lifecycle === 'expired'
                                       ? 'text-red-700'
-                                      : 'text-[#5B666B]'
+                                      : 'text-text-secondary'
                                   }
                                 >
                                   {isPendingMod
@@ -2352,7 +2539,7 @@ export function AdminDashboard({
                                         <button
                                           type="button"
                                           onClick={() => void onModerateInteqal(item.id, 'approved')}
-                                          className="h-8 px-2.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer"
+                                          className="h-8 px-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer"
                                         >
                                           Approve
                                         </button>
@@ -2370,18 +2557,18 @@ export function AdminDashboard({
                                   <button
                                     type="button"
                                     onClick={() => setInspectedInteqalId(item.id)}
-                                    className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-xs font-medium text-[#075C43] inline-flex items-center gap-1 cursor-pointer"
+                                    className="h-8 px-2.5 rounded-lg border border-border bg-white text-xs font-medium text-primary inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <Eye className="w-3.5 h-3.5" />
+                                    <Icon icon={Eye} size="sm" />
                                     <span>Details</span>
                                   </button>
                                   {onEditInteqal && (
                                     <button
                                       type="button"
                                       onClick={() => onEditInteqal(item)}
-                                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#252525] inline-flex items-center gap-1 cursor-pointer"
+                                      className="h-8 px-2.5 rounded-lg border border-border bg-bg text-xs font-medium text-text-primary inline-flex items-center gap-1 cursor-pointer"
                                     >
-                                      <Pencil className="w-3 h-3" />
+                                      <Icon icon={Pencil} size="sm" />
                                       <span>{t.actions.edit}</span>
                                     </button>
                                   )}
@@ -2389,7 +2576,7 @@ export function AdminDashboard({
                                     <button
                                       type="button"
                                       onClick={() => void onUpdateInteqalStatus(item.id, 'archived')}
-                                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white text-xs text-[#252525] cursor-pointer"
+                                      className="h-8 px-2.5 rounded-lg border border-border bg-white text-xs text-text-primary cursor-pointer"
                                     >
                                       Archive
                                     </button>
@@ -2397,7 +2584,7 @@ export function AdminDashboard({
                                     <button
                                       type="button"
                                       onClick={() => void onUpdateInteqalStatus(item.id, 'published')}
-                                      className="h-8 px-2.5 rounded-lg bg-[#075C43] text-white text-xs cursor-pointer"
+                                      className="h-8 px-2.5 rounded-lg bg-primary text-white text-xs cursor-pointer"
                                     >
                                       Republish
                                     </button>
@@ -2419,7 +2606,7 @@ export function AdminDashboard({
                                       onClick={() => setConfirmDeleteInteqalId(item.id)}
                                       className="h-8 w-8 rounded-lg text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer"
                                     >
-                                      <Trash2 className="w-4 h-4" />
+                                      <Icon icon={Trash2} size="sm" />
                                     </button>
                                   )}
                                 </div>
@@ -2448,314 +2635,988 @@ export function AdminDashboard({
           )}
 
           {/* Promotional Banners & Sponsorship Moderation */}
-          {section === 'banners' && (
-            <div className="space-y-6">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
-                  Promotional Banners & Ads
-                </h1>
-                <p className="text-xs text-[#5B666B] mt-0.5">
-                  Home carousel displays 3–5 active banners (1:1 1080×1080 mobile square, optional 2:1 desktop image).
-                </p>
-              </div>
+          {section === 'banners' && (() => {
+            const createEndDate = computePromotionEndDate(bannerStartDate, bannerDurationDays);
+            const createPriceInr = calculatePromotionPriceInr(bannerDurationDays, bannerCity);
+            const createSafeLink = sanitizeHttpsPromotionUrl(bannerLinkUrl);
+            const previewingBanner = previewingBannerId
+              ? banners.find((item) => item.id === previewingBannerId) || null
+              : null;
+            const deletingBanner = deletingBannerId
+              ? banners.find((item) => item.id === deletingBannerId) || null
+              : null;
 
-              <form
-                onSubmit={handleAddBannerSubmit}
-                className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 text-sm shadow-xs"
-              >
-                <div className="text-base font-bold text-[#075C43]">
-                  Publish Home Banner / Sponsored Ad
+            const statusIndicatorClass = (status: PromotionalBanner['status']) =>
+              status === 'active'
+                ? 'text-primary'
+                : status === 'rejected'
+                ? 'text-danger'
+                : status === 'expired' || status === 'inactive'
+                ? 'text-text-secondary'
+                : 'text-accent-ink';
+
+            return (
+              <div className="space-y-6">
+                {/* Page Heading */}
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                  <div className="space-y-1">
+                    <Heading level={1}>Promotional Banners</Heading>
+                    <Text variant="label">
+                      Create, preview, and manage sponsored banners displayed on the Home screen.
+                    </Text>
+                  </div>
+                  <Text variant="caption" className="tabular-nums shrink-0">
+                    {bannerCounts.active} Active · {bannerCounts.pending} Pending · {bannerCounts.expired} Expired
+                  </Text>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    value={bannerBusinessName}
-                    onChange={(e) => setBannerBusinessName(e.target.value)}
-                    placeholder="Brand / Business Name (optional)"
-                    maxLength={120}
-                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={bannerTitle}
-                    onChange={(e) => setBannerTitle(e.target.value)}
-                    placeholder="Banner Headline / Offer *"
-                    maxLength={120}
-                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={bannerSubtitle}
-                    onChange={(e) => setBannerSubtitle(e.target.value)}
-                    placeholder="1-Line Offer / Subtitle"
-                    maxLength={220}
-                    className="sm:col-span-2 h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
-                  />
-                  <select
-                    value={bannerType}
-                    onChange={(e) =>
-                      setBannerType(e.target.value as 'community' | 'announcement' | 'sponsored')
-                    }
-                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
-                  >
-                    <option value="sponsored">Sponsored Advertisement</option>
-                    <option value="community">Community Graphic</option>
-                    <option value="announcement">Announcement</option>
-                  </select>
-                  <select
-                    value={bannerCity}
-                    onChange={(e) => setBannerCity(e.target.value)}
-                    className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
-                  >
-                    {cities.map((c) => (
-                      <option key={c.id} value={c.name}>{c.name}</option>
-                    ))}
-                  </select>
-                  <div className="sm:col-span-2 space-y-1">
-                    <input
-                      type="text"
-                      value={bannerLinkUrl}
-                      onChange={(e) => {
-                        setBannerLinkUrl(e.target.value);
-                        if (bannerLinkError) setBannerLinkError(null);
-                      }}
-                      placeholder="Destination URL (https://...)"
-                      className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
-                    />
-                    {bannerLinkError && <p className="text-xs text-red-700">{bannerLinkError}</p>}
-                  </div>
-                  <div>
-                    <UniversalImageUploader
-                      preset="homeBannerMobile"
-                      targetWidth={1080}
-                      targetHeight={1080}
-                      aspectRatio={1}
-                      minSourceWidth={400}
-                      maxFileSizeMb={25}
-                      acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
-                      outputFormat="image/webp"
-                      compressionQuality={0.86}
-                      maxByteSize={148 * 1024}
-                      label="Mobile Square Banner (1:1 · 1080×1080 WebP < 150 KB)"
-                      required
-                      ctaLabel="Upload 1:1 Mobile Banner"
-                      changeLabel="Change Mobile Banner"
-                      hint="Fixed 1:1 square crop (1080×1080 WebP under 150 KB)"
-                      value={bannerMobileImage}
-                      externalError={bannerImageError}
-                      onChange={(url) => {
-                        setBannerMobileImage(url);
-                        setBannerImageError(null);
-                      }}
-                      onRemove={() => setBannerMobileImage('')}
-                    />
-                  </div>
-                  <div>
-                    <UniversalImageUploader
-                      preset="homeBannerDesktop"
-                      targetWidth={1200}
-                      targetHeight={600}
-                      aspectRatio={2}
-                      minSourceWidth={600}
-                      maxFileSizeMb={25}
-                      acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
-                      outputFormat="image/webp"
-                      compressionQuality={0.86}
-                      maxByteSize={148 * 1024}
-                      label="Desktop / Tablet Banner (Optional · 2:1 WebP < 150 KB)"
-                      ctaLabel="Upload Optional 2:1 Desktop Banner"
-                      changeLabel="Change Desktop Banner"
-                      hint="Optional 2:1 landscape crop. Agar khali chhodein to 1:1 mobile image center-crop hokar use hogi."
-                      value={bannerDesktopImage}
-                      onChange={(url) => setBannerDesktopImage(url)}
-                      onRemove={() => setBannerDesktopImage('')}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="h-10 px-4 rounded-xl bg-[#075C43] text-white hover:bg-[#054635] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+
+                {/* Create Banner Form + Sticky Visual Preview */}
+                <form
+                  onSubmit={handleAddBannerSubmit}
+                  className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Publish Banner</span>
-                </button>
-              </form>
+                  <Card className="xl:col-span-8 space-y-6">
+                    <div className="space-y-1 pb-4 border-b border-border">
+                      <Heading level={2} tone="primary">
+                        Publish New Banner
+                      </Heading>
+                      <Text variant="caption">
+                        Only Brand Name, Banner Image, City, Start Date, and Duration are required. Links and contact phone are optional.
+                      </Text>
+                    </div>
 
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] divide-y divide-[#EFECE2] shadow-xs">
-                {banners.map((b) => {
-                  const safeDestUrl = sanitizeExternalBannerUrl(b.linkUrl);
-                  const isEditingBanner = editingBannerId === b.id;
-                  const mobilePreview = b.mobileImageUrl || b.imageUrl;
-                  return (
-                    <div key={b.id} className="p-4 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          {mobilePreview && (
-                            <img
-                              src={mobilePreview}
-                              alt={b.title}
-                              loading="lazy"
-                              className="w-14 h-14 rounded-xl object-cover border border-[#E5DFCF] shrink-0 bg-[#043D2E]"
-                            />
-                          )}
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="text-xs font-semibold text-[#9A7729]">
-                              {b.type.toUpperCase()} · {b.city} · {b.clicks} clicks
-                              {b.desktopImageUrl ? ' · 2:1 Desktop' : ' · 1:1 Auto Center'}
-                            </div>
-                            <div className="font-bold text-sm text-[#252525] truncate">
-                              {b.businessName ? `${b.businessName} — ${b.title}` : b.title}
-                            </div>
-                            <div className="text-xs text-[#5B666B]">
-                              {b.startDate} to {b.endDate} · Status: {b.status}
-                            </div>
-                            {safeDestUrl && (
-                              <div className="text-xs flex items-center gap-1.5 text-[#075C43]">
-                                <Link2 className="w-3.5 h-3.5 shrink-0" />
-                                <a
-                                  href={safeDestUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="hover:underline truncate inline-flex items-center gap-1"
-                                >
-                                  <span className="truncate">{safeDestUrl}</span>
-                                  <ExternalLink className="w-3 h-3 shrink-0" />
-                                </a>
-                              </div>
-                            )}
+                    {bannerFormSuccess && (
+                      <div
+                        role="status"
+                        className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-between gap-3"
+                      >
+                        <Text variant="label" tone="primary" className="font-semibold">
+                          {bannerFormSuccess}
+                        </Text>
+                        <button
+                          type="button"
+                          onClick={() => setBannerFormSuccess(null)}
+                          aria-label="Dismiss message"
+                          className="min-h-8 min-w-8 rounded-lg hover:bg-primary/10 flex items-center justify-center text-primary cursor-pointer"
+                        >
+                          <Icon icon={X} size="sm" />
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Section 1: Essential Banner Details */}
+                    <section className="space-y-4">
+                      <Heading level={3}>Essential Banner Details</Heading>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <Text variant="label" as="span" tone="default" className="font-semibold">
+                              {t.ads.brandName} *
+                            </Text>
+                            <Text variant="caption" as="span" className="tabular-nums">
+                              {bannerBrandName.length}/{PROMOTION_BRAND_MAX_LEN}
+                            </Text>
                           </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isEditingBanner) {
-                                setEditingBannerId(null);
-                              } else {
-                                setEditingBannerId(b.id);
-                                setEditingBannerTitle(b.title || '');
-                                setEditingBannerSubtitle(b.subtitle || '');
-                                setEditingBannerBusinessName(b.businessName || '');
-                                setEditingBannerLinkValue(b.linkUrl || '');
-                                setEditingBannerMobileImage(b.mobileImageUrl || b.imageUrl || '');
-                                setEditingBannerDesktopImage(b.desktopImageUrl || '');
-                                setEditingBannerError(null);
-                              }
+                          <input
+                            type="text"
+                            required
+                            maxLength={PROMOTION_BRAND_MAX_LEN}
+                            value={bannerBrandName}
+                            onChange={(e) => {
+                              setBannerBrandName(e.target.value.slice(0, PROMOTION_BRAND_MAX_LEN));
+                              if (bannerFormSuccess) setBannerFormSuccess(null);
                             }}
-                            className="h-8 px-3 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#075C43] cursor-pointer"
-                          >
-                            {isEditingBanner ? 'Cancel' : 'Edit Banner'}
-                          </button>
-                          {b.status !== 'active' ? (
-                            <button
-                              type="button"
-                              onClick={() => void onUpdateBanner(b.id, { status: 'active' })}
-                              className="h-8 px-3 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Activate
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void onUpdateBanner(b.id, { status: 'inactive' })}
-                              className="h-8 px-3 rounded-lg border border-[#E5DFCF] text-xs cursor-pointer"
-                            >
-                              Deactivate
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteBanner(b.id)}
-                            className="h-8 w-8 rounded-lg text-red-700 hover:bg-red-50 flex items-center justify-center cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                            placeholder={t.ads.brandNamePlaceholder}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        <label className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <Text variant="label" as="span" tone="default" className="font-semibold">
+                              {t.ads.tagline}
+                            </Text>
+                            <Text variant="caption" as="span" className="tabular-nums">
+                              {bannerTagline.length}/{PROMOTION_TAGLINE_MAX_LEN}
+                            </Text>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={PROMOTION_TAGLINE_MAX_LEN}
+                            value={bannerTagline}
+                            onChange={(e) =>
+                              setBannerTagline(
+                                e.target.value.replace(/[\r\n]+/g, ' ').slice(0, PROMOTION_TAGLINE_MAX_LEN)
+                              )
+                            }
+                            placeholder={t.ads.taglinePlaceholder}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        <div className="sm:col-span-2">
+                          <UniversalImageUploader
+                            preset="homeBannerMobile"
+                            targetWidth={1080}
+                            targetHeight={1080}
+                            aspectRatio={1}
+                            minSourceWidth={400}
+                            maxFileSizeMb={25}
+                            acceptedFormats={['image/png', 'image/jpeg', 'image/webp']}
+                            outputFormat="image/webp"
+                            compressionQuality={0.86}
+                            maxByteSize={PROMOTION_BANNER_MAX_BYTES}
+                            label={t.ads.creativeBanner}
+                            required
+                            ctaLabel={t.ads.bannerUploadCta}
+                            changeLabel={t.ads.bannerChangeCta}
+                            hint={t.ads.bannerHint}
+                            value={bannerMobileImage}
+                            externalError={bannerImageError}
+                            onChange={(url) => {
+                              setBannerMobileImage(url);
+                              setBannerImageError(null);
+                            }}
+                            onRemove={() => setBannerMobileImage('')}
+                          />
                         </div>
                       </div>
-                      {isEditingBanner && (
-                        <div className="p-3.5 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <input
-                              type="text"
-                              value={editingBannerBusinessName}
-                              onChange={(e) => setEditingBannerBusinessName(e.target.value)}
-                              placeholder="Brand / Business Name"
-                              maxLength={120}
-                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={editingBannerTitle}
-                              onChange={(e) => setEditingBannerTitle(e.target.value)}
-                              placeholder="Banner Headline *"
-                              maxLength={120}
-                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={editingBannerSubtitle}
-                              onChange={(e) => setEditingBannerSubtitle(e.target.value)}
-                              placeholder="1-Line Offer / Subtitle"
-                              maxLength={220}
-                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={editingBannerLinkValue}
-                              onChange={(e) => setEditingBannerLinkValue(e.target.value)}
-                              placeholder="Destination URL (https://...)"
-                              className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white text-xs"
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <UniversalImageUploader
-                              preset="homeBannerMobile"
-                              targetWidth={1080}
-                              targetHeight={1080}
-                              aspectRatio={1}
-                              maxByteSize={148 * 1024}
-                              outputFormat="image/webp"
-                              label="Mobile Square Banner (1:1 · 1080×1080)"
-                              required
-                              value={editingBannerMobileImage}
-                              onChange={(url) => setEditingBannerMobileImage(url)}
-                              onRemove={() => setEditingBannerMobileImage('')}
-                            />
-                            <UniversalImageUploader
-                              preset="homeBannerDesktop"
-                              targetWidth={1200}
-                              targetHeight={600}
-                              aspectRatio={2}
-                              maxByteSize={148 * 1024}
-                              outputFormat="image/webp"
-                              label="Desktop Banner (Optional · 2:1)"
-                              value={editingBannerDesktopImage}
-                              onChange={(url) => setEditingBannerDesktopImage(url)}
-                              onRemove={() => setEditingBannerDesktopImage('')}
-                            />
-                          </div>
-                          {editingBannerError && (
-                            <p className="text-xs text-red-700 font-medium">{editingBannerError}</p>
+                    </section>
+
+                    {/* Section 2: Schedule & Reach */}
+                    <section className="pt-5 border-t border-border space-y-4">
+                      <Heading level={3}>Schedule & Reach</Heading>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <label className="space-y-1.5">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.cityLabel} *
+                          </Text>
+                          <select
+                            value={bannerCity}
+                            onChange={(e) => setBannerCity(e.target.value)}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <option value={ALL_CITIES_VALUE}>{t.ads.allCities}</option>
+                            {activeBannerCityOptions.map((name) => (
+                              <option key={name} value={name}>{name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1.5">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.startDate} *
+                          </Text>
+                          <input
+                            type="date"
+                            required
+                            min={todayStr}
+                            value={bannerStartDate}
+                            onChange={(e) => setBannerStartDate(e.target.value)}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        <label className="space-y-1.5">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.duration} *
+                          </Text>
+                          <select
+                            value={bannerDurationDays}
+                            onChange={(e) => setBannerDurationDays(Number(e.target.value))}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {PROMOTION_DURATION_OPTIONS.map((days) => (
+                              <option key={days} value={days}>
+                                {days} {t.ads.durationOptionDays}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-text-secondary ds-caption tabular-nums">
+                        <span>{formatReadableDate(bannerStartDate, lang)} – {formatReadableDate(createEndDate, lang)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{bannerCity}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-text-primary">
+                          {t.ads.priceLabel}: ₹{createPriceInr.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    </section>
+
+                    {/* Section 3: Optional Links & Private Contact */}
+                    <section className="pt-5 border-t border-border space-y-4">
+                      <Heading level={3}>Links & Contact</Heading>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label className="space-y-1.5 sm:col-span-2">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.linkOptionalLabel}
+                          </Text>
+                          <input
+                            type="url"
+                            value={bannerLinkUrl}
+                            onChange={(e) => {
+                              setBannerLinkUrl(e.target.value);
+                              if (bannerLinkError) setBannerLinkError(null);
+                            }}
+                            placeholder={t.ads.linkPlaceholder}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                          <Text variant="caption">{t.ads.linkOptionalHint}</Text>
+                          {bannerLinkError && (
+                            <Text variant="caption" tone="danger">{bannerLinkError}</Text>
                           )}
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={savingBannerEdit}
-                              onClick={() => void handleSaveBannerEdit(b.id)}
-                              className="h-9 px-4 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
-                            >
-                              {savingBannerEdit ? 'Saving...' : 'Save Banner Changes'}
-                            </button>
-                          </div>
+                        </label>
+                        <label className="space-y-1.5 sm:col-span-2">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.contactPhone} (Optional)
+                          </Text>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            pattern="[0-9]{10}"
+                            maxLength={10}
+                            value={bannerContactPhone}
+                            onChange={(e) => setBannerContactPhone(normalizePhone10Digits(e.target.value))}
+                            placeholder={t.ads.contactPhonePlaceholder}
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                          <Text variant="caption">{t.ads.contactPhoneHint}</Text>
+                        </label>
+                      </div>
+                    </section>
+
+                    {/* Section 4: Admin Billing & Internal Notes */}
+                    <section className="pt-5 border-t border-border space-y-4">
+                      <Heading level={3}>Billing & Notes</Heading>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label className="space-y-1.5">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.paymentStatus}
+                          </Text>
+                          <select
+                            value={bannerPaymentStatus}
+                            onChange={(e) =>
+                              setBannerPaymentStatus(e.target.value as NonNullable<PromotionalBanner['paymentStatus']>)
+                            }
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <option value="exempt">Exempt</option>
+                            <option value="pending">Pending</option>
+                            <option value="paid">Paid</option>
+                            <option value="failed">Failed</option>
+                            <option value="refunded">Refunded</option>
+                          </select>
+                        </label>
+                        <label className="space-y-1.5">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.paymentReference} (Optional)
+                          </Text>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={bannerPaymentRef}
+                            onChange={(e) => setBannerPaymentRef(e.target.value)}
+                            placeholder="UPI / Reference ID"
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                        <label className="space-y-1.5 sm:col-span-2">
+                          <Text variant="label" as="span" tone="default" className="font-semibold">
+                            {t.ads.adminNote} (Optional)
+                          </Text>
+                          <input
+                            type="text"
+                            maxLength={500}
+                            value={bannerAdminNote}
+                            onChange={(e) => setBannerAdminNote(e.target.value)}
+                            placeholder="Internal note visible only to administrators"
+                            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-border">
+                      <Text variant="caption" className="tabular-nums">
+                        {formatReadableDate(bannerStartDate, lang)} – {formatReadableDate(createEndDate, lang)} · ₹{createPriceInr.toLocaleString('en-IN')}
+                      </Text>
+                      <Button type="submit" variant="primary" icon={Plus} className="w-full sm:w-auto">
+                        Publish Banner
+                      </Button>
+                    </div>
+                  </Card>
+
+                  {/* Sticky Visual Preview Panel */}
+                  <Card className="xl:col-span-4 xl:sticky xl:top-20 space-y-4">
+                    <div className="space-y-1">
+                      <Heading level={3} tone="primary">
+                        {t.ads.livePreviewTitle}
+                      </Heading>
+                      <Text variant="caption">{t.ads.livePreviewHint}</Text>
+                    </div>
+                    <div className="max-w-[20rem] mx-auto w-full">
+                      <SponsoredBannerCard
+                        preview
+                        imageUrl={bannerMobileImage}
+                        brandName={bannerBrandName}
+                        tagline={bannerTagline}
+                        sponsoredLabel={t.home.sponsored}
+                        placeholderTitle={t.ads.brandName}
+                        hasLink={Boolean(createSafeLink)}
+                      />
+                    </div>
+                    <div className="pt-3 border-t border-border space-y-1.5 text-center">
+                      <Text variant="caption" className="tabular-nums">
+                        {bannerCity} · {bannerDurationDays} {t.ads.durationOptionDays} · ₹{createPriceInr.toLocaleString('en-IN')}
+                      </Text>
+                      <Text variant="caption" className="truncate">
+                        {createSafeLink || t.ads.noExternalLink}
+                      </Text>
+                    </div>
+                  </Card>
+                </form>
+
+                {/* Banner Listing Header + Segmented Status Filters */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <Heading level={2} tone="primary">
+                      Published & Pending Banners
+                    </Heading>
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface border border-border overflow-x-auto max-w-full">
+                      {(
+                        [
+                          { id: 'all', label: 'All', count: bannerCounts.all },
+                          { id: 'active', label: 'Active', count: bannerCounts.active },
+                          { id: 'pending', label: 'Pending', count: bannerCounts.pending },
+                          { id: 'expired', label: 'Expired', count: bannerCounts.expired },
+                        ] as const
+                      ).map((tab) => {
+                        const isActive = bannerStatusFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setBannerStatusFilter(tab.id)}
+                            className={`min-h-10 px-3 rounded-lg ds-label font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
+                              isActive
+                                ? 'bg-primary text-bg shadow-xs'
+                                : 'text-text-secondary hover:text-text-primary hover:bg-surface-subtle'
+                            }`}
+                          >
+                            {tab.label} ({tab.count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Banner Listing */}
+                  <Card noPadding className="divide-y divide-border overflow-hidden">
+                    {filteredAdminBanners.length === 0 && (
+                      <div className="p-10 text-center space-y-1.5">
+                        <div className="mx-auto w-10 h-10 rounded-xl bg-surface-subtle text-text-secondary flex items-center justify-center mb-2">
+                          <Icon icon={ImageIcon} size="md" />
                         </div>
-                      )}
+                        <Heading level={3}>No banners found</Heading>
+                        <Text variant="label">
+                          {bannerStatusFilter === 'all'
+                            ? 'Publish your first promotional banner using the form above.'
+                            : `There are currently no ${bannerStatusFilter} banners.`}
+                        </Text>
+                      </div>
+                    )}
+                    {filteredAdminBanners.map((b) => {
+                      const effectiveStatus = getEffectiveBannerStatus(b, todayStr);
+                      const safeDestUrl = sanitizeHttpsPromotionUrl(b.linkUrl);
+                      const isEditingBanner = editingBannerId === b.id;
+                      const displayBrand = resolveBannerBrandName(b);
+                      const displayTagline = resolveBannerTagline(b);
+                      const displayImage = resolveBannerImageSrc(b);
+                      const privatePhone = bannerContactsMap[b.id] || '';
+                      const calculatedPrice =
+                        typeof b.priceInr === 'number'
+                          ? b.priceInr
+                          : calculatePromotionPriceInr(b.durationDays || 7, b.city);
+
+                      return (
+                        <div key={b.id} className="p-4 sm:p-5 space-y-4">
+                          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                            <div className="flex items-start gap-3.5 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewingBannerId(b.id)}
+                                aria-label={`Preview ${displayBrand}`}
+                                className="w-20 h-20 rounded-xl overflow-hidden border border-border shrink-0 bg-primary-deep cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              >
+                                {displayImage ? (
+                                  <img
+                                    src={displayImage}
+                                    alt={displayBrand}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-accent">
+                                    <Icon icon={ImageIcon} size="md" />
+                                  </div>
+                                )}
+                              </button>
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <Heading level={3} className="truncate">
+                                    {displayBrand}
+                                  </Heading>
+                                  <span aria-hidden="true" className="text-border">·</span>
+                                  <span className={`ds-label font-semibold ${statusIndicatorClass(effectiveStatus)}`}>
+                                    {t.statusLabels[effectiveStatus]}
+                                  </span>
+                                </div>
+                                {displayTagline && (
+                                  <Text variant="label" className="line-clamp-1">
+                                    {displayTagline}
+                                  </Text>
+                                )}
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 ds-caption text-text-secondary tabular-nums">
+                                  <span>{b.city}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{b.startDate} – {b.endDate} ({normalizeDurationOption(b.durationDays)}d)</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>₹{calculatedPrice.toLocaleString('en-IN')}</span>
+                                  {b.paymentStatus && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="capitalize">{b.paymentStatus}</span>
+                                    </>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 ds-caption text-text-secondary tabular-nums">
+                                  <span>{t.ads.views}: {b.views ?? 0}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{t.ads.clicks}: {b.clicks ?? 0}</span>
+                                  {privatePhone && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>Phone (private): {privatePhone}</span>
+                                    </>
+                                  )}
+                                  {b.paymentReference && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>Ref: {b.paymentReference}</span>
+                                    </>
+                                  )}
+                                </div>
+                                {safeDestUrl ? (
+                                  <div className="flex items-center gap-1.5 text-primary ds-caption min-w-0">
+                                    <Icon icon={Link2} size="sm" />
+                                    <a
+                                      href={safeDestUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="hover:underline truncate inline-flex items-center gap-1"
+                                    >
+                                      <span className="truncate">{safeDestUrl}</span>
+                                      <Icon icon={ExternalLink} size="sm" />
+                                    </a>
+                                  </div>
+                                ) : (
+                                  <Text variant="caption">{t.ads.noExternalLink}</Text>
+                                )}
+                                {b.adminNote && (
+                                  <Text variant="caption">Note: {b.adminNote}</Text>
+                                )}
+                                {b.rejectionReason && (
+                                  <Text variant="caption" tone="danger">
+                                    Rejection: {b.rejectionReason}
+                                  </Text>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Accessible Row Actions: Preview, Edit, Activate/Pause, Delete */}
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <Button
+                                variant="secondary"
+                                icon={Eye}
+                                onClick={() => setPreviewingBannerId(b.id)}
+                                className="min-h-11 px-3.5 ds-label"
+                              >
+                                {t.ads.previewBanner}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                icon={Pencil}
+                                onClick={() => {
+                                  if (isEditingBanner) {
+                                    setEditingBannerId(null);
+                                  } else {
+                                    setEditingBannerId(b.id);
+                                    setEditingBannerBrandName(displayBrand);
+                                    setEditingBannerTagline(displayTagline);
+                                    setEditingBannerLinkValue(b.linkUrl || '');
+                                    setEditingBannerCity(b.city || 'Mumbai');
+                                    setEditingBannerStartDate(b.startDate || todayStr);
+                                    setEditingBannerDurationDays(normalizeDurationOption(b.durationDays));
+                                    setEditingBannerContactPhone(privatePhone);
+                                    setEditingBannerMobileImage(displayImage);
+                                    setEditingBannerStatus(effectiveStatus);
+                                    setEditingBannerPaymentStatus(b.paymentStatus || 'pending');
+                                    setEditingBannerPaymentRef(b.paymentReference || '');
+                                    setEditingBannerAdminNote(b.adminNote || '');
+                                    setEditingBannerRejectionReason(b.rejectionReason || '');
+                                    setEditingBannerError(null);
+                                    void fetchListingPrivateContact('banner', b.id, {
+                                      legacyFallback: b.contactDetails,
+                                    }).then((num) => {
+                                      if (num) setEditingBannerContactPhone(num);
+                                    });
+                                  }
+                                }}
+                                className="min-h-11 px-3.5 ds-label"
+                              >
+                                {isEditingBanner ? 'Close' : 'Edit'}
+                              </Button>
+                              {effectiveStatus !== 'active' && effectiveStatus !== 'expired' && (
+                                <Button
+                                  variant="primary"
+                                  onClick={() => void onUpdateBanner(b.id, { status: 'active' })}
+                                  className="min-h-11 px-3.5 ds-label"
+                                >
+                                  Activate
+                                </Button>
+                              )}
+                              {effectiveStatus === 'active' && (
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => void onUpdateBanner(b.id, { status: 'inactive' })}
+                                  className="min-h-11 px-3.5 ds-label"
+                                >
+                                  Pause
+                                </Button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setDeletingBannerId(b.id)}
+                                aria-label={`Delete ${displayBrand}`}
+                                className="min-h-11 px-3 rounded-xl border border-danger/25 text-danger hover:bg-danger/10 inline-flex items-center gap-1.5 ds-label font-semibold cursor-pointer transition-colors"
+                              >
+                                <Icon icon={Trash2} size="sm" />
+                                <span className="hidden sm:inline">Delete</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Inline Sectioned Edit Panel */}
+                          {isEditingBanner && (
+                            <div className="pt-5 border-t border-border grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                              <div className="xl:col-span-8 space-y-5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  <label className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <Text variant="label" as="span" tone="default" className="font-semibold">
+                                        {t.ads.brandName} *
+                                      </Text>
+                                      <Text variant="caption" as="span" className="tabular-nums">
+                                        {editingBannerBrandName.length}/{PROMOTION_BRAND_MAX_LEN}
+                                      </Text>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      maxLength={PROMOTION_BRAND_MAX_LEN}
+                                      value={editingBannerBrandName}
+                                      onChange={(e) => setEditingBannerBrandName(e.target.value.slice(0, PROMOTION_BRAND_MAX_LEN))}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                  <label className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <Text variant="label" as="span" tone="default" className="font-semibold">
+                                        {t.ads.tagline}
+                                      </Text>
+                                      <Text variant="caption" as="span" className="tabular-nums">
+                                        {editingBannerTagline.length}/{PROMOTION_TAGLINE_MAX_LEN}
+                                      </Text>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      maxLength={PROMOTION_TAGLINE_MAX_LEN}
+                                      value={editingBannerTagline}
+                                      onChange={(e) =>
+                                        setEditingBannerTagline(
+                                          e.target.value.replace(/[\r\n]+/g, ' ').slice(0, PROMOTION_TAGLINE_MAX_LEN)
+                                        )
+                                      }
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                  <div className="sm:col-span-2">
+                                    <UniversalImageUploader
+                                      preset="homeBannerMobile"
+                                      targetWidth={1080}
+                                      targetHeight={1080}
+                                      aspectRatio={1}
+                                      maxByteSize={PROMOTION_BANNER_MAX_BYTES}
+                                      outputFormat="image/webp"
+                                      label={t.ads.creativeBanner}
+                                      required
+                                      value={editingBannerMobileImage}
+                                      onChange={(url) => setEditingBannerMobileImage(url)}
+                                      onRemove={() => setEditingBannerMobileImage('')}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.cityLabel} *
+                                    </Text>
+                                    <select
+                                      value={editingBannerCity}
+                                      onChange={(e) => setEditingBannerCity(e.target.value)}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    >
+                                      <option value={ALL_CITIES_VALUE}>{t.ads.allCities}</option>
+                                      {activeBannerCityOptions.map((name) => (
+                                        <option key={name} value={name}>{name}</option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.startDate} *
+                                    </Text>
+                                    <input
+                                      type="date"
+                                      value={editingBannerStartDate}
+                                      onChange={(e) => setEditingBannerStartDate(e.target.value)}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.duration} *
+                                    </Text>
+                                    <select
+                                      value={editingBannerDurationDays}
+                                      onChange={(e) => setEditingBannerDurationDays(Number(e.target.value))}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    >
+                                      {PROMOTION_DURATION_OPTIONS.map((days) => (
+                                        <option key={days} value={days}>
+                                          {days} {t.ads.durationOptionDays}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                </div>
+
+                                <div className="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  <label className="space-y-1.5 sm:col-span-2">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.linkOptionalLabel}
+                                    </Text>
+                                    <input
+                                      type="url"
+                                      value={editingBannerLinkValue}
+                                      onChange={(e) => setEditingBannerLinkValue(e.target.value)}
+                                      placeholder={t.ads.linkPlaceholder}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                    <Text variant="caption">{t.ads.linkOptionalHint}</Text>
+                                  </label>
+                                  <label className="space-y-1.5 sm:col-span-2">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.contactPhone} (Optional)
+                                    </Text>
+                                    <input
+                                      type="tel"
+                                      inputMode="numeric"
+                                      maxLength={10}
+                                      value={editingBannerContactPhone}
+                                      onChange={(e) => setEditingBannerContactPhone(normalizePhone10Digits(e.target.value))}
+                                      placeholder={t.ads.contactPhonePlaceholder}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                </div>
+
+                                <div className="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      Status
+                                    </Text>
+                                    <select
+                                      value={editingBannerStatus}
+                                      onChange={(e) =>
+                                        setEditingBannerStatus(e.target.value as PromotionalBanner['status'])
+                                      }
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    >
+                                      <option value="pending">Pending</option>
+                                      <option value="active">Active</option>
+                                      <option value="inactive">Inactive</option>
+                                      <option value="expired">Expired</option>
+                                      <option value="rejected">Rejected</option>
+                                    </select>
+                                  </label>
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.paymentStatus}
+                                    </Text>
+                                    <select
+                                      value={editingBannerPaymentStatus}
+                                      onChange={(e) =>
+                                        setEditingBannerPaymentStatus(
+                                          e.target.value as NonNullable<PromotionalBanner['paymentStatus']>
+                                        )
+                                      }
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    >
+                                      <option value="pending">Pending</option>
+                                      <option value="paid">Paid</option>
+                                      <option value="exempt">Exempt</option>
+                                      <option value="failed">Failed</option>
+                                      <option value="refunded">Refunded</option>
+                                    </select>
+                                  </label>
+                                  <label className="space-y-1.5">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.priceLabel}
+                                    </Text>
+                                    <div className="min-h-12 px-3.5 rounded-xl border border-border bg-surface-subtle flex items-center ds-value tabular-nums">
+                                      ₹{calculatePromotionPriceInr(editingBannerDurationDays, editingBannerCity).toLocaleString('en-IN')}
+                                    </div>
+                                  </label>
+                                  <label className="space-y-1.5 sm:col-span-3">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.paymentReference} (Optional)
+                                    </Text>
+                                    <input
+                                      type="text"
+                                      maxLength={80}
+                                      value={editingBannerPaymentRef}
+                                      onChange={(e) => setEditingBannerPaymentRef(e.target.value)}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                  <label className="space-y-1.5 sm:col-span-3">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.adminNote} (Optional)
+                                    </Text>
+                                    <input
+                                      type="text"
+                                      maxLength={500}
+                                      value={editingBannerAdminNote}
+                                      onChange={(e) => setEditingBannerAdminNote(e.target.value)}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                  <label className="space-y-1.5 sm:col-span-3">
+                                    <Text variant="label" as="span" tone="default" className="font-semibold">
+                                      {t.ads.rejectionReason} (Optional)
+                                    </Text>
+                                    <input
+                                      type="text"
+                                      maxLength={300}
+                                      value={editingBannerRejectionReason}
+                                      onChange={(e) => setEditingBannerRejectionReason(e.target.value)}
+                                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg ds-body focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    />
+                                  </label>
+                                </div>
+
+                                {editingBannerError && (
+                                  <Text variant="label" tone="danger">
+                                    {editingBannerError}
+                                  </Text>
+                                )}
+
+                                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                                  <Button
+                                    variant="secondary"
+                                    onClick={() => setEditingBannerId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    variant="primary"
+                                    disabled={savingBannerEdit}
+                                    onClick={() => void handleSaveBannerEdit(b)}
+                                  >
+                                    {savingBannerEdit ? 'Saving...' : 'Save Changes'}
+                                  </Button>
+                                </div>
+                              </div>
+
+                              <div className="xl:col-span-4 space-y-2.5">
+                                <Text variant="label" tone="default" className="font-semibold">
+                                  {t.ads.livePreviewTitle}
+                                </Text>
+                                <div className="max-w-[18rem] mx-auto w-full">
+                                  <SponsoredBannerCard
+                                    preview
+                                    imageUrl={editingBannerMobileImage}
+                                    brandName={editingBannerBrandName}
+                                    tagline={editingBannerTagline}
+                                    sponsoredLabel={t.home.sponsored}
+                                    placeholderTitle={t.ads.brandName}
+                                    hasLink={Boolean(sanitizeHttpsPromotionUrl(editingBannerLinkValue))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </Card>
+                </div>
+
+                {/* Banner Visual Preview Modal */}
+                {previewingBanner && (() => {
+                  const previewBrand = resolveBannerBrandName(previewingBanner);
+                  const previewTagline = resolveBannerTagline(previewingBanner);
+                  const previewImg = resolveBannerImageSrc(previewingBanner);
+                  const previewUrl = sanitizeHttpsPromotionUrl(previewingBanner.linkUrl);
+                  const previewStatus = getEffectiveBannerStatus(previewingBanner, todayStr);
+                  return (
+                    <div
+                      className="fixed inset-0 z-50 bg-primary-deep/65 backdrop-blur-xs flex items-center justify-center p-4"
+                      onClick={() => setPreviewingBannerId(null)}
+                    >
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Preview ${previewBrand}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md bg-surface rounded-2xl border border-border shadow-2xl p-5 sm:p-6 space-y-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <Heading level={2} tone="primary" className="truncate">
+                              {previewBrand}
+                            </Heading>
+                            <Text variant="caption" className="tabular-nums">
+                              {t.statusLabels[previewStatus]} · {previewingBanner.city} · {previewingBanner.startDate} – {previewingBanner.endDate}
+                            </Text>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewingBannerId(null)}
+                            aria-label="Close preview"
+                            className="min-h-10 min-w-10 rounded-xl hover:bg-surface-subtle flex items-center justify-center text-text-secondary cursor-pointer"
+                          >
+                            <Icon icon={X} size="md" />
+                          </button>
+                        </div>
+
+                        <div className="max-w-[20rem] mx-auto w-full">
+                          <SponsoredBannerCard
+                            preview
+                            imageUrl={previewImg}
+                            brandName={previewBrand}
+                            tagline={previewTagline}
+                            sponsoredLabel={t.home.sponsored}
+                            placeholderTitle={t.ads.brandName}
+                            hasLink={Boolean(previewUrl)}
+                          />
+                        </div>
+
+                        <div className="pt-2 border-t border-border space-y-1 text-center">
+                          <Text variant="caption" className="tabular-nums">
+                            {t.ads.views}: {previewingBanner.views ?? 0} · {t.ads.clicks}: {previewingBanner.clicks ?? 0}
+                          </Text>
+                          <Text variant="caption" className="truncate">
+                            {previewUrl || t.ads.noExternalLink}
+                          </Text>
+                        </div>
+
+                        <div className="flex justify-end gap-2">
+                          <Button variant="secondary" onClick={() => setPreviewingBannerId(null)}>
+                            Close
+                          </Button>
+                          <Button
+                            variant="primary"
+                            icon={Pencil}
+                            onClick={() => {
+                              const target = previewingBanner;
+                              const phone = bannerContactsMap[target.id] || '';
+                              setPreviewingBannerId(null);
+                              setEditingBannerId(target.id);
+                              setEditingBannerBrandName(previewBrand);
+                              setEditingBannerTagline(previewTagline);
+                              setEditingBannerLinkValue(target.linkUrl || '');
+                              setEditingBannerCity(target.city || 'Mumbai');
+                              setEditingBannerStartDate(target.startDate || todayStr);
+                              setEditingBannerDurationDays(normalizeDurationOption(target.durationDays));
+                              setEditingBannerContactPhone(phone);
+                              setEditingBannerMobileImage(previewImg);
+                              setEditingBannerStatus(previewStatus);
+                              setEditingBannerPaymentStatus(target.paymentStatus || 'pending');
+                              setEditingBannerPaymentRef(target.paymentReference || '');
+                              setEditingBannerAdminNote(target.adminNote || '');
+                              setEditingBannerRejectionReason(target.rejectionReason || '');
+                              setEditingBannerError(null);
+                            }}
+                          >
+                            Edit Banner
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   );
-                })}
+                })()}
+
+                {/* Delete Banner Confirmation Modal */}
+                {deletingBanner && (
+                  <div
+                    className="fixed inset-0 z-50 bg-primary-deep/65 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => !deletingBannerBusy && setDeletingBannerId(null)}
+                  >
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Delete Banner"
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-sm bg-surface rounded-2xl border border-border shadow-2xl p-5 sm:p-6 space-y-4"
+                    >
+                      <Heading level={2} tone="primary">
+                        Delete Banner?
+                      </Heading>
+                      <Text variant="body">
+                        Remove &ldquo;{resolveBannerBrandName(deletingBanner)}&rdquo; permanently from promotional banners? This cannot be undone.
+                      </Text>
+                      <div className="flex justify-end gap-2 pt-2">
+                        <Button
+                          variant="secondary"
+                          disabled={deletingBannerBusy}
+                          onClick={() => setDeletingBannerId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          variant="danger"
+                          disabled={deletingBannerBusy}
+                          onClick={async () => {
+                            setDeletingBannerBusy(true);
+                            try {
+                              await onDeleteBanner(deletingBanner.id);
+                              if (editingBannerId === deletingBanner.id) setEditingBannerId(null);
+                              setDeletingBannerId(null);
+                            } finally {
+                              setDeletingBannerBusy(false);
+                            }
+                          }}
+                        >
+                          {deletingBannerBusy ? 'Deleting...' : 'Delete'}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </main>
       </div>
 
@@ -2787,22 +3648,22 @@ export function AdminDashboard({
                       className="w-full h-full object-cover object-top"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-400 text-[11px] text-center p-1">
+                    <div className="w-full h-full flex items-center justify-center text-slate-400 text-xs text-center p-1">
                       No Photo
                     </div>
                   )}
                 </div>
                 <div className="flex-1 min-w-0 flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#075C43]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-primary">
                       <span>Inteqal Announcement</span>
                       {inspectedInteqal.isUrgent && (
-                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-xs">
                           Urgent
                         </span>
                       )}
                     </div>
-                    <h2 className="text-lg font-bold text-[#252525] break-words">
+                    <h2 className="text-lg font-bold text-text-primary break-words">
                       {deceasedInfo.name || inspectedInteqal.deceasedName}
                     </h2>
                     <div className="text-xs text-slate-500">
@@ -2814,28 +3675,28 @@ export function AdminDashboard({
                     onClick={() => setInspectedInteqalId(null)}
                     className="p-1.5 rounded-lg hover:bg-slate-100 shrink-0 cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <Icon icon={X} size="sm" />
                   </button>
                 </div>
               </div>
               <div className="text-xs space-y-1.5 text-slate-600">
                 {inspectedInteqal.inteqalDate && (
                   <div>
-                    <strong className="text-[#252525]">Inteqal Date:</strong>{' '}
+                    <strong className="text-text-primary">Inteqal Date:</strong>{' '}
                     {inspectedInteqal.inteqalDate}
                   </div>
                 )}
                 <div>
-                  <strong className="text-[#252525]">Namaz-e-Janaza:</strong>{' '}
+                  <strong className="text-text-primary">Namaz-e-Janaza:</strong>{' '}
                   {inspectedInteqal.burialDate} · {inspectedInteqal.burialTime}
                   {inspectedInteqal.janazaPlace ? ` · ${inspectedInteqal.janazaPlace}` : ''}
                 </div>
                 <div>
-                  <strong className="text-[#252525]">Kabrastan:</strong>{' '}
+                  <strong className="text-text-primary">Kabrastan:</strong>{' '}
                   {inspectedInteqal.graveyardName}, {inspectedInteqal.city}
                 </div>
                 <div>
-                  <strong className="text-[#252525]">Applicant:</strong>{' '}
+                  <strong className="text-text-primary">Applicant:</strong>{' '}
                   {inspectedInteqal.applicantName} (
                   <span className="tabular-nums">
                     {inteqalContactsMap[inspectedInteqal.id] || inspectedInteqal.applicantContact || '—'}
@@ -2843,13 +3704,13 @@ export function AdminDashboard({
                   )
                 </div>
                 <div>
-                  <strong className="text-[#252525]">Contact Privacy:</strong>{' '}
+                  <strong className="text-text-primary">Contact Privacy:</strong>{' '}
                   {getContactVisibilityLabel(normalizeContactVisibility(inspectedInteqal), lang)}
                 </div>
               </div>
               {itemLogs.length > 0 && (
                 <div className="text-xs space-y-1 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <div className="font-bold text-[#075C43]">Moderation Trail</div>
+                  <div className="font-bold text-primary">Moderation Trail</div>
                   {itemLogs.map((l) => (
                     <div key={l.id} className="text-slate-600">
                       {l.action}: {l.changesSummary}
@@ -2866,7 +3727,7 @@ export function AdminDashboard({
                       setInspectedInteqalId(null);
                       onEditInteqal(target);
                     }}
-                    className="h-9 px-4 rounded-xl bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+                    className="h-9 px-4 rounded-xl bg-primary text-white text-xs font-semibold cursor-pointer"
                   >
                     Edit Inteqal
                   </button>
@@ -2874,7 +3735,7 @@ export function AdminDashboard({
                 <button
                   type="button"
                   onClick={() => setInspectedInteqalId(null)}
-                  className="h-9 px-4 rounded-xl border border-[#E5DFCF] text-xs font-medium cursor-pointer"
+                  className="h-9 px-4 rounded-xl border border-border text-xs font-medium cursor-pointer"
                 >
                   Close
                 </button>

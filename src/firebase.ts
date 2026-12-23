@@ -152,20 +152,66 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function testFirestoreConnection(): Promise<boolean> {
+const CONNECTION_CHECK_SESSION_KEY = 'shia_updates_firestore_conn_ok_v1';
+
+export async function testFirestoreConnection(options?: { force?: boolean }): Promise<boolean> {
+  const force = options?.force === true;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    console.error('Please check your Firebase configuration: client is offline.');
+    return false;
+  }
+
+  if (!force && typeof window !== 'undefined') {
+    try {
+      if (window.sessionStorage.getItem(CONNECTION_CHECK_SESSION_KEY) === '1') {
+        return true;
+      }
+    } catch {
+      // Ignore storage access errors and fall through to probe
+    }
+  }
+
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(CONNECTION_CHECK_SESSION_KEY, '1');
+      } catch {
+        // Ignore storage write errors
+      }
+    }
     return true;
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       notifyFirestoreQuotaExceeded(error);
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem(CONNECTION_CHECK_SESSION_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       return false;
     }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration: client is offline.');
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.removeItem(CONNECTION_CHECK_SESSION_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       return false;
     }
     // Missing test/connection doc or permission denied still proves server reachability.
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(CONNECTION_CHECK_SESSION_KEY, '1');
+      } catch {
+        // Ignore storage write errors
+      }
+    }
     return true;
   }
 }

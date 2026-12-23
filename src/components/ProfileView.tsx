@@ -30,14 +30,14 @@ import type {
   InteqalAnnouncement,
   LanguageCode,
   PromotionalBanner,
-  TextSizePreference,
   UserGeoLocation,
   UserGender,
   UserPrivateInfo,
   UserProfile,
   UserRole,
 } from '../types';
-import { TRANSLATIONS } from '../i18n/translations';
+import type { AppTextSize } from '../utils/textSize';
+import { interpolate, TRANSLATIONS } from '../i18n/translations';
 import type { ActivityIndicatorState } from '../utils/activityIndicator';
 import type { ProfileSubPage } from '../utils/headerConfig';
 import { copyShareText } from '../utils/shareListing';
@@ -46,6 +46,7 @@ import { ProfileEditSubPage } from './profile/ProfileEditSubPage';
 import { MyActivitySubPage } from './profile/MyActivitySubPage';
 import { LanguageDisplaySubPage } from './profile/LanguageDisplaySubPage';
 import { APP_VERSION_LABEL, HelpAboutSubPage } from './profile/HelpAboutSubPage';
+import { Button, Card, Heading, Icon, Text } from './ui';
 
 interface ProfileViewProps {
   lang: LanguageCode;
@@ -92,8 +93,8 @@ interface ProfileViewProps {
   eventRemindersEnabled?: boolean;
   scheduledReminderCount?: number;
   onToggleEventReminders?: (next: boolean) => Promise<void> | void;
-  textSize: TextSizePreference;
-  onChangeTextSize: (next: TextSizePreference) => void;
+  textSize: AppTextSize;
+  onChangeTextSize: (next: AppTextSize) => void;
   onChangeLanguage: (lang: LanguageCode) => void;
   onChangeCity: (city: string) => void;
   onSaveProfile: (
@@ -248,11 +249,11 @@ export function ProfileView({
     if (!onDeleteAccount) return;
     setDeleteError(null);
     if (!isGoogleOnlyProvider && !deletePassword.trim()) {
-      setDeleteError('Account delete karne ke liye apna current password darj karein.');
+      setDeleteError(t.profileUi.enterPasswordError);
       return;
     }
     if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
-      setDeleteError('Confirm karne ke liye neeche box mein DELETE type karein.');
+      setDeleteError(t.profileUi.typeDeleteError);
       return;
     }
     setDeletingAccount(true);
@@ -268,12 +269,13 @@ export function ProfileView({
 
   const handleShareApp = async () => {
     const shareUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const shareText = `Shia Updates — Majlis, Jashan, Inteqal, Namaz timings aur Shia Hijri Calendar ek jagah.\n${shareUrl}`;
+    const shareText = interpolate(t.profileUi.shareAppText, { url: shareUrl });
+    const shareShortText = interpolate(t.profileUi.shareAppText, { url: '' }).trim();
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: 'Shia Updates',
-          text: 'Shia Updates — Majlis, Jashan, Inteqal, Namaz timings aur Shia Hijri Calendar.',
+          text: shareShortText,
           url: shareUrl,
         });
         return;
@@ -283,7 +285,7 @@ export function ProfileView({
     }
     const copied = await copyShareText(shareText);
     if (copied) {
-      setShareToast('App link copy ho gaya hai.');
+      setShareToast(t.profileUi.appLinkCopied);
       window.setTimeout(() => setShareToast(null), 2600);
     }
   };
@@ -300,17 +302,17 @@ export function ProfileView({
   const textSizeLabel =
     textSize === 'large'
       ? t.profile.textSizeLarge
-      : textSize === 'xlarge'
-      ? t.profile.textSizeXLarge
-      : t.profile.textSizeNormal;
+      : textSize === 'normal'
+      ? t.profile.textSizeNormal
+      : t.profile.textSizeSmall;
 
   const dotColorClass =
     activityIndicator.color === 'red'
-      ? 'bg-red-500'
+      ? 'bg-danger'
       : activityIndicator.color === 'maroon'
-      ? 'bg-[#800020]'
+      ? 'bg-maroon'
       : activityIndicator.color === 'green'
-      ? 'bg-emerald-600'
+      ? 'bg-primary'
       : '';
 
   return (
@@ -402,20 +404,20 @@ export function ProfileView({
       ) : subPage === 'help' ? (
         <HelpAboutSubPage supportEmail={supportEmail} cmsPages={cmsPages} />
       ) : (
-        <div className="max-w-3xl mx-auto space-y-5">
+        <div className="max-w-3xl mx-auto space-y-6">
           {/* 1. TOP CARD: Only Photo, Name, Role, City, and Admin Button (admin only) */}
           {isSignedIn ? (
-            <section className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-5 shadow-xs">
+            <Card as="section">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-4 min-w-0">
                   {photoUrl ? (
                     <img
                       src={photoUrl}
                       alt={displayName}
-                      className="w-16 h-16 rounded-full object-cover border-2 border-[#BD984B] shadow-xs shrink-0"
+                      className="w-16 h-16 rounded-full object-cover border-2 border-border-strong shadow-xs shrink-0"
                     />
                   ) : (
-                    <div className="w-16 h-16 rounded-full bg-[#075B45] border-2 border-[#BD984B]/70 text-[#FAF7F0] text-xl font-bold flex items-center justify-center shrink-0">
+                    <div className="w-16 h-16 rounded-full bg-primary border-2 border-border-strong text-white ds-h1 flex items-center justify-center shrink-0">
                       {(displayName || effectiveEmail || effectiveMobile || 'S')
                         .charAt(0)
                         .toUpperCase()}
@@ -423,73 +425,69 @@ export function ProfileView({
                   )}
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-bold text-[#075B45] truncate">
+                      <Heading level={2} tone="primary" className="truncate">
                         {displayName}
-                      </h2>
-                      <span className="text-xs font-semibold text-[#755718]">
+                      </Heading>
+                      <Text variant="caption" as="span" className="font-semibold text-accent-ink">
                         · {roleLabel}
-                      </span>
+                      </Text>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                      <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                      <span className="truncate">{activeCity}</span>
+                    <div className="inline-flex items-center gap-2 text-text-secondary">
+                      <Icon icon={MapPin} size="md" />
+                      <Text variant="label" as="span" className="truncate">
+                        {activeCity}
+                      </Text>
                     </div>
                   </div>
                 </div>
 
                 {isAdmin && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    icon={ShieldCheck}
                     onClick={onOpenAdminPanel}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#043D2E] border border-[#BD984B]/50 text-[#FAF7F0] text-xs sm:text-sm font-semibold hover:bg-[#075B45] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs shrink-0"
+                    className="bg-primary-deep hover:bg-primary shrink-0"
                   >
-                    <ShieldCheck className="w-4 h-4 text-[#BD984B]" />
                     <span>{t.actions.adminPanel}</span>
                     {pendingApprovalCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-[#043D2E] text-[0.65rem] font-bold tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded-md bg-accent text-accent-ink ds-caption font-semibold tabular-nums">
                         {pendingApprovalCount}
                       </span>
                     )}
-                  </button>
+                  </Button>
                 )}
               </div>
-            </section>
+            </Card>
           ) : (
-            <section className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
+            <Card as="section" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="space-y-1 min-w-0">
-                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#755718]">
-                  <span className="text-[#BD984B] text-[0.85rem] leading-none" aria-hidden="true">
-                    ♦
-                  </span>
+                <Text variant="caption" className="font-semibold uppercase tracking-wider text-accent-ink inline-flex items-center gap-2">
+                  <span className="text-accent leading-none" aria-hidden="true">♦</span>
                   <span>{t.appName}</span>
-                </div>
-                <h2 className="text-xl font-bold text-[#075B45] tracking-tight break-words">
+                </Text>
+                <Heading level={2} tone="primary" className="break-words">
                   {t.onboarding.welcomeTitle}
-                </h2>
-                <p className="text-sm text-[#4E5B61]">{t.details.signInToRsvp}</p>
+                </Heading>
+                <Text variant="body" tone="muted">{t.details.signInToRsvp}</Text>
               </div>
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer whitespace-nowrap transition-colors shadow-xs shrink-0"
-              >
+              <Button variant="primary" onClick={onSignIn} className="shrink-0 whitespace-nowrap">
                 {t.actions.loginOrSignup}
-              </button>
-            </section>
+              </Button>
+            </Card>
           )}
 
           {shareToast && (
             <div
               role="status"
-              className="px-4 py-2.5 rounded-2xl bg-[#FFFDF8] border border-[#075B45]/30 inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#075B45] shadow-xs"
+              className="px-4 py-2.5 rounded-2xl bg-surface border border-primary/30 inline-flex items-center gap-2 ds-label font-semibold text-primary shadow-xs"
             >
-              <Check className="w-4 h-4" />
+              <Icon icon={Check} size="md" />
               <span>{shareToast}</span>
             </div>
           )}
 
           {/* 2–5. MAIN LIST VIEW */}
-          <div className="bg-[#FFFDF8] rounded-3xl border border-[#BD984B]/40 overflow-hidden shadow-xs divide-y divide-[#BD984B]/20">
+          <Card noPadding className="overflow-hidden divide-y divide-border">
             {/* Profile */}
             <button
               type="button"
@@ -500,22 +498,20 @@ export function ProfileView({
                 }
                 onChangeSubPage('edit');
               }}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <UserIcon className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={UserIcon} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">Profile</div>
-                  <div className="text-xs text-[#4E5B61] truncate">
+                  <Text variant="value">Profile</Text>
+                  <Text variant="caption" className="truncate">
                     {isSignedIn
                       ? 'Name, DOB, Gender, Mobile, Email, City'
                       : t.actions.loginOrSignup}
-                  </div>
+                  </Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* My Activity (with Green / Red + "Rejected" / Maroon Dot Indicator) */}
@@ -529,17 +525,15 @@ export function ProfileView({
                 }
                 onChangeSubPage('activity');
               }}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <Bell className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={Bell} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">My Activity</div>
-                  <div className="text-xs text-[#4E5B61] truncate">
-                    My Events, Interested &amp; Notifications
-                  </div>
+                  <Text variant="value">{t.commonMisc.profileMyActivity}</Text>
+                  <Text variant="caption" className="truncate">
+                    {t.commonMisc.profileMyActivitySubtitle}
+                  </Text>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -551,11 +545,13 @@ export function ProfileView({
                       aria-hidden="true"
                     />
                     {activityIndicator.showRejectedText && (
-                      <span className="text-xs font-semibold text-red-700">Rejected</span>
+                      <Text variant="caption" as="span" className="font-semibold text-danger">
+                        {t.commonMisc.profileRejectedBadge}
+                      </Text>
                     )}
                   </span>
                 )}
-                <ChevronRight className="w-4 h-4 text-[#BD984B]" />
+                <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
               </div>
             </button>
 
@@ -563,100 +559,88 @@ export function ProfileView({
             <button
               type="button"
               onClick={() => onChangeSubPage('language')}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <Globe className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={Globe} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">
-                    Language &amp; Display
-                  </div>
-                  <div className="text-xs text-[#4E5B61] truncate">
+                  <Text variant="value">{t.commonMisc.profileLanguageDisplay}</Text>
+                  <Text variant="caption" className="truncate">
                     {languageLabel} · {textSizeLabel}
-                  </div>
+                  </Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* Donate */}
             <button
               type="button"
               onClick={onOpenDonation}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <HeartHandshake className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={HeartHandshake} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">Donate</div>
-                  <div className="text-xs text-[#4E5B61] truncate">
-                    Is app ko chalaye rakhne mein madad karein
-                  </div>
+                  <Text variant="value">{t.commonMisc.profileDonate}</Text>
+                  <Text variant="caption" className="truncate">
+                    {t.profileUi.donateHelpSubtitle}
+                  </Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* Promote Business */}
             <button
               type="button"
               onClick={onOpenBusinessAd}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <Building2 className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={Building2} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">Promote Business</div>
-                  <div className="text-xs text-[#4E5B61] truncate">{t.ads.title}</div>
+                  <Text variant="value">{t.actions.promoteBusiness}</Text>
+                  <Text variant="caption" className="truncate">{t.ads.title}</Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* Share this app */}
             <button
               type="button"
               onClick={() => void handleShareApp()}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <Share2 className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={Share2} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">Share this app</div>
-                  <div className="text-xs text-[#4E5B61] truncate">
-                    Apne doston aur community ke saath share karein
-                  </div>
+                  <Text variant="value">{t.commonMisc.profileShareApp}</Text>
+                  <Text variant="caption" className="truncate">
+                    {t.profileUi.shareWithCommunity}
+                  </Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* Help & About */}
             <button
               type="button"
               onClick={() => onChangeSubPage('help')}
-              className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+              className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                  <HelpCircle className="w-4 h-4" />
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <Icon icon={HelpCircle} box boxTone="primary" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#263238]">Help &amp; About</div>
-                  <div className="text-xs text-[#4E5B61] truncate">
-                    Privacy Policy, Terms, Contact · v{APP_VERSION_LABEL}
-                  </div>
+                  <Text variant="value">{t.commonMisc.profileHelpAbout}</Text>
+                  <Text variant="caption" className="truncate">
+                    {t.commonMisc.profileHelpSubtitle} · v{APP_VERSION_LABEL}
+                  </Text>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+              <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
             </button>
 
             {/* Logout */}
@@ -664,23 +648,21 @@ export function ProfileView({
               <button
                 type="button"
                 onClick={() => setActiveModal('logout')}
-                className="w-full min-h-[60px] px-5 py-3.5 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F0] transition-colors cursor-pointer"
+                className="w-full min-h-[60px] p-4 text-left flex items-center justify-between gap-4 hover:bg-bg transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <span className="w-10 h-10 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/30 text-[#075B45] flex items-center justify-center shrink-0">
-                    <LogOut className="w-4 h-4" />
-                  </span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <Icon icon={LogOut} box boxTone="primary" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#263238]">{t.profile.logout}</div>
-                    <div className="text-xs text-[#4E5B61] truncate">
-                      Sign out of your account
-                    </div>
+                    <Text variant="value">{t.profile.logout}</Text>
+                    <Text variant="caption" className="truncate">
+                      {t.commonMisc.profileSignOutSubtitle}
+                    </Text>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#BD984B] shrink-0" />
+                <Icon icon={ChevronRight} size="md" className="text-text-secondary" />
               </button>
             )}
-          </div>
+          </Card>
         </div>
       )}
 
@@ -691,25 +673,20 @@ export function ProfileView({
           aria-modal="true"
           aria-labelledby="delete-account-modal-title"
           onClick={closeDeleteModal}
-          className="fixed inset-0 z-50 bg-[#043D2E]/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-primary-deep/65 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div
+          <Card
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-[#FFFDF8] border border-red-200 shadow-2xl p-5 sm:p-6 space-y-4"
+            className="w-full max-w-md border-danger/30 shadow-2xl p-4 sm:p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </span>
+                <Icon icon={AlertTriangle} box boxTone="danger" />
                 <div className="min-w-0">
-                  <h3
-                    id="delete-account-modal-title"
-                    className="text-base font-bold text-red-700"
-                  >
+                  <Heading level={3} id="delete-account-modal-title" className="text-danger">
                     {t.profile.deleteAccount}
-                  </h3>
-                  <p className="text-xs text-[#4E5B61]">Permanent account deletion</p>
+                  </Heading>
+                  <Text variant="caption">{t.commonMisc.profileDeletePermanentSubtitle}</Text>
                 </div>
               </div>
               <button
@@ -717,39 +694,37 @@ export function ProfileView({
                 onClick={closeDeleteModal}
                 disabled={deletingAccount}
                 aria-label="Close"
-                className="w-9 h-9 rounded-xl border border-[#BD984B]/30 bg-[#FAF7F0] text-[#4E5B61] hover:text-[#263238] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-12 h-12 rounded-xl border border-border bg-bg text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <Icon icon={X} size="md" />
               </button>
             </div>
 
-            <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
-              Account delete karne par aapka profile data aur login access hamesha ke liye khatam ho jayega. Yeh action wapas nahi ho sakta.
-            </p>
+            <Text variant="body" tone="muted">
+              {t.profileUi.deleteAccountWarning}
+            </Text>
 
             {userRole === 'owner' ? (
               <div className="space-y-4">
-                <div className="p-3.5 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/40 text-xs sm:text-sm text-[#263238]">
+                <div className="p-4 rounded-xl bg-bg border border-border ds-label text-text-primary">
                   The Platform Owner account is protected from self-service deletion.
                 </div>
-                <button
-                  type="button"
-                  onClick={closeDeleteModal}
-                  className="w-full min-h-[2.75rem] px-4 py-2.5 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-semibold text-[#263238] cursor-pointer"
-                >
+                <Button variant="secondary" fullWidth onClick={closeDeleteModal}>
                   {t.actions.close}
-                </button>
+                </Button>
               </div>
             ) : (
               <form onSubmit={handleDeleteConfirm} className="space-y-4">
                 {!isGoogleOnlyProvider ? (
                   <div className="space-y-1.5">
-                    <label
+                    <Text
+                      variant="label"
+                      as="label"
                       htmlFor="delete-account-password"
-                      className="block text-xs font-semibold text-[#263238]"
+                      className="block"
                     >
-                      Password darj karein *
-                    </label>
+                      {t.profileUi.enterPasswordLabel}
+                    </Text>
                     <div className="relative">
                       <input
                         id="delete-account-password"
@@ -758,37 +733,36 @@ export function ProfileView({
                         autoFocus
                         value={deletePassword}
                         onChange={(e) => setDeletePassword(e.target.value)}
-                        placeholder="Apna current password likhein"
-                        className="w-full min-h-[2.75rem] pl-3.5 pr-11 rounded-xl border border-red-200 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-red-600"
+                        placeholder={t.profileUi.enterPasswordPlaceholder}
+                        className="w-full min-h-12 pl-3.5 pr-12 rounded-xl border border-danger/30 bg-bg ds-body text-text-primary focus:outline-none focus:border-danger"
                       />
                       <button
                         type="button"
                         onClick={() => setShowDeletePassword((prev) => !prev)}
                         aria-label={showDeletePassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-[#4E5B61] hover:text-[#263238] flex items-center justify-center cursor-pointer"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg text-text-secondary hover:text-text-primary flex items-center justify-center cursor-pointer"
                       >
-                        {showDeletePassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
+                        <Icon icon={showDeletePassword ? EyeOff : Eye} size="md" />
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/35 text-xs text-[#4E5B61]">
-                    Confirm dabane par Google account re-authentication popup khulega.
+                  <div className="p-3 rounded-xl bg-bg border border-border ds-caption text-text-secondary">
+                    {t.profileUi.reloginToDelete}
                   </div>
                 )}
 
                 <div className="space-y-1.5">
-                  <label
+                  <Text
+                    variant="label"
+                    as="label"
                     htmlFor="delete-account-confirm-text"
-                    className="block text-xs font-semibold text-[#263238]"
+                    className="block"
                   >
-                    Confirm karne ke liye{' '}
-                    <span className="font-mono font-bold text-red-700">DELETE</span> type karein *
-                  </label>
+                    {t.profileUi.confirmDeleteInstructionPrefix}
+                    <span className="font-mono font-semibold text-danger">DELETE</span>
+                    {t.profileUi.confirmDeleteInstructionSuffix}
+                  </Text>
                   <input
                     id="delete-account-confirm-text"
                     type="text"
@@ -796,40 +770,40 @@ export function ProfileView({
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
                     placeholder="DELETE"
-                    className="w-full min-h-[2.75rem] px-3.5 rounded-xl border border-red-200 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-red-600"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-danger/30 bg-bg ds-body text-text-primary focus:outline-none focus:border-danger"
                   />
                 </div>
 
                 {deleteError && (
                   <div
                     role="alert"
-                    className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 leading-relaxed font-medium"
+                    className="p-3 rounded-xl bg-danger-soft border border-danger/25 ds-caption text-danger font-medium"
                   >
                     {deleteError}
                   </div>
                 )}
 
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
                     disabled={deletingAccount}
                     onClick={closeDeleteModal}
-                    className="min-h-[2.75rem] px-4 py-2.5 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
                   >
                     {t.actions.cancel}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="submit"
+                    variant="danger"
                     disabled={deletingAccount}
-                    className="min-h-[2.75rem] px-5 py-2.5 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+                    icon={Trash2}
                   >
-                    <Trash2 className="w-4 h-4" />
-                    <span>{deletingAccount ? 'Deleting...' : 'Delete Account'}</span>
-                  </button>
+                    {deletingAccount ? 'Deleting...' : 'Delete Account'}
+                  </Button>
                 </div>
               </form>
             )}
-          </div>
+          </Card>
         </div>
       )}
 

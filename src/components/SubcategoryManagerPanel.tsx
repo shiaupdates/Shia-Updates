@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { THEME_COLORS } from '../theme/designTokens';
 import {
   ArrowDown,
   ArrowUp,
@@ -16,6 +17,7 @@ import type { CommunityEvent, EventCategory, EventSubcategory } from '../types';
 import { BLUEPRINT_LIMITS } from '../types';
 import { resolveCategorySubcategories } from '../data/seedData';
 import { CategoryIcon } from './CategoryIcon';
+import { Icon } from './ui';
 
 interface SubcategoryManagerPanelProps {
   selectedCategory: EventCategory | null;
@@ -100,7 +102,7 @@ export function SubcategoryManagerPanel({
 
   if (!selectedCategory) {
     return (
-      <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-6 text-center text-sm text-[#4E5B61] shadow-sm">
+      <div className="bg-surface rounded-2xl border border-accent/40 p-6 text-center text-sm text-text-secondary shadow-sm">
         Select a main category to view and manage its sub-categories.
       </div>
     );
@@ -318,26 +320,26 @@ export function SubcategoryManagerPanel({
   };
 
   return (
-    <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 shadow-sm overflow-hidden">
+    <div className="bg-surface rounded-2xl border border-accent/40 shadow-sm overflow-hidden">
       {/* Header */}
-      <div className="p-4 sm:p-5 border-b border-[#BD984B]/25 bg-[#FAF7F0]/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="p-4 sm:p-5 border-b border-accent/25 bg-bg/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
           <span
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FAF7F0] border border-[#BD984B]/30 shrink-0"
-            style={{ backgroundColor: selectedCategory.colorHex || '#075B45' }}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-bg border border-accent/30 shrink-0"
+            style={{ backgroundColor: selectedCategory.colorHex || THEME_COLORS.emerald }}
           >
             <CategoryIcon iconName={selectedCategory.iconName} className="w-4 h-4" />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-[#075B45]">
+              <h2 className="text-base font-semibold text-primary">
                 {selectedCategory.name} Sub-Categories
               </h2>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#075B45]/10 text-[#075B45]">
+              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
                 {activeCount} active / {subcategories.length} total
               </span>
             </div>
-            <p className="text-xs text-[#4E5B61]">
+            <p className="text-xs text-text-secondary">
               Manage sub-categories shown when creating {selectedCategory.name} events. Inactive items stay hidden for new events while existing events remain intact.
             </p>
           </div>
@@ -348,9 +350,9 @@ export function SubcategoryManagerPanel({
             setShowAddForm((prev) => !prev);
             setErrorMsg(null);
           }}
-          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-primary text-bg hover:bg-primary-hover text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
         >
-          <Plus className="w-4 h-4" />
+          <Icon icon={Plus} size="sm" />
           <span>{showAddForm ? 'Close Form' : 'Add Sub-Category'}</span>
         </button>
       </div>
@@ -365,21 +367,21 @@ export function SubcategoryManagerPanel({
               className="text-red-700 hover:text-red-900 cursor-pointer"
               aria-label="Dismiss error"
             >
-              <X className="w-3.5 h-3.5" />
+              <Icon icon={X} size="sm" />
             </button>
           </div>
         )}
 
         {feedbackMsg && (
-          <div className="p-3 rounded-xl bg-[#075B45]/10 border border-[#075B45]/25 text-[#075B45] text-xs font-medium flex items-center justify-between gap-2">
+          <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-primary text-xs font-medium flex items-center justify-between gap-2">
             <span>{feedbackMsg}</span>
             <button
               type="button"
               onClick={() => setFeedbackMsg(null)}
-              className="text-[#075B45] hover:text-[#043D2E] cursor-pointer"
+              className="text-primary hover:text-primary-deep cursor-pointer"
               aria-label="Dismiss message"
             >
-              <X className="w-3.5 h-3.5" />
+              <Icon icon={X} size="sm" />
             </button>
           </div>
         )}
@@ -388,14 +390,14 @@ export function SubcategoryManagerPanel({
         {showAddForm && (
           <form
             onSubmit={handleAddSubcategory}
-            className="p-4 rounded-xl border border-[#075B45]/25 bg-[#FAF7F0] space-y-3"
+            className="p-4 rounded-xl border border-primary/25 bg-bg space-y-3"
           >
-            <div className="text-xs font-semibold uppercase tracking-wide text-[#075B45]">
+            <div className="text-xs font-semibold uppercase tracking-wide text-primary">
               New Sub-Category for {selectedCategory.name}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-[#263238]">
+                <label className="text-sm font-medium text-text-primary">
                   Sub-Category Name *
                 </label>
                 <input
@@ -405,11 +407,11 @@ export function SubcategoryManagerPanel({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Shahadat, Isale Sawab, Barsi"
-                  className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                  className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-surface text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-[#263238]">
+                <label className="text-sm font-medium text-text-primary">
                   Description (Optional)
                 </label>
                 <input
@@ -418,7 +420,7 @@ export function SubcategoryManagerPanel({
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="Brief note for organizers (optional)"
-                  className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+                  className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-surface text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
               </div>
             </div>
@@ -426,9 +428,9 @@ export function SubcategoryManagerPanel({
               <button
                 type="submit"
                 disabled={busyKey === 'add'}
-                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-primary text-bg hover:bg-primary-hover text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Icon icon={Check} size="sm" />
                 <span>{busyKey === 'add' ? 'Saving...' : 'Save Sub-Category'}</span>
               </button>
               <button
@@ -439,7 +441,7 @@ export function SubcategoryManagerPanel({
                   setNewDesc('');
                   setErrorMsg(null);
                 }}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs text-[#263238] hover:bg-[#F2ECE0] cursor-pointer"
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-accent/40 bg-surface text-xs text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 Cancel
               </button>
@@ -450,27 +452,27 @@ export function SubcategoryManagerPanel({
         {/* Search Sub-Category */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#4E5B61] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search sub-categories in ${selectedCategory.name}...`}
-              className="w-full h-10 pl-9 pr-8 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-xs sm:text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+              className="w-full min-h-12 pl-9 pr-8 rounded-xl border border-accent/40 bg-bg text-base sm:text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
             />
             {isSearchActive && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#4E5B61] hover:text-[#263238] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary cursor-pointer"
                 aria-label="Clear search"
               >
-                <X className="w-3.5 h-3.5" />
+                <Icon icon={X} size="sm" />
               </button>
             )}
           </div>
           {isSearchActive && (
-            <span className="text-[11px] text-[#4E5B61] shrink-0">
+            <span className="text-xs text-text-secondary shrink-0">
               Clear search to reorder
             </span>
           )}
@@ -478,30 +480,30 @@ export function SubcategoryManagerPanel({
 
         {/* Sub-Categories List */}
         {subcategories.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#BD984B]/45 bg-[#FAF7F0]/60 p-6 text-center space-y-2.5">
-            <p className="text-sm font-medium text-[#263238]">
+          <div className="rounded-xl border border-dashed border-accent/45 bg-bg/60 p-6 text-center space-y-2.5">
+            <p className="text-sm font-medium text-text-primary">
               No sub-categories configured for {selectedCategory.name} yet.
             </p>
-            <p className="text-xs text-[#4E5B61]">
+            <p className="text-xs text-text-secondary">
               When a main category has no active sub-categories, users can create events directly under {selectedCategory.name}. Add sub-categories anytime to organize them further.
             </p>
             {!showAddForm && (
               <button
                 type="button"
                 onClick={() => setShowAddForm(true)}
-                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-primary text-bg hover:bg-primary-hover text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Icon icon={Plus} size="sm" />
                 <span>Add First Sub-Category</span>
               </button>
             )}
           </div>
         ) : filteredSubcategories.length === 0 ? (
-          <div className="rounded-xl border border-[#BD984B]/30 bg-[#FAF7F0]/60 p-6 text-center text-xs text-[#4E5B61]">
+          <div className="rounded-xl border border-accent/30 bg-bg/60 p-6 text-center text-xs text-text-secondary">
             No sub-categories match "{searchQuery.trim()}".
           </div>
         ) : (
-          <div className="divide-y divide-[#BD984B]/20 border border-[#BD984B]/30 rounded-xl overflow-hidden bg-[#FFFDF8]">
+          <div className="divide-y divide-accent/20 border border-accent/30 rounded-xl overflow-hidden bg-surface">
             {filteredSubcategories.map((sub, filteredIdx) => {
               const fullIdx = subcategories.findIndex((item) => item.id === sub.id);
               const affectedCount = getAffectedEventCount(sub.name);
@@ -515,33 +517,33 @@ export function SubcategoryManagerPanel({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     {/* Left Info */}
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <span className="mt-0.5 px-2 py-0.5 rounded-md bg-[#FAF7F0] border border-[#BD984B]/35 text-[11px] font-semibold text-[#4E5B61] shrink-0">
+                      <span className="mt-0.5 px-2 py-0.5 rounded-md bg-bg border border-accent/35 text-xs font-semibold text-text-secondary shrink-0">
                         #{fullIdx >= 0 ? fullIdx + 1 : filteredIdx + 1}
                       </span>
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`text-sm font-semibold ${
-                              sub.isActive ? 'text-[#263238]' : 'text-[#4E5B61] line-through'
+                              sub.isActive ? 'text-text-primary' : 'text-text-secondary line-through'
                             }`}
                           >
                             {sub.name}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                               sub.isActive
-                                ? 'bg-[#075B45]/10 text-[#075B45]'
-                                : 'bg-[#F2ECE0] text-[#4E5B61]'
+                                ? 'bg-primary/10 text-primary'
+                                : 'bg-surface-subtle text-text-secondary'
                             }`}
                           >
                             {sub.isActive ? 'Active' : 'Inactive'}
                           </span>
-                          <span className="text-[11px] text-[#4E5B61]">
+                          <span className="text-xs text-text-secondary">
                             {affectedCount} {affectedCount === 1 ? 'event' : 'events'}
                           </span>
                         </div>
                         {sub.description && (
-                          <p className="text-xs text-[#4E5B61] break-words">{sub.description}</p>
+                          <p className="text-xs text-text-secondary break-words">{sub.description}</p>
                         )}
                       </div>
                     </div>
@@ -554,9 +556,9 @@ export function SubcategoryManagerPanel({
                         onClick={() => handleMove(fullIdx, -1)}
                         title={isSearchActive ? 'Clear search to reorder' : 'Move Up'}
                         aria-label={`Move ${sub.name} up`}
-                        className="min-h-[34px] min-w-[34px] p-1.5 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] text-[#263238] hover:bg-[#F2ECE0] disabled:opacity-40 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="min-h-[34px] min-w-[34px] p-1.5 rounded-lg border border-accent/35 bg-bg text-text-primary hover:bg-surface-subtle disabled:opacity-40 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <Icon icon={ArrowUp} size="sm" />
                       </button>
                       <button
                         type="button"
@@ -566,9 +568,9 @@ export function SubcategoryManagerPanel({
                         onClick={() => handleMove(fullIdx, 1)}
                         title={isSearchActive ? 'Clear search to reorder' : 'Move Down'}
                         aria-label={`Move ${sub.name} down`}
-                        className="min-h-[34px] min-w-[34px] p-1.5 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] text-[#263238] hover:bg-[#F2ECE0] disabled:opacity-40 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="min-h-[34px] min-w-[34px] p-1.5 rounded-lg border border-accent/35 bg-bg text-text-primary hover:bg-surface-subtle disabled:opacity-40 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <Icon icon={ArrowDown} size="sm" />
                       </button>
 
                       <button
@@ -577,19 +579,19 @@ export function SubcategoryManagerPanel({
                         onClick={() => handleToggleActive(sub)}
                         className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1 border cursor-pointer disabled:opacity-50 ${
                           sub.isActive
-                            ? 'border-[#BD984B]/35 bg-[#FAF7F0] text-[#4E5B61] hover:bg-[#F2ECE0]'
-                            : 'border-[#075B45]/30 bg-[#075B45]/10 text-[#075B45] hover:bg-[#075B45]/15'
+                            ? 'border-accent/35 bg-bg text-text-secondary hover:bg-surface-subtle'
+                            : 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
                         }`}
                         title={sub.isActive ? 'Deactivate sub-category' : 'Activate sub-category'}
                       >
                         {sub.isActive ? (
                           <>
-                            <ToggleRight className="w-3.5 h-3.5 text-[#075B45]" />
+                            <Icon icon={ToggleRight} size="sm" className="text-primary" />
                             <span>Deactivate</span>
                           </>
                         ) : (
                           <>
-                            <ToggleLeft className="w-3.5 h-3.5" />
+                            <Icon icon={ToggleLeft} size="sm" />
                             <span>Activate</span>
                           </>
                         )}
@@ -599,9 +601,9 @@ export function SubcategoryManagerPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleStartEdit(sub)}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#BD984B]/40 bg-[#FAF7F0] text-xs font-medium text-[#263238] hover:bg-[#F2ECE0] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-accent/40 bg-bg text-xs font-medium text-text-primary hover:bg-surface-subtle inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
+                        <Icon icon={Pencil} size="sm" />
                         <span>Edit</span>
                       </button>
 
@@ -612,7 +614,7 @@ export function SubcategoryManagerPanel({
                         className="min-h-[34px] px-2.5 py-1 rounded-lg border border-red-200 bg-red-50/70 text-xs font-medium text-red-700 hover:bg-red-100 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         title={`Delete ${sub.name}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Icon icon={Trash2} size="sm" />
                         <span>Delete</span>
                       </button>
                     </div>
@@ -620,10 +622,10 @@ export function SubcategoryManagerPanel({
 
                   {/* Inline Edit Form */}
                   {isEditing && (
-                    <div className="p-3.5 rounded-xl border border-[#075B45]/25 bg-[#FAF7F0] space-y-3">
+                    <div className="p-3.5 rounded-xl border border-primary/25 bg-bg space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-[#263238]">
+                          <label className="text-sm font-medium text-text-primary">
                             Sub-Category Name *
                           </label>
                           <input
@@ -631,11 +633,11 @@ export function SubcategoryManagerPanel({
                             maxLength={BLUEPRINT_LIMITS.subcategoryMax}
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
-                            className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-sm text-[#263238] focus:outline-none focus:border-[#075B45]"
+                            className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-surface text-base text-text-primary focus:outline-none focus:border-primary"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-xs font-medium text-[#263238]">
+                          <label className="text-sm font-medium text-text-primary">
                             Description (Optional)
                           </label>
                           <input
@@ -644,18 +646,18 @@ export function SubcategoryManagerPanel({
                             value={editDesc}
                             onChange={(e) => setEditDesc(e.target.value)}
                             placeholder="Optional description"
-                            className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-sm text-[#263238] focus:outline-none focus:border-[#075B45]"
+                            className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-surface text-base text-text-primary focus:outline-none focus:border-primary"
                           />
                         </div>
                       </div>
 
                       {editName.trim() !== sub.name.trim() && affectedCount > 0 && (
-                        <label className="flex items-start gap-2 text-xs text-[#263238] cursor-pointer">
+                        <label className="flex items-start gap-2 text-sm text-text-primary cursor-pointer">
                           <input
                             type="checkbox"
                             checked={syncRenamedEvents}
                             onChange={(e) => setSyncRenamedEvents(e.target.checked)}
-                            className="mt-0.5 accent-[#075B45]"
+                            className="mt-0.5 accent-primary"
                           />
                           <span>
                             Also update {affectedCount} existing event(s) currently using "{sub.name}" so Event Details, Calendar, and Listings reflect the new name.
@@ -668,15 +670,15 @@ export function SubcategoryManagerPanel({
                           type="button"
                           disabled={busyKey === `edit_${sub.id}`}
                           onClick={() => handleSaveEdit(sub)}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                          className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-primary text-bg hover:bg-primary-hover text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                         >
-                          <Check className="w-3.5 h-3.5" />
+                          <Icon icon={Check} size="sm" />
                           <span>{busyKey === `edit_${sub.id}` ? 'Saving...' : 'Save Changes'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs text-[#263238] hover:bg-[#F2ECE0] cursor-pointer"
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl border border-accent/40 bg-surface text-xs text-text-primary hover:bg-surface-subtle cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -690,7 +692,7 @@ export function SubcategoryManagerPanel({
                       {affectedCount > 0 ? (
                         <>
                           <div className="flex items-start gap-2 text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-xl p-3">
-                            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                            <Icon icon={AlertTriangle} size="sm" className="text-amber-700 mt-0.5" />
                             <div>
                               <div className="font-semibold">
                                 {affectedCount} existing {affectedCount === 1 ? 'event uses' : 'events use'} "{sub.name}".
@@ -701,13 +703,13 @@ export function SubcategoryManagerPanel({
                             </div>
                           </div>
                           <div className="space-y-1">
-                            <label className="text-xs font-semibold text-[#263238]">
+                            <label className="text-sm font-semibold text-text-primary">
                               Existing Events Handling
                             </label>
                             <select
                               value={reassignTargetName}
                               onChange={(e) => setReassignTargetName(e.target.value)}
-                              className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] text-xs sm:text-sm text-[#263238] focus:outline-none focus:border-[#075B45]"
+                              className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-surface text-base sm:text-base text-text-primary focus:outline-none focus:border-primary"
                             >
                               <option value="">
                                 Keep {affectedCount} existing event(s) unchanged ("{sub.name}")
@@ -734,7 +736,7 @@ export function SubcategoryManagerPanel({
                           onClick={() => handleConfirmDelete(sub)}
                           className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-red-700 text-white hover:bg-red-800 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Icon icon={Trash2} size="sm" />
                           <span>
                             {busyKey === `delete_${sub.id}`
                               ? 'Deleting...'
@@ -749,7 +751,7 @@ export function SubcategoryManagerPanel({
                             setConfirmDeleteId(null);
                             setReassignTargetName('');
                           }}
-                          className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#BD984B]/40 bg-[#FFFDF8] text-xs text-[#263238] hover:bg-[#F2ECE0] cursor-pointer"
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl border border-accent/40 bg-surface text-xs text-text-primary hover:bg-surface-subtle cursor-pointer"
                         >
                           Cancel
                         </button>

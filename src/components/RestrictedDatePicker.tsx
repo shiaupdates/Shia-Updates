@@ -9,6 +9,7 @@ import {
   isValidCalendarDate,
   NON_FATEHA_PAST_DATE_ERROR,
 } from '../utils/eventDateValidation';
+import { Icon } from './ui';
 
 const MONTH_NAMES = [
   'January',
@@ -293,11 +294,11 @@ export function RestrictedDatePicker({
     <div ref={containerRef} className={`relative space-y-1.5 ${className}`}>
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={inputId} className="block text-xs font-semibold text-[#263238]">
+          <label htmlFor={inputId} className="block text-sm font-semibold text-text-primary">
             {label}
           </label>
           {readableSelected && (
-            <span className="text-[11px] font-medium text-[#075B45] truncate">
+            <span className="text-xs font-medium text-primary truncate">
               {readableSelected}
             </span>
           )}
@@ -323,10 +324,10 @@ export function RestrictedDatePicker({
           onBlur={() => setTouched(true)}
           className={`w-full h-11 pl-3.5 ${
             allowClear && value ? 'pr-20' : 'pr-11'
-          } rounded-xl border bg-[#FAF7F0] text-sm text-[#263238] tabular-nums focus:outline-none transition-colors ${
+          } rounded-xl border bg-bg text-sm text-text-primary tabular-nums focus:outline-none transition-colors ${
             displayedError
               ? 'border-red-500 focus:border-red-600 focus:ring-2 focus:ring-red-200'
-              : 'border-[#BD984B]/45 focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15'
+              : 'border-accent/45 focus:border-primary focus:ring-2 focus:ring-primary/15'
           } ${disabled ? 'opacity-60 cursor-not-allowed' : ''} ${inputClassName}`}
         />
 
@@ -340,9 +341,9 @@ export function RestrictedDatePicker({
               }}
               aria-label="Clear date"
               title="Clear date"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#4E5B61] hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-text-secondary hover:text-red-700 hover:bg-red-50 cursor-pointer transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <Icon icon={X} size="sm" />
             </button>
           )}
           <button
@@ -351,15 +352,15 @@ export function RestrictedDatePicker({
             onClick={handleToggleCalendar}
             aria-label={`Open calendar${label ? ` for ${label}` : ''}`}
             aria-expanded={isOpen}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#075B45] hover:bg-[#075B45]/10 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-primary hover:bg-primary/10 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            <CalendarIcon className="w-4 h-4 text-[#075B45]" />
+            <Icon icon={CalendarIcon} size="sm" className="text-primary" />
           </button>
         </div>
       </div>
 
       {helperText && !displayedError && (
-        <p className="text-[11px] text-[#4E5B61]">{helperText}</p>
+        <p className="text-xs text-text-secondary">{helperText}</p>
       )}
 
       {displayedError && (
@@ -372,7 +373,7 @@ export function RestrictedDatePicker({
         <div
           role="dialog"
           aria-label={`Calendar picker${label ? ` for ${label}` : ''}`}
-          className="absolute left-0 right-auto z-50 mt-1.5 w-[min(316px,calc(100vw-2.5rem))] rounded-2xl border border-[#BD984B]/60 bg-[#FFFDF8] shadow-xl p-3.5 space-y-3"
+          className="absolute left-0 right-auto z-50 mt-1.5 w-[min(316px,calc(100vw-2.5rem))] rounded-2xl border border-accent/60 bg-surface shadow-xl p-3.5 space-y-3"
         >
           {/* Header: Month/Year dropdowns & navigation */}
           <div className="flex items-center justify-between gap-1.5">
@@ -381,9 +382,9 @@ export function RestrictedDatePicker({
               disabled={!canGoPrevMonth}
               onClick={handlePrevMonth}
               aria-label="Previous month"
-              className="w-8 h-8 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] flex items-center justify-center text-[#075B45] hover:bg-[#075B45]/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+              className="w-8 h-8 rounded-lg border border-accent/35 bg-bg flex items-center justify-center text-primary hover:bg-primary/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <Icon icon={ChevronLeft} size="sm" />
             </button>
 
             <div className="flex items-center gap-1.5 flex-1 justify-center">
@@ -391,7 +392,7 @@ export function RestrictedDatePicker({
                 aria-label="Select month"
                 value={viewMonth}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="h-8 px-2 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] text-xs font-semibold text-[#075B45] focus:outline-none focus:border-[#075B45] cursor-pointer"
+                className="min-h-12 px-2 rounded-xl border border-accent/35 bg-bg text-base font-semibold text-primary focus:outline-none focus:border-primary cursor-pointer"
               >
                 {MONTH_NAMES.map((name, idx) => (
                   <option key={name} value={idx + 1}>
@@ -404,7 +405,7 @@ export function RestrictedDatePicker({
                 aria-label="Select year"
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="h-8 px-2 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] text-xs font-semibold text-[#075B45] tabular-nums focus:outline-none focus:border-[#075B45] cursor-pointer"
+                className="min-h-12 px-2 rounded-xl border border-accent/35 bg-bg text-base font-semibold text-primary tabular-nums focus:outline-none focus:border-primary cursor-pointer"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -419,9 +420,9 @@ export function RestrictedDatePicker({
               disabled={!canGoNextMonth}
               onClick={handleNextMonth}
               aria-label="Next month"
-              className="w-8 h-8 rounded-lg border border-[#BD984B]/35 bg-[#FAF7F0] flex items-center justify-center text-[#075B45] hover:bg-[#075B45]/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
+              className="w-8 h-8 rounded-lg border border-accent/35 bg-bg flex items-center justify-center text-primary hover:bg-primary/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0"
             >
-              <ChevronRight className="w-4 h-4" />
+              <Icon icon={ChevronRight} size="sm" />
             </button>
           </div>
 
@@ -430,7 +431,7 @@ export function RestrictedDatePicker({
             {WEEKDAY_HEADERS.map((wd) => (
               <div
                 key={wd}
-                className="text-[11px] font-semibold uppercase tracking-wide text-[#755718] py-1"
+                className="text-xs font-semibold uppercase tracking-wide text-accent-ink py-1"
               >
                 {wd}
               </div>
@@ -449,19 +450,19 @@ export function RestrictedDatePicker({
               const isToday = cell.dateStr === todayIst;
 
               let cellStyle =
-                'bg-[#FFFDF8] text-[#263238] hover:bg-[#075B45]/12 hover:text-[#075B45] cursor-pointer font-medium';
+                'bg-surface text-text-primary hover:bg-primary/12 hover:text-primary cursor-pointer font-medium';
 
               if (cellDisabled) {
                 cellStyle =
-                  'bg-[#F1EFEA] text-[#9EA6AB] opacity-60 cursor-not-allowed font-normal';
+                  'bg-surface-muted text-text-secondary opacity-60 cursor-not-allowed font-normal';
               } else if (isSelected && isToday) {
                 cellStyle =
-                  'bg-[#075B45] text-[#FAF7F0] ring-2 ring-[#BD984B] font-bold shadow-xs cursor-pointer';
+                  'bg-primary text-bg ring-2 ring-accent font-bold shadow-xs cursor-pointer';
               } else if (isSelected) {
-                cellStyle = 'bg-[#075B45] text-[#FAF7F0] font-bold shadow-xs cursor-pointer';
+                cellStyle = 'bg-primary text-bg font-bold shadow-xs cursor-pointer';
               } else if (isToday) {
                 cellStyle =
-                  'bg-[#075B45]/12 text-[#075B45] ring-2 ring-[#BD984B] font-bold cursor-pointer hover:bg-[#075B45]/20';
+                  'bg-primary/12 text-primary ring-2 ring-accent font-bold cursor-pointer hover:bg-primary/20';
               }
 
               return (
@@ -481,14 +482,14 @@ export function RestrictedDatePicker({
                       : cell.dateStr
                   }
                   onClick={() => handleSelectDay(cell.dateStr)}
-                  className={`relative h-9 rounded-lg text-xs tabular-nums flex flex-col items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45] ${cellStyle}`}
+                  className={`relative h-9 rounded-lg text-xs tabular-nums flex flex-col items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${cellStyle}`}
                 >
                   <span>{cell.day}</span>
                   {isToday && (
                     <span
                       aria-hidden="true"
                       className={`w-1 h-1 rounded-full mt-0.5 ${
-                        isSelected ? 'bg-[#BD984B]' : 'bg-[#075B45]'
+                        isSelected ? 'bg-accent' : 'bg-primary'
                       }`}
                     />
                   )}
@@ -498,12 +499,12 @@ export function RestrictedDatePicker({
           </div>
 
           {/* Footer: Today shortcut & clear/close */}
-          <div className="pt-2 border-t border-[#BD984B]/25 flex items-center justify-between gap-2 text-xs">
+          <div className="pt-2 border-t border-accent/25 flex items-center justify-between gap-2 text-xs">
             <button
               type="button"
               disabled={todayDisabled}
               onClick={handleSelectToday}
-              className="px-2.5 py-1.5 rounded-lg bg-[#075B45]/10 text-[#075B45] font-semibold hover:bg-[#075B45]/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              className="px-2.5 py-1.5 rounded-lg bg-primary/10 text-primary font-semibold hover:bg-primary/20 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               Today ({todayIst})
             </button>
@@ -517,7 +518,7 @@ export function RestrictedDatePicker({
                     onChange('');
                     setIsOpen(false);
                   }}
-                  className="px-2 py-1.5 rounded-lg text-[#4E5B61] hover:text-red-700 hover:bg-red-50 font-medium cursor-pointer transition-colors"
+                  className="px-2 py-1.5 rounded-lg text-text-secondary hover:text-red-700 hover:bg-red-50 font-medium cursor-pointer transition-colors"
                 >
                   Clear
                 </button>
@@ -525,7 +526,7 @@ export function RestrictedDatePicker({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#FAF7F0] border border-[#BD984B]/40 text-[#263238] font-medium hover:border-[#075B45] cursor-pointer transition-colors"
+                className="px-2.5 py-1.5 rounded-lg bg-bg border border-accent/40 text-text-primary font-medium hover:border-primary cursor-pointer transition-colors"
               >
                 Done
               </button>

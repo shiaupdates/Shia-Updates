@@ -27,6 +27,7 @@ import type {
   ReportReason,
 } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
+import { Button, Card, EventMetaRow, Heading, Icon, InfoRow, SectionHeader, Text } from './ui';
 import { downloadInteqalIcs, formatReadableDate, formatTime12h } from '../utils/formatters';
 import {
   formatIstDateTimeLabel,
@@ -56,6 +57,7 @@ import { LazyCarouselImage, ResilientImage } from './CategoryIcon';
 import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { InteqalStrip } from './InteqalStrip';
 import { PeekCarousel } from './PeekCarousel';
+import { PhotoLightboxModal } from './PhotoLightboxModal';
 import { ReportListingModal } from './ReportListingModal';
 import { VerifiedOrganizerBadge } from './VerifiedOrganizerBadge';
 
@@ -95,8 +97,8 @@ function buildGraveyardMapsUrl(item: InteqalAnnouncement): string {
 
 function SoberPortraitFallback() {
   return (
-    <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-2 text-center">
-      <User className="w-7 h-7 text-slate-400" />
+    <div className="w-full h-full bg-mourning-tint text-mourning-muted flex flex-col items-center justify-center p-2 text-center">
+      <Icon icon={User} size="md" />
     </div>
   );
 }
@@ -128,6 +130,7 @@ export function InteqalCard({
   currentUid?: string | null;
   onOpenContactRequest?: (target: ContactRequestTarget) => void;
 }) {
+  const t = TRANSLATIONS[lang];
   const cardImg = resolveInteqalCardImage(item);
   const cardPhotoSrc = cleanField(cardImg.cardSrc);
   const deceasedInfo = extractInteqalDeceasedInfo(item, lang);
@@ -137,14 +140,15 @@ export function InteqalCard({
   const ageLabel = formatAgeLabel(item.age, lang);
 
   const inteqalDateClean = cleanField(item.inteqalDate);
-  const formattedInteqalDate = inteqalDateClean
-    ? formatReadableDate(inteqalDateClean, lang)
-    : '';
-
   const burialDateClean = cleanField(item.burialDate);
-  const formattedBurialDate = burialDateClean
-    ? formatReadableDate(burialDateClean, lang)
+  const primaryDateClean = inteqalDateClean || burialDateClean;
+  const displayInteqalDate = primaryDateClean
+    ? formatReadableDate(primaryDateClean, lang)
     : '';
+  const hijriPrimaryDate = primaryDateClean
+    ? formatIndianHijriDateLabel(primaryDateClean, hijriMonthStarts, lang)
+    : '';
+  const sublineWithAge = [deceasedSubline, ageLabel].filter(Boolean).join(' · ');
 
   const formattedTime = item.burialTime ? formatTime12h(item.burialTime) : '';
   const janazaPlaceClean = cleanField(item.janazaPlace);
@@ -168,7 +172,6 @@ export function InteqalCard({
       ? 'bg-red-900/60 text-red-100 border border-red-400/40'
       : 'bg-slate-700/60 text-slate-200 border border-slate-600';
 
-  const displayInteqalDate = formattedInteqalDate || formattedBurialDate;
   const displayLocation = qabristanLabel || janazaPlaceClean;
 
   return (
@@ -182,13 +185,13 @@ export function InteqalCard({
           onSelect(item);
         }
       }}
-      className="group w-full h-full bg-white rounded-2xl border border-slate-300 shadow-xs overflow-hidden hover:border-slate-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]"
+      className="group w-full bg-mourning-surface rounded-2xl border border-mourning-border shadow-xs overflow-hidden hover:border-mourning transition-all cursor-pointer flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
     >
-      <div className="p-4 flex-1 flex flex-col justify-center space-y-3">
-        {/* Left 3:4 Portrait + Right Identity & 3 Compact Info Lines */}
+      <div className="ds-card-pad flex flex-col gap-2">
+        {/* Left 38% 3:4 Portrait + Right Identity & 3 Compact Info Lines */}
         <div className="flex flex-row items-start gap-3">
-          <div className="w-[104px] sm:w-[116px] shrink-0 self-start">
-            <div className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden">
+          <div className="w-[38%] shrink-0 self-start">
+            <div className="w-full aspect-[3/4] rounded-xl border border-mourning-border bg-slate-200 overflow-hidden">
               {cardPhotoSrc ? (
                 <ResilientImage
                   src={cardPhotoSrc}
@@ -196,7 +199,7 @@ export function InteqalCard({
                   fallbackTitle={deceasedName}
                   soberFallback
                   loading="lazy"
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full object-cover object-top block"
                 />
               ) : (
                 <SoberPortraitFallback />
@@ -206,72 +209,67 @@ export function InteqalCard({
 
           <div className="flex-1 min-w-0 space-y-1">
             {statusBadge && (
-              <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
+              <div className="flex items-center gap-2 flex-wrap pb-0.5">
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 whitespace-nowrap ${badgeToneClass}`}
+                  className={`px-2 py-0.5 rounded-md ds-caption font-semibold shrink-0 whitespace-nowrap ${badgeToneClass}`}
                 >
                   {statusBadge.label}
                 </span>
               </div>
             )}
 
-            <h3 className="text-[15px] sm:text-base font-bold text-[#111827] leading-snug break-words group-hover:text-black transition-colors flex items-center gap-1.5 flex-wrap">
-              <span>{deceasedName}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Heading
+                level={3}
+                tone="mourning"
+                className="truncate min-w-0 group-hover:text-mourning-deep transition-colors"
+              >
+                {deceasedName}
+              </Heading>
               {item.isVerifiedOrganizer && (
                 <VerifiedOrganizerBadge size="xs" className="shrink-0" />
               )}
-            </h3>
+            </div>
 
-            {deceasedSubline && (
-              <div className="text-xs font-medium text-slate-700 leading-snug break-words">
-                {deceasedSubline}
-              </div>
-            )}
-
-            {ageLabel && (
-              <div className="text-xs text-slate-500 tabular-nums leading-snug">
-                {ageLabel}
-              </div>
+            {sublineWithAge && (
+              <Text variant="label" className="font-normal text-mourning-muted truncate tabular-nums">
+                {sublineWithAge}
+              </Text>
             )}
 
             {(displayInteqalDate || formattedTime || displayLocation) && (
-              <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1 text-xs text-slate-700">
+              <div className="pt-1.5 mt-1 border-t border-mourning-border space-y-1.5">
                 {displayInteqalDate && (
-                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                    <div className="min-w-0 tabular-nums break-words">
-                      <span className="font-semibold text-[#263238]">{displayInteqalDate}</span>
-                    </div>
-                  </div>
+                  <EventMetaRow
+                    icon={Calendar}
+                    text={displayInteqalDate}
+                    sub={hijriPrimaryDate || undefined}
+                    singleLine
+                    tabular
+                    tone="mourning"
+                    iconTone="mourning"
+                  />
                 )}
 
                 {formattedTime && (
-                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                    <span className="min-w-0 tabular-nums break-words font-medium text-[#263238]">
-                      {formattedTime}
-                    </span>
-                  </div>
+                  <EventMetaRow
+                    icon={Clock}
+                    text={formattedTime}
+                    singleLine
+                    tabular
+                    tone="mourning"
+                  />
                 )}
 
                 {displayLocation && (
-                  <a
-                    href={buildGraveyardMapsUrl(item)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    aria-label={`Directions to ${displayLocation}`}
-                    className="flex items-start justify-between gap-1.5 min-w-0 rounded-lg -mx-1 px-1 py-0.5 hover:bg-slate-100/80 transition-colors group/loc"
-                  >
-                    <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <span className="min-w-0 flex-1 font-medium text-[#263238] leading-snug line-clamp-2 break-words group-hover/loc:underline">
-                        {displayLocation}
-                      </span>
-                    </div>
-                    <Navigation className="w-3.5 h-3.5 text-slate-500 group-hover/loc:text-[#111827] mt-0.5 shrink-0" />
-                  </a>
+                  <EventMetaRow
+                    icon={MapPin}
+                    text={displayLocation}
+                    singleLine
+                    tone="mourning"
+                    directionsHref={buildGraveyardMapsUrl(item)}
+                    directionsAriaLabel={`Directions to ${displayLocation}`}
+                  />
                 )}
               </div>
             )}
@@ -279,10 +277,11 @@ export function InteqalCard({
         </div>
 
         {(expiryLabel || showSamparkBtn) && (
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-2 border-t border-mourning-border/60 flex flex-wrap items-center justify-between gap-2">
             {showSamparkBtn && (
-              <button
-                type="button"
+              <Button
+                variant="mourning-outline"
+                icon={MessageSquare}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -296,14 +295,14 @@ export function InteqalCard({
                     sober: true,
                   });
                 }}
-                className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-[#1F2937] hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span>Sampark karein</span>
-              </button>
+                {t.contactPrivacy.contactButton}
+              </Button>
             )}
             {expiryLabel && (
-              <div className="text-[11px] text-slate-500 tabular-nums">{expiryLabel}</div>
+              <Text variant="caption" className="text-mourning-muted tabular-nums">
+                {expiryLabel}
+              </Text>
             )}
           </div>
         )}
@@ -351,15 +350,17 @@ export function HomeInteqalCard({
   const deceasedName = cleanField(deceasedInfo.name) || item.deceasedName;
   const deceasedSubline =
     deceasedInfo.relationshipLabel || deceasedInfo.legacyNeutralFatherLabel;
+  const ageLabel = formatAgeLabel(item.age, lang);
+  const sublineWithAge = [deceasedSubline, ageLabel].filter(Boolean).join(' · ');
 
   const inteqalDateClean = cleanField(item.inteqalDate);
-  const formattedInteqalDate = inteqalDateClean
-    ? formatReadableDate(inteqalDateClean, lang)
-    : '';
-
   const burialDateClean = cleanField(item.burialDate);
-  const formattedBurialDate = burialDateClean
-    ? formatReadableDate(burialDateClean, lang)
+  const primaryDateClean = inteqalDateClean || burialDateClean;
+  const displayInteqalDate = primaryDateClean
+    ? formatReadableDate(primaryDateClean, lang)
+    : '';
+  const hijriPrimaryDate = primaryDateClean
+    ? formatIndianHijriDateLabel(primaryDateClean, hijriMonthStarts, lang)
     : '';
 
   const burialTimeClean = cleanField(item.burialTime);
@@ -384,7 +385,6 @@ export function HomeInteqalCard({
     onOpenContactRequest && organizerUid && !isOwner && contactVisibility !== 'public'
   );
 
-  const displayInteqalDate = formattedInteqalDate || formattedBurialDate;
   const displayLocation = qabristanLabel || janazaPlaceClean;
 
   return (
@@ -398,20 +398,20 @@ export function HomeInteqalCard({
           onSelect(item);
         }
       }}
-      className="group relative w-full h-full rounded-2xl border border-slate-300 hover:border-slate-500 bg-[#FFFDF8] shadow-xs hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col justify-between select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1F2937]"
+      className="group relative w-full rounded-2xl border border-mourning-border hover:border-mourning bg-mourning-surface shadow-xs transition-all cursor-pointer overflow-hidden flex flex-col select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
     >
-      <div className="p-4 flex-1 flex flex-col justify-center space-y-3">
-        {/* Left 3:4 Portrait + Right Identity & 3 Compact Info Lines */}
+      <div className="ds-card-pad flex flex-col gap-2">
+        {/* Left 38% 3:4 Portrait + Right Identity & 3 Compact Info Lines */}
         <div className="flex flex-row items-start gap-3">
-          <div className="w-[104px] sm:w-[116px] shrink-0 self-start">
-            <div className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden">
+          <div className="w-[38%] shrink-0 self-start">
+            <div className="w-full aspect-[3/4] rounded-xl border border-mourning-border bg-slate-200 overflow-hidden">
               {showPhoto ? (
                 <LazyCarouselImage
                   src={photoSrc}
                   alt={deceasedName || t.inteqal.menuTitle}
                   eager={eagerImage}
                   scrollRootRef={carouselTrackRef}
-                  placeholderClassName="bg-slate-100"
+                  placeholderClassName="bg-slate-200"
                   onError={() => setPhotoFailed(true)}
                   className="w-full h-full object-cover object-top block"
                 />
@@ -422,57 +422,58 @@ export function HomeInteqalCard({
           </div>
 
           <div className="flex-1 min-w-0 space-y-1">
-            <h3 className="text-[15px] sm:text-base font-bold text-[#111827] leading-snug break-words group-hover:text-black transition-colors flex items-center gap-1.5 flex-wrap">
-              <span>{deceasedName}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Heading
+                level={3}
+                tone="mourning"
+                className="truncate min-w-0 group-hover:text-mourning-deep transition-colors"
+              >
+                {deceasedName}
+              </Heading>
               {item.isVerifiedOrganizer && (
                 <VerifiedOrganizerBadge size="xs" className="shrink-0" />
               )}
-            </h3>
+            </div>
 
-            {deceasedSubline && (
-              <div className="text-xs font-medium text-slate-700 break-words leading-snug">
-                {deceasedSubline}
-              </div>
+            {sublineWithAge && (
+              <Text variant="label" className="font-normal text-mourning-muted truncate tabular-nums">
+                {sublineWithAge}
+              </Text>
             )}
 
             {(displayInteqalDate || formattedBurialTime || displayLocation) && (
-              <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1 text-xs text-slate-700">
+              <div className="pt-1.5 mt-1 border-t border-mourning-border space-y-1.5">
                 {displayInteqalDate && (
-                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                    <div className="min-w-0 tabular-nums break-words">
-                      <span className="font-semibold text-[#263238]">{displayInteqalDate}</span>
-                    </div>
-                  </div>
+                  <EventMetaRow
+                    icon={Calendar}
+                    text={displayInteqalDate}
+                    sub={hijriPrimaryDate || undefined}
+                    singleLine
+                    tabular
+                    tone="mourning"
+                    iconTone="mourning"
+                  />
                 )}
 
                 {formattedBurialTime && (
-                  <div className="flex items-start gap-1.5 min-w-0 leading-snug">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                    <span className="min-w-0 tabular-nums break-words font-medium text-[#263238]">
-                      {formattedBurialTime}
-                    </span>
-                  </div>
+                  <EventMetaRow
+                    icon={Clock}
+                    text={formattedBurialTime}
+                    singleLine
+                    tabular
+                    tone="mourning"
+                  />
                 )}
 
                 {displayLocation && (
-                  <a
-                    href={buildGraveyardMapsUrl(item)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    aria-label={`Directions to ${displayLocation}`}
-                    className="flex items-start justify-between gap-1.5 min-w-0 rounded-lg -mx-1 px-1 py-0.5 hover:bg-slate-100/80 transition-colors group/loc"
-                  >
-                    <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <span className="min-w-0 flex-1 font-medium text-[#263238] leading-snug line-clamp-2 break-words group-hover/loc:underline">
-                        {displayLocation}
-                      </span>
-                    </div>
-                    <Navigation className="w-3.5 h-3.5 text-slate-500 group-hover/loc:text-[#111827] mt-0.5 shrink-0" />
-                  </a>
+                  <EventMetaRow
+                    icon={MapPin}
+                    text={displayLocation}
+                    singleLine
+                    tone="mourning"
+                    directionsHref={buildGraveyardMapsUrl(item)}
+                    directionsAriaLabel={`Directions to ${displayLocation}`}
+                  />
                 )}
               </div>
             )}
@@ -480,9 +481,10 @@ export function HomeInteqalCard({
         </div>
 
         {showSamparkBtn && (
-          <div className="pt-2 border-t border-slate-200/75 flex justify-start">
-            <button
-              type="button"
+          <div className="pt-2 border-t border-mourning-border/60 flex justify-start">
+            <Button
+              variant="mourning-outline"
+              icon={MessageSquare}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -496,11 +498,9 @@ export function HomeInteqalCard({
                   sober: true,
                 });
               }}
-              className="min-h-[34px] px-3 py-1 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-[#1F2937] hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937] transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-              <span>Sampark karein</span>
-            </button>
+              {t.contactPrivacy.contactButton}
+            </Button>
           </div>
         )}
       </div>
@@ -544,7 +544,6 @@ export function HomeInteqalCarousel({
       cardWidth="86%"
       gap={12}
       sober
-      singleFullWidth
       showViewAll={Boolean(onViewAll)}
       viewAllLabel={viewAllLabel}
       onViewAll={onViewAll}
@@ -643,16 +642,16 @@ export function InteqalHeaderMenu({
   const handleAddToCalendar = () => {
     setMenuOpen(false);
     downloadInteqalIcs(item);
-    onNotify?.('Calendar file download ho gayi.');
+    onNotify?.(t.commonMisc.calendarFileDownloaded);
   };
 
   const handleSaveImage = async () => {
     setMenuOpen(false);
     const result = await saveInteqalImage(item);
     if (result === 'downloaded') {
-      onNotify?.('Image save ho gayi.');
+      onNotify?.(t.commonMisc.imageSaved);
     } else {
-      onNotify?.('Image save nahi ho saki.');
+      onNotify?.(t.commonMisc.imageSaveFailed);
     }
   };
 
@@ -674,9 +673,7 @@ export function InteqalHeaderMenu({
       setConfirmDeleteOpen(false);
     } catch (err) {
       setDeleteError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Listing delete nahi ho saki. Dobara koshish karein.'
+        err instanceof Error && err.message ? err.message : t.commonMisc.deleteFailed
       );
     } finally {
       setDeleting(false);
@@ -692,23 +689,23 @@ export function InteqalHeaderMenu({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((prev) => !prev)}
-        className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-transparent hover:bg-[#075B45]/10 text-[#075B45] flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+        className="w-12 h-12 min-w-12 min-h-12 rounded-full bg-transparent hover:bg-primary/10 text-primary flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <MoreVertical className="w-5 h-5" />
+        <Icon icon={MoreVertical} size="lg" />
       </button>
 
       {menuOpen && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 w-52 rounded-2xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 overflow-hidden"
+          className="absolute right-0 top-full mt-1.5 w-52 rounded-2xl border border-border-neutral bg-surface shadow-lg py-1.5 z-50 overflow-hidden"
         >
           <button
             type="button"
             role="menuitem"
             onClick={handleAddToCalendar}
-            className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#111827] hover:bg-slate-50 flex items-center gap-3 cursor-pointer transition-colors"
+            className="w-full min-h-12 px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-surface-subtle flex items-center gap-2 cursor-pointer transition-colors"
           >
-            <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
+            <Icon icon={Calendar} size="md" className="text-mourning-muted" />
             <span>Add to Calendar</span>
           </button>
 
@@ -716,10 +713,10 @@ export function InteqalHeaderMenu({
             type="button"
             role="menuitem"
             onClick={() => void handleSaveImage()}
-            className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#111827] hover:bg-slate-50 flex items-center gap-3 cursor-pointer transition-colors"
+            className="w-full min-h-12 px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-surface-subtle flex items-center gap-2 cursor-pointer transition-colors"
           >
-            <Download className="w-4 h-4 text-slate-500 shrink-0" />
-            <span>Image save karein</span>
+            <Icon icon={Download} size="md" className="text-mourning-muted" />
+            <span>{t.commonMisc.saveImage}</span>
           </button>
 
           {onSubmitReport && (
@@ -727,16 +724,16 @@ export function InteqalHeaderMenu({
               type="button"
               role="menuitem"
               onClick={handleReportClick}
-              className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#111827] hover:bg-red-50 hover:text-red-700 flex items-center gap-3 cursor-pointer transition-colors"
+              className="w-full min-h-12 px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-danger-soft hover:text-danger flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <Flag className="w-4 h-4 text-slate-500 shrink-0" />
+              <Icon icon={Flag} size="md" className="text-mourning-muted" />
               <span>Report</span>
             </button>
           )}
 
           {(canEdit || canDelete) && (
             <>
-              <div className="my-1 border-t border-slate-200" />
+              <div className="my-1 border-t border-border-neutral" />
               {canEdit && onEdit && (
                 <button
                   type="button"
@@ -745,9 +742,9 @@ export function InteqalHeaderMenu({
                     setMenuOpen(false);
                     onEdit(item);
                   }}
-                  className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#111827] hover:bg-slate-50 flex items-center gap-3 cursor-pointer transition-colors"
+                  className="w-full min-h-12 px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-surface-subtle flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Pencil className="w-4 h-4 text-slate-500 shrink-0" />
+                  <Icon icon={Pencil} size="md" className="text-mourning-muted" />
                   <span>{t.actions.edit}</span>
                 </button>
               )}
@@ -761,9 +758,9 @@ export function InteqalHeaderMenu({
                     setDeleteError(null);
                     setConfirmDeleteOpen(true);
                   }}
-                  className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-red-700 hover:bg-red-50 flex items-center gap-3 cursor-pointer transition-colors"
+                  className="w-full min-h-12 px-4 py-2.5 text-left text-sm font-medium text-danger hover:bg-danger-soft flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <Icon icon={Trash2} size="md" />
                   <span>{t.actions.delete}</span>
                 </button>
               )}
@@ -829,6 +826,7 @@ export function InteqalDetailView({
   const t = TRANSLATIONS[lang];
   const [prayerGuideOpen, setPrayerGuideOpen] = useState(false);
   const [profilePhotoFailed, setProfilePhotoFailed] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [resolvedContact, setResolvedContact] = useState('');
   const [loadingContact, setLoadingContact] = useState(false);
   const guidePanelId = useId();
@@ -848,6 +846,7 @@ export function InteqalDetailView({
   useEffect(() => {
     setPrayerGuideOpen(false);
     setProfilePhotoFailed(false);
+    setPhotoViewerOpen(false);
   }, [item.id, photoSrc]);
 
   useEffect(() => {
@@ -963,70 +962,79 @@ export function InteqalDetailView({
     <div className="max-w-3xl mx-auto space-y-3">
       {/* Publisher Expired Notice Banner */}
       {expired && (
-        <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 flex items-start gap-3 text-xs sm:text-sm text-[#263238] shadow-xs">
-          <AlertCircle className="w-5 h-5 text-slate-600 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 flex items-start gap-3 text-xs sm:text-sm text-text-primary shadow-xs">
+          <Icon icon={AlertCircle} size="md" className="text-slate-600 mt-0.5" />
           <div className="space-y-1 min-w-0">
-            <div className="font-semibold text-[#263238]">
+            <div className="font-semibold text-text-primary">
               This Inteqal listing has expired and is hidden from public listings and search.
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               {isAdmin && expiryMs !== null
                 ? `Public visibility ended at ${formatIstDateTimeLabel(expiryMs)} (24 hours after the scheduled Namaz-e-Janaza). `
-                : 'Janaza ke 24 ghante baad tak live. '}
+                : `${t.inteqalForm.liveFor24hAfterJanaza}. `}
               {isPublisher
-                ? 'Upar ⋮ menu se Edit karke date/time update kar sakte hain.'
+                ? ''
                 : ''}
             </p>
           </div>
         </div>
       )}
 
-      {/* 1. MAIN CARD: 3:4 Photo Left + Name / Father / Age / City / Optional Call + Reusable InteqalStrip */}
-      <section className="rounded-2xl border border-slate-300 bg-white shadow-xs overflow-hidden">
+      {/* 1. MAIN CARD: ~45% 3:4 Photo Left (tap to zoom) + Full Name / S/o / Age / City / Optional Call + InteqalStrip */}
+      <Card variant="mourning" as="section" noPadding className="overflow-hidden">
         <div className="p-4 flex flex-row items-start gap-4">
-          {/* Left: 3:4 Portrait Photograph */}
-          <div className="w-[104px] min-[380px]:w-[116px] sm:w-[132px] shrink-0">
-            <div className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shadow-xs">
-              {showProfilePhoto ? (
-                <img
+          {/* Left: Prominent 3:4 Portrait Photograph (~45% width on mobile, capped on desktop) */}
+          <div className="w-[45%] max-w-[220px] sm:max-w-[240px] shrink-0">
+            {showProfilePhoto ? (
+              <button
+                type="button"
+                onClick={() => setPhotoViewerOpen(true)}
+                aria-label={`View photo of ${deceasedName}`}
+                className="w-full aspect-[3/4] rounded-xl border border-mourning-border bg-slate-200 overflow-hidden block cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
+              >
+                <ResilientImage
                   src={photoSrc}
                   alt={deceasedName || t.inteqal.menuTitle}
+                  soberFallback
                   loading="eager"
-                  referrerPolicy="no-referrer"
-                  onError={() => setProfilePhotoFailed(true)}
                   className="w-full h-full object-cover object-top block"
                 />
-              ) : (
+              </button>
+            ) : (
+              <div className="w-full aspect-[3/4] rounded-xl border border-mourning-border bg-mourning-tint overflow-hidden">
                 <SoberPortraitFallback />
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
-          {/* Right: Name, Father Name, Age (no gender), City & Call (only when allowed) */}
-          <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h1 className="text-lg sm:text-2xl font-bold text-[#111827] leading-snug break-words text-balance">
+          {/* Right: Full Name (wraps), Father Name, Age, City & Call (only when allowed) */}
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex items-start gap-2 flex-wrap">
+              <Heading level={3} tone="mourning" className="break-words text-balance">
                 {deceasedName}
-              </h1>
+              </Heading>
               {item.isVerifiedOrganizer && <VerifiedOrganizerBadge size="sm" />}
             </div>
 
             {deceasedSubline && (
-              <div className="text-sm font-medium text-slate-700 leading-snug break-words">
+              <Text variant="label" className="font-normal text-mourning-muted break-words">
                 {deceasedSubline}
-              </div>
+              </Text>
             )}
 
             {ageLabel && (
-              <div className="text-xs sm:text-sm text-slate-600 tabular-nums leading-snug">
+              <Text variant="label" className="font-normal text-mourning-muted tabular-nums">
                 {ageLabel}
-              </div>
+              </Text>
             )}
 
             {cityClean && (
-              <div className="pt-1 flex items-center gap-1.5 text-xs sm:text-sm text-slate-700">
-                <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span className="font-medium break-words">{cityClean}</span>
+              <div className="pt-1">
+                <EventMetaRow
+                  icon={MapPin}
+                  text={cityClean}
+                  tone="mourning"
+                />
               </div>
             )}
 
@@ -1034,10 +1042,10 @@ export function InteqalDetailView({
               <div className="pt-2">
                 <a
                   href={`tel:${effectiveContact}`}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1F2937] hover:bg-[#111827] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                  className="min-h-12 px-4 rounded-xl bg-mourning hover:bg-mourning-deep text-mourning-surface ds-btn-text inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                 >
-                  <Phone className="w-4 h-4 shrink-0" />
-                  <span>Call</span>
+                  <Icon icon={Phone} size="md" />
+                  <span>{t.contactPrivacy.contactButton}</span>
                 </a>
               </div>
             )}
@@ -1045,165 +1053,145 @@ export function InteqalDetailView({
         </div>
 
         <InteqalStrip payload={sharePayload} lang={lang} />
-      </section>
+      </Card>
 
-      {/* 2. INFO CARD: 2 Equal Columns (auto-stacks only when space is tight) + Family Contact */}
+      {/* 2. INFO CARD: 2 Equal Columns (top-aligned, single-line labels) + Family Contact */}
       {hasInfoCard && (
-        <section className="rounded-2xl border border-slate-300 bg-white shadow-xs overflow-hidden">
+        <Card variant="mourning" as="section" noPadding className="overflow-hidden">
           {(formattedBurialDate || formattedTime) && (
             <div className="su-two-col p-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-1.5 su-info-label">
-                  <Calendar className="w-5 h-5 text-slate-400 shrink-0" />
-                  <span className="break-words">Tadfeen Date</span>
-                </div>
-                <div className="su-info-value text-[#111827] tabular-nums">
-                  {formattedBurialDate || '—'}
-                </div>
-                {hijriBurialDate && (
-                  <div className="su-info-sub tabular-nums">
-                    {hijriBurialDate}
-                  </div>
-                )}
-              </div>
-
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-1.5 su-info-label">
-                  <Clock className="w-5 h-5 text-slate-400 shrink-0" />
-                  <span className="break-words">Burial Time (Namaz-e-Janaza)</span>
-                </div>
-                <div className="su-info-value text-[#111827] tabular-nums">
-                  {formattedTime || '—'}
-                </div>
-              </div>
+              <InfoRow
+                icon={Calendar}
+                label={t.inteqal.burialDate}
+                value={formattedBurialDate || '—'}
+                sub={hijriBurialDate || undefined}
+                tone="mourning"
+                singleLineLabel
+              />
+              <InfoRow
+                icon={Clock}
+                label={t.inteqal.burialTime}
+                value={formattedTime || '—'}
+                tone="mourning"
+                singleLineLabel
+              />
             </div>
           )}
 
           {(formattedDemiseDate || janazaPlaceClean) && (
-            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50/60 flex flex-wrap items-start gap-x-6 gap-y-2 text-xs">
+            <div className="px-4 py-3 border-t border-mourning-border bg-mourning-tint/70 su-two-col">
               {formattedDemiseDate && (
-                <div className="min-w-0">
-                  <span className="text-slate-500">Inteqal Date: </span>
-                  <span className="font-semibold text-[#263238] tabular-nums">
-                    {formattedDemiseDate}
-                  </span>
-                  {hijriDemiseDate && (
-                    <span className="text-slate-500"> ({hijriDemiseDate})</span>
-                  )}
-                </div>
+                <InfoRow
+                  icon={Calendar}
+                  label="Inteqal Date"
+                  value={formattedDemiseDate}
+                  sub={hijriDemiseDate || undefined}
+                  tone="mourning"
+                />
               )}
               {janazaPlaceClean && (
-                <div className="min-w-0">
-                  <span className="text-slate-500">Janaza Place: </span>
-                  <span className="font-semibold text-[#263238] break-words">
-                    {janazaPlaceClean}
-                  </span>
-                </div>
+                <InfoRow
+                  icon={MapPin}
+                  label="Janaza Place"
+                  value={janazaPlaceClean}
+                  tone="mourning"
+                />
               )}
             </div>
           )}
 
           {showContactSection && (
-            <div className="p-4 sm:p-5 border-t border-slate-200 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Family Contact</span>
-              </div>
-
-              {applicantName && (
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-sm sm:text-base font-bold text-[#111827] break-words">
-                    {applicantName}
-                  </span>
-                  {applicantRelation && (
-                    <span className="text-xs sm:text-sm font-medium text-slate-500 break-words">
-                      ({applicantRelation})
+            <div className="p-4 border-t border-mourning-border space-y-2">
+              <InfoRow
+                icon={Phone}
+                label={t.details.contact}
+                value={
+                  applicantName ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span>{applicantName}</span>
+                      {applicantRelation && (
+                        <Text variant="caption" as="span" className="text-mourning-muted">
+                          ({applicantRelation})
+                        </Text>
+                      )}
                     </span>
-                  )}
-                </div>
-              )}
+                  ) : undefined
+                }
+                tone="mourning"
+              />
 
               {loadingContact ? (
-                <div className="text-xs text-slate-500">Loading...</div>
+                <Text variant="caption" className="text-mourning-muted ps-7">Loading...</Text>
               ) : effectiveContact ? (
-                <div className="space-y-0.5">
+                <div className="space-y-1 ps-7">
                   <a
                     href={`tel:${effectiveContact}`}
-                    className="inline-flex items-center min-h-[34px] text-sm sm:text-base font-semibold text-[#111827] hover:underline tabular-nums break-all"
+                    className="inline-flex items-center min-h-12 ds-label font-normal text-mourning-deep hover:underline tabular-nums break-all"
                   >
                     {effectiveContact}
                   </a>
                   {sharedContactReq && !canAccessPrivateContact && (
-                    <div className="text-[11px] font-medium text-[#075B45]">
-                      Family dwara share kiya gaya
-                    </div>
+                    <Text variant="caption" tone="primary" className="font-medium">
+                      {t.contactPrivacy.sharedByFamily}
+                    </Text>
                   )}
                   {(isPublisher || isAdmin) && (
-                    <div className="text-[11px] text-slate-500">
+                    <Text variant="caption" className="text-mourning-muted">
                       Privacy: {getContactVisibilityLabel(contactVisibility, lang)}
-                    </div>
+                    </Text>
                   )}
                 </div>
               ) : isPublisher || isAdmin ? (
-                <div className="text-xs text-slate-500">
-                  Koi number save nahi ({getContactVisibilityLabel(contactVisibility, lang)})
-                </div>
+                <Text variant="caption" className="text-mourning-muted pl-7">
+                  {t.contactPrivacy.noNumberSaved} ({getContactVisibilityLabel(contactVisibility, lang)})
+                </Text>
               ) : contactVisibility === 'public' && !isSignedIn ? (
-                <div className="pt-0.5 flex flex-wrap items-center gap-2.5">
-                  <p className="text-xs text-slate-600">
-                    Number dekhne ke liye sign in karein.
-                  </p>
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <Text variant="label" className="text-mourning-muted">
+                    {t.contactPrivacy.signInToViewNumber}
+                  </Text>
                   {onRequireSignIn && (
-                    <button
-                      type="button"
-                      onClick={onRequireSignIn}
-                      className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#1F2937] text-white text-xs font-semibold hover:bg-[#111827] cursor-pointer"
-                    >
-                      Sign In Karein
-                    </button>
+                    <Button variant="mourning" onClick={onRequireSignIn}>
+                      {t.contactPrivacy.signInButton}
+                    </Button>
                   )}
                 </div>
               ) : canRequestContact ? (
-                <div className="pt-0.5 flex flex-wrap items-center gap-2.5">
-                  <p className="text-xs text-slate-600">
-                    Privacy ke liye number chhupa hua hai.
-                  </p>
-                  <button
-                    type="button"
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <Text variant="label" className="text-mourning-muted">
+                    {t.contactPrivacy.hiddenForPrivacy}
+                  </Text>
+                  <Button
+                    variant="mourning-outline"
+                    icon={MessageSquare}
                     onClick={handleOpenSampark}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937] text-xs font-semibold text-[#111827] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                    <span>Sampark karein</span>
-                  </button>
+                    {t.contactPrivacy.contactButton}
+                  </Button>
                 </div>
               ) : null}
             </div>
           )}
-        </section>
+        </Card>
       )}
 
-      {/* 3. MAP CARD: Qabristan Name, Address, Map, Get Direction & Parking */}
+      {/* 3. MAP CARD: Qabristan Name, Address, Map, Get Directions & Parking */}
       {hasLocationSection && (
-        <section className="rounded-2xl border border-slate-300 bg-white shadow-xs overflow-hidden">
+        <Card variant="mourning" as="section" noPadding className="overflow-hidden">
           <div className="p-4 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <MapPin className="w-5 h-5 text-[#1F2937] shrink-0 mt-0.5" />
-              <div className="min-w-0 space-y-0.5">
-                {graveyardName && (
-                  <h2 className="su-section-title text-[#111827] break-words">
-                    {graveyardName}
-                  </h2>
-                )}
-                {(graveyardLocation || cityClean) && (
-                  <p className="su-info-sub">
-                    {[graveyardLocation, cityClean].filter(Boolean).join(', ')}
-                  </p>
-                )}
-              </div>
-            </div>
+            <InfoRow
+              icon={MapPin}
+              label={t.inteqal.graveyardName}
+              value={graveyardName || cityClean}
+              sub={
+                graveyardName && (graveyardLocation || cityClean)
+                  ? [graveyardLocation, cityClean].filter(Boolean).join(', ')
+                  : graveyardLocation || undefined
+              }
+              tone="mourning"
+            />
 
-            <div className="w-full aspect-[16/10] sm:aspect-[16/9] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+            <div className="w-full aspect-[16/10] sm:aspect-[16/9] rounded-xl overflow-hidden border border-mourning-border bg-mourning-tint">
               <iframe
                 title={`Map for ${graveyardName || cityClean}`}
                 loading="lazy"
@@ -1218,97 +1206,84 @@ export function InteqalDetailView({
               href={buildGraveyardMapsUrl(item)}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] transition-colors cursor-pointer"
+              className="w-full min-h-12 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-mourning text-mourning-surface ds-btn-text hover:bg-mourning-deep transition-colors cursor-pointer"
             >
-              <Navigation className="w-5 h-5 shrink-0" />
-              <span>Get Direction</span>
+              <Icon icon={Navigation} size="md" />
+              <span>{t.actions.getDirections}</span>
             </a>
           </div>
 
           {showParkingSection && (
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex items-start gap-2.5">
-              <Car className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="su-info-label">Parking:</span>
-                  {parkingStatusLabel && (
-                    <span className="su-info-value text-[#111827]">{parkingStatusLabel}</span>
-                  )}
-                </div>
-                {parkingNoteClean && (
-                  <p className="su-info-sub">{parkingNoteClean}</p>
-                )}
-              </div>
+            <div className="px-4 py-3 border-t border-mourning-border bg-mourning-tint/70">
+              <InfoRow
+                icon={Car}
+                label="Parking"
+                value={parkingStatusLabel || undefined}
+                sub={parkingNoteClean || undefined}
+                tone="mourning"
+              />
             </div>
           )}
-        </section>
+        </Card>
       )}
 
       {/* 4. Announcement & Condolence Notice Card */}
       {condolenceNotice && (
-        <section className="rounded-2xl border border-slate-300 bg-[#FAF7F0] shadow-xs p-4 space-y-3">
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
-            <FileText className="w-5 h-5 text-[#1F2937] shrink-0" />
-            <h2 className="su-section-title text-[#111827]">
-              {t.inteqal.condolenceNotice}
-            </h2>
-          </div>
-          <p className="text-sm sm:text-[15px] text-[#263238] leading-relaxed whitespace-pre-line break-words">
+        <Card variant="muted" as="section" className="border-mourning-border space-y-3">
+          <SectionHeader
+            title={t.inteqal.condolenceNotice}
+            icon={FileText}
+            tone="mourning"
+            className="border-b border-mourning-border pb-3"
+          />
+          <Text variant="body" className="text-text-primary whitespace-pre-line break-words">
             {condolenceNotice}
-          </p>
-        </section>
+          </Text>
+        </Card>
       )}
 
       {/* 5. Namaz-e-Wehshat Request (shown only on published Inteqal detail page) */}
       {item.status === 'published' &&
         item.moderationStatus !== 'pending' &&
         item.moderationStatus !== 'rejected' && (
-          <section className="rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 shadow-xs">
-            <p className="text-xs sm:text-sm font-medium text-[#1F2937] leading-relaxed break-words">
-              Dafn ki pehli raat Namaz-e-Wehshat aur Surah Fatiha ki guzarish hai.
-            </p>
-          </section>
+          <Card variant="mourning-tinted" as="section">
+            <Text variant="label" className="text-mourning break-words">
+              {t.inteqalForm.namazEWehshatNote}
+            </Text>
+          </Card>
         )}
 
       {/* 6. Collapsible Namaz-e-Wehshat Prayer Guide Accordion */}
-      <section className="rounded-2xl border border-slate-300 bg-white shadow-xs overflow-hidden">
+      <Card variant="mourning" as="section" noPadding className="overflow-hidden">
         <button
           type="button"
           onClick={() => setPrayerGuideOpen((prev) => !prev)}
           aria-expanded={prayerGuideOpen}
           aria-controls={guidePanelId}
-          className="w-full p-4 sm:p-5 text-left flex items-start sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F2937] min-h-[68px]"
+          className="w-full p-4 text-left flex items-start sm:items-center justify-between gap-3 hover:bg-mourning-tint transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mourning min-h-12"
         >
           <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-300 text-[#1F2937] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
+            <Icon icon={BookOpen} box boxTone="mourning" />
             <div className="min-w-0 flex-1 space-y-0.5">
-              <h2 className="text-sm sm:text-base font-bold text-[#111827] leading-snug break-words">
+              <Heading level={3} tone="mourning" className="break-words">
                 How to Recite Namaz-e-Wehshat
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600">
+              </Heading>
+              <Text variant="caption" className="text-mourning-muted">
                 Prayer guide · Step-by-step instructions
-              </p>
+              </Text>
               <div className="pt-1 sm:hidden">
-                <span className="text-xs font-semibold text-[#1F2937]">
+                <Text variant="label" as="span" className="text-mourning font-semibold">
                   {prayerGuideOpen ? 'Hide Prayer Instructions' : 'View Prayer Instructions'}
-                </span>
+                </Text>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 pt-0.5 sm:pt-0">
-            <span className="hidden sm:inline text-xs font-semibold text-[#1F2937] whitespace-nowrap">
+          <div className="flex items-center gap-2 shrink-0">
+            <Text variant="label" as="span" className="hidden sm:inline text-mourning font-semibold whitespace-nowrap">
               {prayerGuideOpen ? 'Hide Prayer Instructions' : 'View Prayer Instructions'}
-            </span>
-            <span className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-300 text-[#1F2937] flex items-center justify-center shrink-0">
-              {prayerGuideOpen ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </span>
+            </Text>
+            <Icon icon={prayerGuideOpen ? ChevronUp : ChevronDown} box boxTone="mourning" />
           </div>
         </button>
 
@@ -1322,98 +1297,137 @@ export function InteqalDetailView({
           }`}
         >
           <div className="overflow-hidden">
-            <div className="px-4 pb-5 pt-2 sm:px-6 sm:pb-6 border-t border-slate-200 space-y-5">
-              <div className="space-y-2 text-sm text-[#263238] leading-relaxed pt-2">
-                <h3 className="text-sm sm:text-base font-semibold text-[#111827]">
+            <div className="px-4 pb-5 pt-2 sm:px-6 sm:pb-6 border-t border-mourning-border space-y-5">
+              <div className="space-y-2 pt-2">
+                <Heading level={3} tone="mourning">
                   When to Pray
-                </h3>
+                </Heading>
                 <ul className="space-y-2 pl-1">
                   <li>
-                    <span className="font-semibold text-[#263238]">• Timing:</span> The first
-                    night after burial, best performed after &apos;Isha prayer.
+                    <Text variant="body" as="span" className="text-mourning">
+                      <span className="font-semibold">• Timing:</span> The first night after burial,
+                      best performed after &apos;Isha prayer.
+                    </Text>
                   </li>
                   <li>
-                    <span className="font-semibold text-[#263238]">• Delayed burial:</span> If
-                    burial is delayed or the body is moved elsewhere, defer the prayer until the
-                    first night after burial takes place.
+                    <Text variant="body" as="span" className="text-mourning">
+                      <span className="font-semibold">• Delayed burial:</span> If burial is delayed
+                      or the body is moved elsewhere, defer the prayer until the first night after
+                      burial takes place.
+                    </Text>
                   </li>
                 </ul>
               </div>
 
-              <div aria-hidden="true" className="h-[1px] w-full bg-slate-200" />
+              <div aria-hidden="true" className="h-px w-full bg-mourning-border" />
 
-              <div className="space-y-3 text-sm text-[#263238] leading-relaxed">
-                <h3 className="text-sm sm:text-base font-semibold text-[#111827]">
+              <div className="space-y-3">
+                <Heading level={3} tone="mourning">
                   Step-by-Step Method
-                </h3>
+                </Heading>
                 <ol className="space-y-3.5 pl-1">
                   <li>
-                    <span className="font-semibold text-[#263238]">1. Niyyah (Intention):</span>{' '}
-                    Form the intention to pray two rak&apos;ahs of Namaz-e-Wahshat seeking nearness
-                    to Allah and gifting the reward to the deceased.
+                    <Text variant="body" as="span" className="text-mourning">
+                      <span className="font-semibold">1. Niyyah (Intention):</span> Form the
+                      intention to pray two rak&apos;ahs of Namaz-e-Wahshat seeking nearness to
+                      Allah and gifting the reward to the deceased.
+                    </Text>
                   </li>
                   <li className="space-y-1.5">
-                    <div className="font-semibold text-[#263238]">2. First Rak&apos;ah:</div>
-                    <ul className="space-y-1.5 pl-4 text-slate-600">
-                      <li>• Recite Surah Al-Fatihah (Al-Hamd).</li>
+                    <Text variant="body" as="div" className="font-semibold text-mourning">
+                      2. First Rak&apos;ah:
+                    </Text>
+                    <ul className="space-y-1.5 pl-4 text-mourning-muted">
                       <li>
-                        • Recite Ayat al-Kursi once (an alternative method uses Surah Al-Ikhlas /
-                        Tawhid twice).
+                        <Text variant="body" as="span" tone="muted">
+                          • Recite Surah Al-Fatihah (Al-Hamd).
+                        </Text>
                       </li>
-                      <li>• Perform Ruku and Sujud as normal.</li>
+                      <li>
+                        <Text variant="body" as="span" tone="muted">
+                          • Recite Ayat al-Kursi once (an alternative method uses Surah Al-Ikhlas /
+                          Tawhid twice).
+                        </Text>
+                      </li>
+                      <li>
+                        <Text variant="body" as="span" tone="muted">
+                          • Perform Ruku and Sujud as normal.
+                        </Text>
+                      </li>
                     </ul>
                   </li>
                   <li className="space-y-1.5">
-                    <div className="font-semibold text-[#263238]">3. Second Rak&apos;ah:</div>
-                    <ul className="space-y-1.5 pl-4 text-slate-600">
-                      <li>• Stand up and recite Surah Al-Fatihah (Al-Hamd).</li>
+                    <Text variant="body" as="div" className="font-semibold text-mourning">
+                      3. Second Rak&apos;ah:
+                    </Text>
+                    <ul className="space-y-1.5 pl-4 text-mourning-muted">
                       <li>
-                        • Recite Surah Al-Qadr 10 times (an alternative method uses Surah
-                        Al-Takathur 10 times).
+                        <Text variant="body" as="span" tone="muted">
+                          • Stand up and recite Surah Al-Fatihah (Al-Hamd).
+                        </Text>
                       </li>
                       <li>
-                        • Perform Ruku, Sujud, Tashahhud, and Salaam (Qunoot may also be performed
-                        before Ruku).
+                        <Text variant="body" as="span" tone="muted">
+                          • Recite Surah Al-Qadr 10 times (an alternative method uses Surah
+                          Al-Takathur 10 times).
+                        </Text>
+                      </li>
+                      <li>
+                        <Text variant="body" as="span" tone="muted">
+                          • Perform Ruku, Sujud, Tashahhud, and Salaam (Qunoot may also be performed
+                          before Ruku).
+                        </Text>
                       </li>
                     </ul>
                   </li>
                 </ol>
               </div>
 
-              <div aria-hidden="true" className="h-[1px] w-full bg-slate-200" />
+              <div aria-hidden="true" className="h-px w-full bg-mourning-border" />
 
-              <div className="space-y-2.5 text-sm text-[#263238] leading-relaxed">
-                <h3 className="text-sm sm:text-base font-semibold text-[#111827]">
+              <div className="space-y-2.5">
+                <Heading level={3} tone="mourning">
                   Post-Prayer Supplication
-                </h3>
-                <p>
+                </Heading>
+                <Text variant="body" className="text-mourning">
                   After Salaam, recite the salawat to gift the reward of the prayer, inserting the
                   deceased person&apos;s name (and their father&apos;s name) where indicated:
-                </p>
-                <div className="rounded-2xl bg-[#FAF7F0] border border-slate-200 p-4 text-xs sm:text-sm font-medium text-[#263238] space-y-2.5">
-                  <p className="italic leading-relaxed break-words">
+                </Text>
+                <div className="rounded-2xl bg-bg border border-mourning-border p-4 space-y-2.5">
+                  <Text variant="label" className="italic text-mourning break-words">
                     Allahumma salli &apos;ala Muhammadin wa ali Muhammad, wab&apos;ath thawabaha
                     ila qabri dhalikal mayyit [Name of deceased bin Father&apos;s name].
-                  </p>
+                  </Text>
                   {deceasedName && (
-                    <p className="text-xs sm:text-sm text-[#1F2937] font-medium border-t border-slate-200 pt-2.5 leading-relaxed break-words">
+                    <Text
+                      variant="label"
+                      className="text-mourning border-t border-mourning-border pt-2.5 break-words"
+                    >
                       For {deceasedName}: Allahumma salli &apos;ala Muhammadin wa ali Muhammad,
                       wab&apos;ath thawabaha ila qabri dhalikal mayyit{' '}
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         {deceasedName}
                         {fatherName && deceasedInfo.gender
                           ? ` ${deceasedInfo.gender === 'female' ? 'bint' : 'bin'} ${fatherName}`
                           : ''}
                       </span>
                       .
-                    </p>
+                    </Text>
                   )}
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </section>
+      </Card>
+
+      <PhotoLightboxModal
+        isOpen={photoViewerOpen && showProfilePhoto}
+        src={photoSrc}
+        alt={deceasedName || t.inteqal.menuTitle}
+        closeLabel={t.actions.close}
+        onClose={() => setPhotoViewerOpen(false)}
+      />
     </div>
   );
 }

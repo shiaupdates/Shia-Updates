@@ -37,6 +37,12 @@ service firebase.storage {
         && request.resource.contentType == 'image/webp';
     }
 
+    function isValidWebpUnder150Kb() {
+      return request.resource != null
+        && request.resource.size < 150 * 1024
+        && request.resource.contentType == 'image/webp';
+    }
+
     // Event & listing images: user can upload/delete only under their own UID folder (WebP, < 500 KB); Admin can delete expired/moderated files
     match /events/{userId}/{fileName} {
       allow read: if true;
@@ -52,6 +58,15 @@ service firebase.storage {
       allow create, update: if isVerified()
         && request.auth.uid == userId
         && isValidWebpUnder500Kb();
+      allow delete: if (isVerified() && request.auth.uid == userId) || isStorageAdmin();
+    }
+
+    // Business promotion square banners: user-scoped upload (WebP, < 150 KB), signed-in read (no if true)
+    match /banners/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isVerified()
+        && request.auth.uid == userId
+        && isValidWebpUnder150Kb();
       allow delete: if (isVerified() && request.auth.uid == userId) || isStorageAdmin();
     }
 

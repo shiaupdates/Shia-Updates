@@ -4,6 +4,7 @@ import type { InteqalGender, LanguageCode } from '../types';
 import { TRANSLATIONS } from '../i18n/translations';
 import { getDeceasedRelationshipLabel } from '../utils/deceasedPerson';
 import { UniversalImageUploader, type UploadedImageMeta } from './UniversalImageUploader';
+import { Icon } from './ui';
 
 interface DeceasedPersonFieldsProps {
   lang: LanguageCode;
@@ -69,19 +70,19 @@ export function DeceasedPersonDetailsSection({
   return (
     <section
       aria-labelledby="deceased-person-details-heading"
-      className="sm:col-span-2 rounded-2xl border border-slate-300 bg-[#FFFDF8] p-4 sm:p-5 space-y-4 shadow-xs"
+      className="sm:col-span-2 rounded-2xl border border-slate-300 bg-surface p-4 sm:p-5 space-y-4 shadow-xs"
     >
       <div className="pb-3 border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <UserCheck className="w-4 h-4 text-[#1F2937] shrink-0" />
+          <Icon icon={UserCheck} size="sm" className="text-mourning" />
           <h3
             id="deceased-person-details-heading"
-            className="text-sm sm:text-base font-bold text-[#111827]"
+            className="text-sm sm:text-base font-bold text-mourning-deep"
           >
             {t.deceased.sectionTitle}
           </h3>
         </div>
-        <p className="text-xs text-[#4E5B61] mt-0.5">{t.deceased.sectionSubtitle}</p>
+        <p className="text-xs text-text-secondary mt-0.5">{t.deceased.sectionSubtitle}</p>
       </div>
 
       {/* 1. Upload Deceased Person's Photograph */}
@@ -101,7 +102,7 @@ export function DeceasedPersonDetailsSection({
             outputFormat="image/webp"
             compressionQuality={0.85}
             showFaceGuide
-            faceGuideText="Chehra frame ke beech mein rakhein"
+            faceGuideText={t.inteqalForm.faceGuideCenter}
             soberTheme
             required={photoRequired}
             value={photoUrl}
@@ -126,8 +127,8 @@ export function DeceasedPersonDetailsSection({
           />
           {missingPhotoError && (
             <p className="text-xs text-red-700 font-medium flex items-center gap-1.5 pt-0.5">
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>Inteqal listing ke liye marhoom/marhooma ki 3:4 portrait photo zaroori hai.</span>
+              <Icon icon={AlertCircle} size="sm" />
+              <span>{t.inteqalForm.photoRequiredError}</span>
             </p>
           )}
         </div>
@@ -135,8 +136,8 @@ export function DeceasedPersonDetailsSection({
 
       {/* 2. Gender of Deceased Person — Mandatory before proceeding */}
       <div className="space-y-2">
-        <label className="block text-xs font-semibold text-[#263238]">
-          2. {t.deceased.genderLabel} <span className="text-red-600">*</span>
+        <label className="block text-sm font-semibold text-text-primary">
+          2. {t.deceased.genderLabel} <span className="ds-required">*</span>
         </label>
         <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t.deceased.genderLabel}>
           {(
@@ -155,15 +156,15 @@ export function DeceasedPersonDetailsSection({
                 onClick={() => onChangeGender(option.value)}
                 className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                   active
-                    ? 'bg-[#1F2937] text-[#FAF7F0] border-[#1F2937] shadow-xs'
+                    ? 'bg-mourning text-bg border-mourning shadow-xs'
                     : missingGenderError
-                    ? 'bg-red-50/70 text-[#263238] border-red-400 hover:border-red-600'
-                    : 'bg-[#FAF7F0] text-[#263238] border-slate-300 hover:bg-[#EFECE2]'
+                    ? 'bg-red-50/70 text-text-primary border-red-400 hover:border-red-600'
+                    : 'bg-bg text-text-primary border-slate-300 hover:bg-surface-subtle'
                 }`}
               >
                 <span
                   className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                    active ? 'border-[#FAF7F0] bg-[#FAF7F0]' : 'border-slate-400 bg-transparent'
+                    active ? 'border-bg bg-bg' : 'border-slate-400 bg-transparent'
                   }`}
                 />
                 <span>{option.label}</span>
@@ -174,13 +175,13 @@ export function DeceasedPersonDetailsSection({
 
         {missingGenderError && (
           <p className="text-xs text-red-700 font-medium flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <Icon icon={AlertCircle} size="sm" />
             <span>{t.deceased.genderRequiredError}</span>
           </p>
         )}
 
         {!genderSelected && (
-          <div className="p-3 rounded-xl bg-[#FAF7F0] border border-slate-200 text-xs text-[#4E5B61]">
+          <div className="p-3 rounded-xl bg-bg border border-slate-200 text-xs text-text-secondary">
             {t.deceased.selectGenderHint}
           </div>
         )}
@@ -191,9 +192,9 @@ export function DeceasedPersonDetailsSection({
         <div className="space-y-4 pt-1">
           {/* 3. Full Name of Deceased Person */}
           <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#263238]">
+            <label className="block text-sm font-semibold text-text-primary">
               3. {t.deceased.fullNameLabel}{' '}
-              {fullNameRequired && <span className="text-red-600">*</span>}
+              {fullNameRequired && <span className="ds-required">*</span>}
             </label>
             <input
               type="text"
@@ -201,15 +202,15 @@ export function DeceasedPersonDetailsSection({
               value={fullName}
               onChange={(e) => onChangeFullName(e.target.value)}
               placeholder={t.deceased.fullNamePlaceholder}
-              className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none ${
+              className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none ${
                 missingNameError
                   ? 'border-red-500 focus:border-red-600'
-                  : 'border-slate-300 focus:border-[#1F2937]'
+                  : 'border-slate-300 focus:border-mourning'
               }`}
             />
             {missingNameError && (
               <p className="text-xs text-red-700 font-medium flex items-center gap-1.5 pt-0.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <Icon icon={AlertCircle} size="sm" />
                 <span>{t.deceased.fullNameRequiredError}</span>
               </p>
             )}
@@ -217,9 +218,9 @@ export function DeceasedPersonDetailsSection({
 
           {/* 4. Father's / Mother's Full Name — Mandatory */}
           <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#263238]">
+            <label className="block text-sm font-semibold text-text-primary">
               4. {fatherOrMotherLabel || t.deceased.fatherNameLabel}{' '}
-              <span className="text-red-600">*</span>
+              <span className="ds-required">*</span>
             </label>
             <input
               type="text"
@@ -228,15 +229,15 @@ export function DeceasedPersonDetailsSection({
               value={fatherName}
               onChange={(e) => onChangeFatherName(e.target.value)}
               placeholder={fatherOrMotherPlaceholder || t.deceased.fatherNamePlaceholder}
-              className={`w-full h-11 px-3.5 rounded-xl border bg-[#FAF7F0] text-[#263238] focus:outline-none ${
+              className={`w-full h-11 px-3.5 rounded-xl border bg-bg text-text-primary focus:outline-none ${
                 missingFatherError
                   ? 'border-red-500 focus:border-red-600'
-                  : 'border-slate-300 focus:border-[#1F2937]'
+                  : 'border-slate-300 focus:border-mourning'
               }`}
             />
             {missingFatherError && (
               <p className="text-xs text-red-700 font-medium flex items-center gap-1.5 pt-0.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <Icon icon={AlertCircle} size="sm" />
                 <span>{t.deceased.fatherNameRequiredError}</span>
               </p>
             )}
@@ -244,7 +245,7 @@ export function DeceasedPersonDetailsSection({
 
           {/* Dynamic Relationship Preview */}
           {(fullName.trim() || relationshipPreview) && (
-            <div className="p-3.5 rounded-xl bg-[#FAF7F0] border border-slate-200 flex items-center gap-3">
+            <div className="p-3.5 rounded-xl bg-bg border border-slate-200 flex items-center gap-3">
               {photoUrl && (
                 <img
                   src={photoUrl}
@@ -254,15 +255,15 @@ export function DeceasedPersonDetailsSection({
                 />
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1F2937] shrink-0" />
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                  <Icon icon={CheckCircle2} size="sm" className="text-mourning" />
                   <span>{t.deceased.previewLabel}</span>
                 </div>
-                <div className="text-sm font-bold text-[#111827] mt-0.5 truncate">
+                <div className="text-sm font-bold text-mourning-deep mt-0.5 truncate">
                   {fullName.trim() || '—'}
                 </div>
                 {relationshipPreview && (
-                  <div className="text-xs font-semibold text-[#263238] mt-0.5 truncate">
+                  <div className="text-xs font-semibold text-text-primary mt-0.5 truncate">
                     {relationshipPreview}
                   </div>
                 )}

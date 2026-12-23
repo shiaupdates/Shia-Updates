@@ -96,6 +96,7 @@ import {
   printReportDocument,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 interface AdminEventsSectionProps {
   events: CommunityEvent[];
@@ -287,24 +288,24 @@ export function AdminEventsSection({
 
   const rejectReasonModal = rejectModalTarget ? (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] w-full max-w-md p-5 space-y-4 shadow-xl">
+      <div className="bg-white rounded-2xl border border-border w-full max-w-md p-5 space-y-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-[#252525]">Reject Listing</h3>
-            <p className="text-xs text-[#5B666B] mt-0.5">
+            <h3 className="text-sm font-bold text-text-primary">Reject Listing</h3>
+            <p className="text-xs text-text-secondary mt-0.5">
               Provide a short reason for rejecting <strong>{rejectModalTarget.title}</strong> (shown to the creator).
             </p>
           </div>
           <button
             type="button"
             onClick={() => setRejectModalTarget(null)}
-            className="p-1 rounded-lg hover:bg-[#FAF8F1] text-[#5B666B] cursor-pointer"
+            className="p-1 rounded-lg hover:bg-bg text-text-secondary cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <Icon icon={X} size="sm" />
           </button>
         </div>
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#252525]">
+          <label className="text-sm font-semibold text-text-primary">
             Rejection Reason (Optional)
           </label>
           <textarea
@@ -313,9 +314,9 @@ export function AdminEventsSection({
             value={rejectReasonInput}
             onChange={(e) => setRejectReasonInput(e.target.value)}
             placeholder="e.g. Incomplete venue details or duplicate listing..."
-            className="w-full p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525] focus:outline-none focus:border-[#075C43]"
+            className="w-full p-3 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary min-h-12"
           />
-          <div className="text-[11px] text-[#5B666B] text-right tabular-nums">
+          <div className="text-xs text-text-secondary text-right tabular-nums">
             {rejectReasonInput.length}/300
           </div>
         </div>
@@ -324,7 +325,7 @@ export function AdminEventsSection({
             type="button"
             disabled={submittingReject}
             onClick={() => setRejectModalTarget(null)}
-            className="h-9 px-3.5 rounded-xl border border-[#E5DFCF] text-xs font-semibold cursor-pointer"
+            className="h-9 px-3.5 rounded-xl border border-border text-xs font-semibold cursor-pointer"
           >
             Cancel
           </button>
@@ -883,19 +884,19 @@ export function AdminEventsSection({
       ({ ...builtPreview, id: builtPreview.id || 'ev_preview_admin' } as CommunityEvent);
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-[#E5DFCF] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-border p-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setViewMode(activeEvent ? 'details' : formId ? 'edit' : 'create')}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <Icon icon={ArrowLeft} size="sm" />
               <span>Back to Editor</span>
             </button>
             <div>
-              <h2 className="text-sm font-bold text-[#252525]">Live Event Listing Preview</h2>
-              <p className="text-xs text-[#5B666B]">How attendees view this gathering on Shia Updates</p>
+              <h2 className="text-sm font-bold text-text-primary">Live Event Listing Preview</h2>
+              <p className="text-xs text-text-secondary">How attendees view this gathering on Shia Updates</p>
             </div>
           </div>
           {!activeEvent && (
@@ -903,14 +904,14 @@ export function AdminEventsSection({
               type="button"
               onClick={() => void handleSubmitForm('published')}
               disabled={saving}
-              className="h-9 px-4 rounded-xl bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-primary text-white text-xs font-semibold cursor-pointer"
             >
               {saving ? 'Publishing...' : 'Publish Event Now'}
             </button>
           )}
         </div>
 
-        <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+        <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-border overflow-hidden">
           {(() => {
             const previewImg = resolveEventCardImage(previewData);
             if (previewImg.detailSrc) {
@@ -934,23 +935,23 @@ export function AdminEventsSection({
               );
             }
             return (
-              <div className="w-full h-40 bg-[#075C43] islamic-lattice-bg flex items-center justify-center text-[#FAF8F1] font-serif text-lg">
+              <div className="w-full h-40 bg-primary islamic-lattice-bg flex items-center justify-center text-bg font-serif text-lg">
                 {[previewData.categoryName, previewData.city].filter(Boolean).join(' · ')}
               </div>
             );
           })()}
           <div className="p-6 space-y-4">
-            <div className={`text-xs font-semibold ${isFatehaCategoryLike(previewData.categoryId, previewData.categoryName) ? 'text-[#1F2937]' : 'text-[#075C43]'}`}>
+            <div className={`text-xs font-semibold ${isFatehaCategoryLike(previewData.categoryId, previewData.categoryName) ? 'text-mourning' : 'text-primary'}`}>
               {previewData.categoryName}
               {getEventSubcategoryLabel(previewData) ? ` · ${getEventSubcategoryLabel(previewData)}` : ''} · Audience: {previewData.audienceType}
             </div>
-            <h1 className="text-xl font-bold text-[#252525]">{previewData.title || 'Untitled Event'}</h1>
-            <p className="text-sm text-[#4E5B61] leading-relaxed whitespace-pre-line">
+            <h1 className="text-xl font-bold text-text-primary">{previewData.title || 'Untitled Event'}</h1>
+            <p className="text-sm text-text-secondary leading-relaxed whitespace-pre-line">
               {previewData.description}
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs text-[#252525]">
-              <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF]">
-                <div className="text-[#5B666B] font-medium">Date & Time</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs text-text-primary">
+              <div className="p-3 rounded-xl bg-bg border border-border">
+                <div className="text-text-secondary font-medium">Date & Time</div>
                 <div className="font-semibold mt-0.5">
                   {formatReadableDate(previewData.eventDate)}
                   {previewData.endDate && previewData.endDate !== previewData.eventDate
@@ -958,7 +959,7 @@ export function AdminEventsSection({
                     : ''}
                 </div>
                 {previewData.startTime && (
-                  <div className="text-[#075C43] mt-0.5">
+                  <div className="text-primary mt-0.5">
                     {previewData.endTime
                       ? `${formatTime12h(previewData.startTime)} – ${formatTime12h(previewData.endTime)}`
                       : formatTime12h(previewData.startTime)}
@@ -966,28 +967,28 @@ export function AdminEventsSection({
                 )}
               </div>
               {(previewData.venueName || previewData.area || previewData.city) && (
-                <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF]">
-                  <div className="text-[#5B666B] font-medium">Location & Venue</div>
+                <div className="p-3 rounded-xl bg-bg border border-border">
+                  <div className="text-text-secondary font-medium">Location & Venue</div>
                   {previewData.venueName && (
                     <div className="font-semibold mt-0.5">{previewData.venueName}</div>
                   )}
-                  <div className="text-[#5B666B] mt-0.5">
+                  <div className="text-text-secondary mt-0.5">
                     {[previewData.area, previewData.city, previewData.country].filter(Boolean).join(', ')}
                   </div>
                 </div>
               )}
               {previewData.preacherName && (
-                <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF]">
-                  <div className="text-[#5B666B] font-medium">Preacher / Scholar</div>
+                <div className="p-3 rounded-xl bg-bg border border-border">
+                  <div className="text-text-secondary font-medium">Preacher / Scholar</div>
                   <div className="font-semibold mt-0.5">{previewData.preacherName}</div>
                 </div>
               )}
-              <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF]">
-                <div className="text-[#5B666B] font-medium">Organizer & Hospitality</div>
+              <div className="p-3 rounded-xl bg-bg border border-border">
+                <div className="text-text-secondary font-medium">Organizer & Hospitality</div>
                 <div className="font-semibold mt-0.5">
                   {previewData.organizerName || 'Organizer not specified'}
                 </div>
-                <div className="text-[#5B666B] mt-0.5">
+                <div className="text-text-secondary mt-0.5">
                   Niyaz/Tabarruk: {previewData.foodAvailable ? previewData.foodDetails || 'Yes' : 'No'}
                 </div>
               </div>
@@ -1003,7 +1004,7 @@ export function AdminEventsSection({
     const isExpired = isEventEnded(activeEvent, nowMs) && activeEvent.status !== 'draft';
     return (
       <div className="space-y-5">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -1012,14 +1013,14 @@ export function AdminEventsSection({
                 setActiveEvent(null);
                 onClearSelectedDetails?.();
               }}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <Icon icon={ArrowLeft} size="sm" />
               <span>All Events</span>
             </button>
             <div>
-              <h2 className="text-base font-bold text-[#252525]">{activeEvent.title}</h2>
-              <p className="text-xs text-[#5B666B]">
+              <h2 className="text-base font-bold text-text-primary">{activeEvent.title}</h2>
+              <p className="text-xs text-text-secondary">
                 {activeEvent.categoryName} · {activeEvent.city}, {activeEvent.country || 'India'} · ID {activeEvent.id}
               </p>
             </div>
@@ -1028,23 +1029,23 @@ export function AdminEventsSection({
             <button
               type="button"
               onClick={() => setViewMode('preview')}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-white text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-white text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Eye className="w-3.5 h-3.5 text-[#075C43]" />
+              <Icon icon={Eye} size="sm" className="text-primary" />
               <span>Preview</span>
             </button>
             <button
               type="button"
               onClick={() => openEditScreen(activeEvent, false)}
-              className="h-9 px-3 rounded-xl bg-[#075C43] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <Icon icon={Pencil} size="sm" />
               <span>Edit Event</span>
             </button>
             <button
               type="button"
               onClick={() => setExtendingEvent(activeEvent)}
-              className="h-9 px-3 rounded-xl border border-[#C5A04A]/50 bg-[#FAF8F1] text-xs font-semibold text-[#252525] cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-accent/50 bg-bg text-xs font-semibold text-text-primary cursor-pointer"
             >
               Extend Listing
             </button>
@@ -1070,9 +1071,9 @@ export function AdminEventsSection({
                         : prev
                     );
                   }}
-                  className="h-9 px-3 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Icon icon={Check} size="sm" />
                   <span>Approve</span>
                 </button>
                 {activeEvent.moderationStatus !== 'rejected' && (
@@ -1081,7 +1082,7 @@ export function AdminEventsSection({
                     onClick={() => openRejectModal(activeEvent)}
                     className="h-9 px-3 rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <Icon icon={X} size="sm" />
                     <span>Reject</span>
                   </button>
                 )}
@@ -1110,7 +1111,7 @@ export function AdminEventsSection({
                     prev ? { ...prev, status: 'published', moderationStatus: nextMod } : prev
                   );
                 }}
-                className="h-9 px-3 rounded-xl border border-[#075C43]/30 bg-[#075C43]/10 text-xs font-semibold text-[#075C43] cursor-pointer"
+                className="h-9 px-3 rounded-xl border border-primary/30 bg-primary/10 text-xs font-semibold text-primary cursor-pointer"
               >
                 Publish & Approve
               </button>
@@ -1119,7 +1120,7 @@ export function AdminEventsSection({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-border p-5 space-y-4">
             {(() => {
               const detailImg = resolveEventCardImage(activeEvent);
               if (!detailImg.detailSrc) return null;
@@ -1128,7 +1129,7 @@ export function AdminEventsSection({
                   className={
                     detailImg.imageType === 'portrait'
                       ? 'aspect-[3/4] max-w-[240px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100'
-                      : 'aspect-video w-full rounded-xl overflow-hidden border border-[#E5DFCF] bg-slate-100'
+                      : 'aspect-video w-full rounded-xl overflow-hidden border border-border bg-slate-100'
                   }
                 >
                   <img
@@ -1142,7 +1143,7 @@ export function AdminEventsSection({
                 </div>
               );
             })()}
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#5B666B]">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-text-secondary">
               <StatusIndicator
                 label={
                   activeEvent.moderationStatus === 'rejected'
@@ -1178,30 +1179,30 @@ export function AdminEventsSection({
               </div>
             )}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5B666B]">Description</h3>
-              <p className="mt-1.5 text-sm text-[#252525] leading-relaxed whitespace-pre-line">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">Description</h3>
+              <p className="mt-1.5 text-sm text-text-primary leading-relaxed whitespace-pre-line">
                 {activeEvent.description}
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#F1ECE0] text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-surface-subtle text-xs">
               <div className="space-y-1">
-                <div className="text-[#5B666B]">Schedule & Duration</div>
+                <div className="text-text-secondary">Schedule & Duration</div>
                 {(isFatehaCategoryLike(activeEvent.categoryId, activeEvent.categoryName) || activeEvent.expiredDate) && (
-                  <div className="font-semibold text-[#1F2937] flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#1F2937]" />
+                  <div className="font-semibold text-mourning flex items-center gap-1.5">
+                    <Icon icon={Calendar} size="sm" className="text-mourning" />
                     <span>
                       Date of Death: {activeEvent.expiredDate ? formatReadableDate(activeEvent.expiredDate, 'en') : 'Not specified'}
                     </span>
                   </div>
                 )}
-                <div className="font-semibold text-[#252525] flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#075C43]" />
+                <div className="font-semibold text-text-primary flex items-center gap-1.5">
+                  <Icon icon={Calendar} size="sm" className="text-primary" />
                   <span>
                     {activeEvent.eventDate} → {activeEvent.endDate || activeEvent.eventDate} ({activeEvent.durationDays || 1} days)
                   </span>
                 </div>
-                <div className="text-[#5B666B] flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#C5A04A]" />
+                <div className="text-text-secondary flex items-center gap-1.5">
+                  <Icon icon={Clock} size="sm" className="text-accent" />
                   <span>
                     {activeEvent.startTime
                       ? activeEvent.endTime
@@ -1210,7 +1211,7 @@ export function AdminEventsSection({
                       : '—'}
                   </span>
                 </div>
-                <div className="text-[#5B666B]">
+                <div className="text-text-secondary">
                   {getEventEndDateTimeMs(activeEvent) !== null
                     ? `Ends ${formatEventScheduleDeadline(getEventEndDateTimeMs(activeEvent))}`
                     : 'No end timestamp'}
@@ -1221,12 +1222,12 @@ export function AdminEventsSection({
                 </div>
               </div>
               <div className="space-y-1">
-                <div className="text-[#5B666B]">Venue & Maps</div>
-                <div className="font-semibold text-[#252525] flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#075C43]" />
+                <div className="text-text-secondary">Venue & Maps</div>
+                <div className="font-semibold text-text-primary flex items-center gap-1.5">
+                  <Icon icon={MapPin} size="sm" className="text-primary" />
                   <span>{activeEvent.venueName || activeEvent.city || 'Location not specified'}</span>
                 </div>
-                <div className="text-[#5B666B]">
+                <div className="text-text-secondary">
                   {[activeEvent.address, activeEvent.area, activeEvent.city, activeEvent.country]
                     .filter(Boolean)
                     .join(', ')}
@@ -1236,10 +1237,10 @@ export function AdminEventsSection({
                     href={buildGoogleMapsDirectionsUrl(activeEvent)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#075C43] font-semibold hover:underline mt-0.5"
+                    className="inline-flex items-center gap-1 text-primary font-semibold hover:underline mt-0.5"
                   >
                     <span>Open in Google Maps</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <Icon icon={ExternalLink} size="sm" />
                   </a>
                 )}
               </div>
@@ -1247,56 +1248,56 @@ export function AdminEventsSection({
           </div>
 
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-[#252525]">Organizer & Scholar</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 text-xs">
+              <h3 className="text-sm font-bold text-text-primary">Organizer & Scholar</h3>
               <div className="space-y-1.5">
-                <div className="text-[#5B666B]">Organizer</div>
-                <div className="font-semibold text-[#252525]">
+                <div className="text-text-secondary">Organizer</div>
+                <div className="font-semibold text-text-primary">
                   {activeEvent.organizerName || '—'}
                 </div>
-                <div className="text-[#5B666B] tabular-nums">
+                <div className="text-text-secondary tabular-nums">
                   {eventContactsMap[activeEvent.id] || activeEvent.contactNumber || '—'}
                 </div>
-                <div className="text-[11px] text-[#5B666B]">
+                <div className="text-xs text-text-secondary">
                   Contact Privacy: {getContactVisibilityLabel(normalizeContactVisibility(activeEvent))}
                 </div>
               </div>
-              <div className="pt-2 border-t border-[#F1ECE0] space-y-1.5">
-                <div className="text-[#5B666B]">Preacher / Lecturer</div>
-                <div className="font-semibold text-[#252525] flex items-center gap-1.5">
-                  <Mic className="w-3.5 h-3.5 text-[#C5A04A]" />
+              <div className="pt-2 border-t border-surface-subtle space-y-1.5">
+                <div className="text-text-secondary">Preacher / Lecturer</div>
+                <div className="font-semibold text-text-primary flex items-center gap-1.5">
+                  <Icon icon={Mic} size="sm" className="text-accent" />
                   <span>{activeEvent.preacherName || 'Not specified'}</span>
                 </div>
               </div>
-              <div className="pt-2 border-t border-[#F1ECE0] space-y-1.5">
-                <div className="text-[#5B666B]">Hospitality & Parking</div>
-                <div className="font-semibold text-[#252525] flex items-center gap-1.5">
-                  <Utensils className="w-3.5 h-3.5 text-[#075C43]" />
+              <div className="pt-2 border-t border-surface-subtle space-y-1.5">
+                <div className="text-text-secondary">Hospitality & Parking</div>
+                <div className="font-semibold text-text-primary flex items-center gap-1.5">
+                  <Icon icon={Utensils} size="sm" className="text-primary" />
                   <span>{activeEvent.foodAvailable ? activeEvent.foodDetails || 'Tabarruk Available' : 'No Niyaz Listed'}</span>
                 </div>
-                <div className="text-[#5B666B]">
+                <div className="text-text-secondary">
                   Parking: {formatParkingLabelForAdmin(activeEvent.parkingAvailability)}
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-2.5 text-xs">
-              <h3 className="text-sm font-bold text-[#252525] flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-[#075C43]" />
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-2.5 text-xs">
+              <h3 className="text-sm font-bold text-text-primary flex items-center gap-1.5">
+                <Icon icon={Users} size="sm" className="text-primary" />
                 <span>Event Engagement</span>
               </h3>
               <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                <div className="p-2.5 rounded-xl bg-[#FAF8F1]">
-                  <div className="text-lg font-bold text-[#075C43] tabular-nums">{activeEvent.yesCount}</div>
-                  <div className="text-[11px] text-[#5B666B]">Yes</div>
+                <div className="p-2.5 rounded-xl bg-bg">
+                  <div className="text-lg font-bold text-primary tabular-nums">{activeEvent.yesCount}</div>
+                  <div className="text-xs text-text-secondary">Yes</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF8F1]">
-                  <div className="text-lg font-bold text-[#C5A04A] tabular-nums">{activeEvent.maybeCount}</div>
-                  <div className="text-[11px] text-[#5B666B]">Maybe</div>
+                <div className="p-2.5 rounded-xl bg-bg">
+                  <div className="text-lg font-bold text-accent tabular-nums">{activeEvent.maybeCount}</div>
+                  <div className="text-xs text-text-secondary">Maybe</div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#FAF8F1]">
-                  <div className="text-lg font-bold text-[#252525] tabular-nums">{activeEvent.totalResponses}</div>
-                  <div className="text-[11px] text-[#5B666B]">Total</div>
+                <div className="p-2.5 rounded-xl bg-bg">
+                  <div className="text-lg font-bold text-text-primary tabular-nums">{activeEvent.totalResponses}</div>
+                  <div className="text-xs text-text-secondary">Total</div>
                 </div>
               </div>
             </div>
@@ -1321,21 +1322,21 @@ export function AdminEventsSection({
 
     return (
       <div className="space-y-5">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <Icon icon={ArrowLeft} size="sm" />
               <span>Back to Events</span>
             </button>
             <div>
-              <h2 className="text-base font-bold text-[#252525]">
+              <h2 className="text-base font-bold text-text-primary">
                 {viewMode === 'create' ? 'Create New Community Event' : `Edit Event: ${title}`}
               </h2>
-              <p className="text-xs text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 Complete worldwide listing studio · Dynamic category pricing & scholar database linked
               </p>
             </div>
@@ -1344,16 +1345,16 @@ export function AdminEventsSection({
             <button
               type="button"
               onClick={() => setViewMode('preview')}
-              className="h-9 px-3.5 rounded-xl border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-border bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Eye className="w-3.5 h-3.5 text-[#075C43]" />
+              <Icon icon={Eye} size="sm" className="text-primary" />
               <span>Preview Event</span>
             </button>
             <button
               type="button"
               disabled={saving}
               onClick={() => void handleSubmitForm('draft')}
-              className="h-9 px-3.5 rounded-xl border border-[#C5A04A]/60 bg-[#FAF8F1] hover:bg-[#F2ECE0] text-xs font-semibold text-[#252525] cursor-pointer"
+              className="h-9 px-3.5 rounded-xl border border-accent/60 bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary cursor-pointer"
             >
               Save as Draft
             </button>
@@ -1361,9 +1362,9 @@ export function AdminEventsSection({
               type="button"
               disabled={saving}
               onClick={() => void handleSubmitForm('published')}
-              className="h-9 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Check className="w-3.5 h-3.5" />
+              <Icon icon={Check} size="sm" />
               <span>{saving ? 'Saving...' : 'Publish Event'}</span>
             </button>
           </div>
@@ -1379,8 +1380,8 @@ export function AdminEventsSection({
           {/* Left 2 Columns: Main Details */}
           <div className="lg:col-span-2 space-y-5">
             {/* Basic Info */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-              <h3 className="text-sm font-bold text-[#252525]">1. Photo Upload & Basic Information</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-4">
+              <h3 className="text-sm font-bold text-text-primary">1. Photo Upload & Basic Information</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2 space-y-2">
                   <UniversalImageUploader
@@ -1397,7 +1398,7 @@ export function AdminEventsSection({
                     }}
                     soberTheme={isFatehaSelected}
                     faceGuideText={
-                      isFatehaSelected ? 'Chehra frame ke beech mein rakhein' : undefined
+                      isFatehaSelected ? 'Keep face centered in frame' : undefined
                     }
                     value={posterUrl}
                     onChange={(url, meta) => {
@@ -1427,16 +1428,16 @@ export function AdminEventsSection({
                     quickPresets={!categoryId || isFatehaSelected ? undefined : POSTER_PRESETS}
                   />
                   {!categoryId && rawSourcePhoto && (
-                    <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF8F1] border border-[#075C43]/30">
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-bg border border-primary/30">
                       <img
                         src={rawSourcePhoto.src}
                         alt={rawSourcePhoto.fileName}
-                        className="w-16 h-16 rounded-lg object-cover border border-[#E5DFCF] shrink-0"
+                        className="w-16 h-16 rounded-lg object-cover border border-border shrink-0"
                       />
-                      <div className="flex-1 min-w-0 text-xs text-[#252525]">
+                      <div className="flex-1 min-w-0 text-xs text-text-primary">
                         <div className="font-semibold truncate">{rawSourcePhoto.fileName}</div>
-                        <div className="text-[#4E5B61] mt-0.5">
-                          Photo select ho gayi hai. Ab neeche Category chunein — sahi ratio ke saath crop khul jayega.
+                        <div className="text-text-secondary mt-0.5">
+                          Photo selected. Choose a Category below — the cropper will open with the right aspect ratio.
                         </div>
                       </div>
                       <button
@@ -1456,17 +1457,17 @@ export function AdminEventsSection({
                 </div>
 
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Event Title *</label>
+                  <label className="text-sm font-semibold text-text-primary">Event Title <span className="ds-required">*</span></label>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Ashra-e-Muharram Majlis-e-Aza"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Event Category *</label>
+                  <label className="text-sm font-semibold text-text-primary">Event Category <span className="ds-required">*</span></label>
                   <select
                     value={categoryId}
                     onChange={(e) => {
@@ -1498,7 +1499,7 @@ export function AdminEventsSection({
                         });
                       }
                     }}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary"
                   >
                     <option value="">-- Select Category --</option>
                     {categories.map((c) => (
@@ -1509,7 +1510,7 @@ export function AdminEventsSection({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Subcategory</label>
+                  <label className="text-sm font-semibold text-text-primary">Subcategory</label>
                   <select
                     value={subcategory}
                     disabled={!categoryId}
@@ -1518,7 +1519,7 @@ export function AdminEventsSection({
                       setSubcategory(nextSub);
                       if (nextSub !== 'Other') setSubcategoryCustomName('');
                     }}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43] disabled:opacity-60"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary disabled:opacity-60"
                   >
                     <option value="">{categoryId ? 'General / None' : 'Select category first'}</option>
                     {availableSubcategories.map((s) => (
@@ -1530,7 +1531,7 @@ export function AdminEventsSection({
                 </div>
                 {subcategory === 'Other' && (
                   <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs font-semibold text-[#252525]">
+                    <label className="text-sm font-semibold text-text-primary">
                       Custom Name (Optional)
                     </label>
                     <input
@@ -1539,36 +1540,36 @@ export function AdminEventsSection({
                       value={subcategoryCustomName}
                       onChange={(e) => setSubcategoryCustomName(e.target.value)}
                       placeholder="e.g. Soyem, Dasva, Bisva, Qurani Khwani (leave blank for 'Other')"
-                      className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                      className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary"
                     />
                   </div>
                 )}
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Event Purpose / Occasion</label>
+                  <label className="text-sm font-semibold text-text-primary">Event Purpose / Occasion</label>
                   <input
                     type="text"
                     value={purpose}
                     onChange={(e) => setPurpose(e.target.value)}
                     placeholder="e.g. Wiladat of Imam Ali (a.s.), Esal-e-Sawab, Weekly Dua Program"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Event Description *</label>
+                  <label className="text-sm font-semibold text-text-primary">Event Description <span className="ds-required">*</span></label>
                   <textarea
                     rows={4}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Full program details, reciters schedule, and community notes..."
-                    className="w-full p-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm focus:outline-none focus:border-[#075C43]"
+                    className="w-full p-3.5 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary min-h-12"
                   />
                 </div>
               </div>
             </div>
 
             {/* Duration, Date & Audience */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-              <h3 className="text-sm font-bold text-[#252525]">2. Event Duration, Schedule & Audience</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-4">
+              <h3 className="text-sm font-bold text-text-primary">2. Event Duration, Schedule & Audience</h3>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
@@ -1587,8 +1588,8 @@ export function AdminEventsSection({
                     onClick={() => handleDurationPresetChange(d.key)}
                     className={`h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                       durationPreset === d.key
-                        ? 'bg-[#075C43] text-white border-[#075C43]'
-                        : 'bg-[#FAF8F1] text-[#252525] border-[#E5DFCF] hover:border-[#075C43]/40'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-bg text-text-primary border-border hover:border-primary/40'
                     }`}
                   >
                     {d.label}
@@ -1623,7 +1624,7 @@ export function AdminEventsSection({
                       todayDateStr={today}
                     />
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">Listing Days</label>
+                      <label className="text-sm font-semibold text-text-primary">Listing Days</label>
                       <input
                         type="number"
                         min={1}
@@ -1634,7 +1635,7 @@ export function AdminEventsSection({
                           setDurationDays(d);
                           setEndDate(addDaysToDateStr(eventDate, d - 1));
                         }}
-                        className="w-full h-11 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm tabular-nums"
+                        className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-bg text-base tabular-nums"
                       />
                     </div>
                   </>
@@ -1671,7 +1672,7 @@ export function AdminEventsSection({
                       secondaryMinDateErrorMessage={END_DATE_BEFORE_START_ERROR}
                     />
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">Listing Days</label>
+                      <label className="text-sm font-semibold text-text-primary">Listing Days</label>
                       <input
                         type="number"
                         min={1}
@@ -1682,49 +1683,49 @@ export function AdminEventsSection({
                           setDurationDays(d);
                           setEndDate(addDaysToDateStr(eventDate, d - 1));
                         }}
-                        className="w-full h-11 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm tabular-nums"
+                        className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-bg text-base tabular-nums"
                       />
                     </div>
                   </>
                 )}
                 {isFatehaSelected ? (
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#252525]">
+                    <label className="text-sm font-semibold text-text-primary">
                       Majlis / Esal E Sawab Time (Optional)
                     </label>
                     <input
                       type="time"
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                      className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                     />
                   </div>
                 ) : (
                   <>
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">From Time *</label>
+                      <label className="text-sm font-semibold text-text-primary">From Time <span className="ds-required">*</span></label>
                       <input
                         type="time"
                         value={startTime}
                         onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                        className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">Till Time (Optional)</label>
+                      <label className="text-sm font-semibold text-text-primary">Till Time (Optional)</label>
                       <input
                         type="time"
                         value={endTime}
                         onChange={(e) => setEndTime(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                        className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">Event Audience *</label>
+                      <label className="text-sm font-semibold text-text-primary">Event Audience <span className="ds-required">*</span></label>
                       <select
                         value={audienceType}
                         onChange={(e) => setAudienceType(e.target.value as AudienceType)}
-                        className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                        className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                       >
                         <option value="both">Both</option>
                         <option value="men">Men</option>
@@ -1737,15 +1738,15 @@ export function AdminEventsSection({
             </div>
 
             {/* Worldwide Location & Google Maps Picker */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-              <h3 className="text-sm font-bold text-[#252525]">3. Worldwide Location & Google Maps</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-4">
+              <h3 className="text-sm font-bold text-text-primary">3. Worldwide Location & Google Maps</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Country *</label>
+                  <label className="text-sm font-semibold text-text-primary">Country <span className="ds-required">*</span></label>
                   <select
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                   >
                     {WORLDWIDE_COUNTRIES.map((c) => (
                       <option key={c} value={c}>
@@ -1755,17 +1756,17 @@ export function AdminEventsSection({
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">State / Province</label>
+                  <label className="text-sm font-semibold text-text-primary">State / Province</label>
                   <input
                     type="text"
                     value={stateName}
                     onChange={(e) => setStateName(e.target.value)}
                     placeholder="e.g. Maharashtra / Greater London / Michigan"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">
+                  <label className="text-sm font-semibold text-text-primary">
                     {isFatehaSelected ? 'City (Optional)' : 'City *'}
                   </label>
                   <input
@@ -1773,21 +1774,21 @@ export function AdminEventsSection({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Mumbai, Karbala, London, Dearborn..."
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Area / Locality</label>
+                  <label className="text-sm font-semibold text-text-primary">Area / Locality</label>
                   <input
                     type="text"
                     value={area}
                     onChange={(e) => setArea(e.target.value)}
                     placeholder="e.g. Dongri / Stanmore / Hussainabad"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">
+                  <label className="text-sm font-semibold text-text-primary">
                     {isFatehaSelected
                       ? 'Graveyard / Kabrastan Name (Optional)'
                       : 'Venue / Imambargah / Mosque (Optional)'}
@@ -1797,17 +1798,17 @@ export function AdminEventsSection({
                     value={venueName}
                     onChange={(e) => setVenueName(e.target.value)}
                     placeholder="Full hall, Imambargah, or Kabrastan name"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Street Address</label>
+                  <label className="text-sm font-semibold text-text-primary">Street Address</label>
                   <input
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Full venue address"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
               </div>
@@ -1843,21 +1844,21 @@ export function AdminEventsSection({
             </div>
 
             {/* Hospitality, Parking & Additional Info */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4">
-              <h3 className="text-sm font-bold text-[#252525]">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-4">
+              <h3 className="text-sm font-bold text-text-primary">
                 {isFatehaSelected ? '4. Additional Details' : '4. Food, Parking & Additional Details'}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {!isFatehaSelected && (
                   <>
                     <div className="space-y-1">
-                      <label className="text-xs font-semibold text-[#252525]">
+                      <label className="text-sm font-semibold text-text-primary">
                         Food / Tabarruk Available (Optional)
                       </label>
                       <select
                         value={foodAvailable ? 'yes' : 'no'}
                         onChange={(e) => setFoodAvailable(e.target.value === 'yes')}
-                        className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                        className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                       >
                         <option value="no">No / Not Specified</option>
                         <option value="yes">Yes — Tabarruk / Niyaz Provided</option>
@@ -1865,7 +1866,7 @@ export function AdminEventsSection({
                     </div>
                     {foodAvailable && (
                       <div className="space-y-1">
-                        <label className="text-xs font-semibold text-[#252525]">Food Service Format</label>
+                        <label className="text-sm font-semibold text-text-primary">Food Service Format</label>
                         <select
                           value={foodServiceType}
                           onChange={(e) =>
@@ -1873,7 +1874,7 @@ export function AdminEventsSection({
                               e.target.value as 'Dine In' | 'Take Away' | 'Dine In & Take Away'
                             )
                           }
-                          className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                          className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                         >
                           <option value="Dine In">Dine In</option>
                           <option value="Take Away">Take Away</option>
@@ -1883,13 +1884,13 @@ export function AdminEventsSection({
                     )}
                     {foodAvailable && (
                       <div className="sm:col-span-2 space-y-1">
-                        <label className="text-xs font-semibold text-[#252525]">Food & Niyaz Notes</label>
+                        <label className="text-sm font-semibold text-text-primary">Food & Niyaz Notes</label>
                         <input
                           type="text"
                           value={foodDetails}
                           onChange={(e) => setFoodDetails(e.target.value)}
                           placeholder="e.g. Niyaz served after Dua-e-Kumail in Basement Dining Hall"
-                          className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                          className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                         />
                       </div>
                     )}
@@ -1897,7 +1898,7 @@ export function AdminEventsSection({
                 )}
                 {showParkingField && (
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#252525]">
+                    <label className="text-sm font-semibold text-text-primary">
                       Parking Availability (Optional)
                     </label>
                     <select
@@ -1905,7 +1906,7 @@ export function AdminEventsSection({
                       onChange={(e) =>
                         setParkingAvailability(e.target.value as EventParkingAvailability | '')
                       }
-                      className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                      className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                     >
                       <option value="">Select Parking Availability (Optional)</option>
                       <option value="two_wheeler">Two-Wheeler</option>
@@ -1915,23 +1916,23 @@ export function AdminEventsSection({
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Seating Details</label>
+                  <label className="text-sm font-semibold text-text-primary">Seating Details</label>
                   <input
                     type="text"
                     value={seatingDetails}
                     onChange={(e) => setSeatingDetails(e.target.value)}
                     placeholder="e.g. Separate Parda hall for Ladies, Chairs for Elders"
-                    className="w-full h-10 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base"
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="text-xs font-semibold text-[#252525]">Special Instructions</label>
+                  <label className="text-sm font-semibold text-text-primary">Special Instructions</label>
                   <textarea
                     rows={2}
                     value={additionalInfo}
                     onChange={(e) => setAdditionalInfo(e.target.value)}
                     placeholder="Entry gate instructions, livestream link, or volunteer notes..."
-                    className="w-full p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                    className="w-full p-3 rounded-xl border border-border bg-bg text-base min-h-12"
                   />
                 </div>
               </div>
@@ -1941,10 +1942,10 @@ export function AdminEventsSection({
           {/* Right Column: Organizer, Preachers & Publishing */}
           <div className="space-y-5">
             {/* Organizer */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#252525]">Organizer Details</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3">
+              <h3 className="text-sm font-bold text-text-primary">Organizer Details</h3>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#5B666B]">Link Registered Organizer</label>
+                <label className="text-sm font-semibold text-text-secondary">Link Registered Organizer</label>
                 <select
                   value={organizerId}
                   onChange={(e) => {
@@ -1955,7 +1956,7 @@ export function AdminEventsSection({
                       setContactNumber(org.mobile);
                     }
                   }}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                 >
                   <option value={adminUid}>Admin Direct Publishing</option>
                   {organizers.map((o) => (
@@ -1966,21 +1967,21 @@ export function AdminEventsSection({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#252525]">Organizer Name (Optional)</label>
+                <label className="text-sm font-semibold text-text-primary">Organizer Name (Optional)</label>
                 <input
                   type="text"
                   value={organizerName}
                   onChange={(e) => setOrganizerName(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#252525]">Contact Mobile *</label>
+                <label className="text-sm font-semibold text-text-primary">Contact Mobile <span className="ds-required">*</span></label>
                 <input
                   type="text"
                   value={contactNumber}
                   onChange={(e) => setContactNumber(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                 />
               </div>
               <div className="md:col-span-2">
@@ -1994,25 +1995,25 @@ export function AdminEventsSection({
             </div>
 
             {/* Preacher Searchable Picker */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#252525]">Preacher / Scholar Selection</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3">
+              <h3 className="text-sm font-bold text-text-primary">Preacher / Scholar Selection</h3>
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={preacherSearch}
                   onChange={(e) => setPreacherSearch(e.target.value)}
                   placeholder="Search Preacher database..."
-                  className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base"
                 />
               </div>
-              <div className="max-h-44 overflow-y-auto divide-y divide-[#F1ECE0] border border-[#E5DFCF] rounded-xl">
+              <div className="max-h-44 overflow-y-auto divide-y divide-surface-subtle border border-border rounded-xl">
                 {matchingPreachers.map((pr) => {
                   const checked = selectedPreacherIds.includes(pr.id);
                   return (
                     <label
                       key={pr.id}
-                      className="flex items-center gap-2.5 p-2.5 hover:bg-[#FAF8F1] cursor-pointer text-xs"
+                      className="flex items-center gap-2.5 p-2.5 hover:bg-bg cursor-pointer text-sm"
                     >
                       <input
                         type="checkbox"
@@ -2024,11 +2025,11 @@ export function AdminEventsSection({
                             setSelectedPreacherIds((prev) => prev.filter((x) => x !== pr.id));
                           }
                         }}
-                        className="accent-[#075C43]"
+                        className="accent-primary"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-[#252525] truncate">{pr.name}</div>
-                        <div className="text-[11px] text-[#5B666B] truncate">
+                        <div className="font-semibold text-text-primary truncate">{pr.name}</div>
+                        <div className="text-xs text-text-secondary truncate">
                           {pr.city}, {pr.country} · {pr.languages.join(', ')}
                         </div>
                       </div>
@@ -2037,46 +2038,46 @@ export function AdminEventsSection({
                 })}
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#5B666B]">Additional / Custom Preacher Name</label>
+                <label className="text-sm font-semibold text-text-secondary">Additional / Custom Preacher Name</label>
                 <input
                   type="text"
                   value={customPreacherName}
                   onChange={(e) => setCustomPreacherName(e.target.value)}
                   placeholder="Maulana / Zakira..."
-                  className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                 />
               </div>
             </div>
 
             {/* Publishing & Pricing Summary */}
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-[#252525]">Publishing & Attendance Options</h3>
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 text-xs">
+              <h3 className="text-sm font-bold text-text-primary">Publishing & Attendance Options</h3>
               <label className="flex items-center justify-between gap-2 py-1.5 cursor-pointer">
-                <span className="font-medium text-[#252525]">Enable Attendance (Yes/No/Maybe)</span>
+                <span className="font-medium text-text-primary">Enable Attendance (Yes/No/Maybe)</span>
                 <input
                   type="checkbox"
                   checked={attendanceEnabled}
                   onChange={(e) => setAttendanceEnabled(e.target.checked)}
-                  className="accent-[#075C43] w-4 h-4"
+                  className="accent-primary w-4 h-4"
                 />
               </label>
               {!isFatehaSelected && (
                 <label className="flex items-center justify-between gap-2 py-1.5 cursor-pointer">
-                  <span className="font-medium text-[#252525]">Repeat Weekly (+7 days auto-rollover)</span>
+                  <span className="font-medium text-text-primary">Repeat Weekly (+7 days auto-rollover)</span>
                   <input
                     type="checkbox"
                     checked={repeatWeekly}
                     onChange={(e) => setRepeatWeekly(e.target.checked)}
-                    className="accent-[#075C43] w-4 h-4"
+                    className="accent-primary w-4 h-4"
                   />
                 </label>
               )}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#252525]">Event Status</label>
+                <label className="text-sm font-semibold text-text-primary">Event Status</label>
                 <select
                   value={eventStatus}
                   onChange={(e) => setEventStatus(e.target.value as EventStatus)}
-                  className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                 >
                   <option value="published">Published (Live)</option>
                   <option value="draft">Draft</option>
@@ -2087,11 +2088,11 @@ export function AdminEventsSection({
               {canViewFinancials && (
                 <>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#252525]">Listing Payment Status</label>
+                    <label className="text-sm font-semibold text-text-primary">Listing Payment Status</label>
                     <select
                       value={paymentStatus}
                       onChange={(e) => setPaymentStatus(e.target.value as EventPaymentStatus)}
-                      className="w-full h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+                      className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
                     >
                       <option value="exempt">Admin Exempt (Free)</option>
                       <option value="paid">Paid Listing</option>
@@ -2099,9 +2100,9 @@ export function AdminEventsSection({
                       <option value="unpaid">Unpaid</option>
                     </select>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] flex items-center justify-between">
-                    <span className="text-[#5B666B]">Calculated Tier Fee ({durationDays}d)</span>
-                    <span className="font-bold text-[#075C43] tabular-nums">
+                  <div className="p-3 rounded-xl bg-bg border border-border flex items-center justify-between">
+                    <span className="text-text-secondary">Calculated Tier Fee ({durationDays}d)</span>
+                    <span className="font-bold text-primary tabular-nums">
                       {paymentStatus === 'exempt' ? '₹0 (Exempt)' : formatCurrencyAmount(computedListingFee)}
                     </span>
                   </div>
@@ -2142,10 +2143,10 @@ export function AdminEventsSection({
   return (
     <div className="space-y-5">
       {/* Header & Actions */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Event Management Directory</h2>
-          <p className="text-xs text-[#5B666B] tabular-nums">
+          <h2 className="text-base font-bold text-text-primary">Event Management Directory</h2>
+          <p className="text-xs text-text-secondary tabular-nums">
             {filteredEvents.length} matching events across {events.length} total listings
           </p>
         </div>
@@ -2157,7 +2158,7 @@ export function AdminEventsSection({
               onClick={() => void handleTriggerCleanupExpired()}
               className="h-9 px-3 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 tabular-nums"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Icon icon={Trash2} size="sm" />
               <span>
                 {cleanupBusy
                   ? 'Cleaning...'
@@ -2206,17 +2207,17 @@ export function AdminEventsSection({
                 ])
               )
             }
-            className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#075C43]" />
+            <Icon icon={Download} size="sm" className="text-primary" />
             <span>CSV Export</span>
           </button>
           <button
             type="button"
             onClick={openCreateScreen}
-            className="h-9 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Icon icon={Plus} size="sm" />
             <span>Create Event</span>
           </button>
         </div>
@@ -2255,17 +2256,17 @@ export function AdminEventsSection({
 
       {/* Urgent Inteqal Pending Approvals Queue */}
       {pendingInteqalQueue.length > 0 && onModerateInteqal && (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-slate-300 p-4 space-y-3">
+        <div className="bg-surface rounded-2xl border border-slate-300 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded-md bg-red-50 border border-red-200 text-red-700 text-xs font-bold uppercase tracking-wider">
                 Urgent
               </span>
-              <h3 className="text-sm font-bold text-[#263238]">
+              <h3 className="text-sm font-bold text-text-primary">
                 Pending Inteqal Approvals ({pendingInteqalQueue.length})
               </h3>
             </div>
-            <span className="text-[11px] text-[#4E5B61]">
+            <span className="text-xs text-text-secondary">
               Urgent bereavement listings awaiting admin verification
             </span>
           </div>
@@ -2288,7 +2289,7 @@ export function AdminEventsSection({
                         className="w-full h-full object-cover object-top"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-slate-400">
+                      <div className="w-full h-full flex items-center justify-center text-xs font-semibold text-slate-400">
                         3:4
                       </div>
                     )}
@@ -2296,33 +2297,33 @@ export function AdminEventsSection({
                   <div className="min-w-0 flex-1 space-y-1 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {item.isUrgent && (
-                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold uppercase">
+                        <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-red-700 text-xs font-bold uppercase">
                           Urgent
                         </span>
                       )}
-                      <span className="font-bold text-[#263238] truncate">
+                      <span className="font-bold text-text-primary truncate">
                         {info.name || item.deceasedName}
                       </span>
                     </div>
-                    {subline && <div className="text-[11px] text-[#4E5B61] truncate">{subline}</div>}
-                    <div className="text-[11px] text-[#4E5B61]">
+                    {subline && <div className="text-xs text-text-secondary truncate">{subline}</div>}
+                    <div className="text-xs text-text-secondary">
                       {item.burialDate} · {item.burialTime} · {item.graveyardName}, {item.city}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => void onModerateInteqal(item.id, 'approved')}
-                        className="h-7 px-2.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="h-7 px-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <Check className="w-3 h-3" />
+                        <Icon icon={Check} size="sm" />
                         <span>Approve</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void onModerateInteqal(item.id, 'rejected')}
-                        className="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <X className="w-3 h-3" />
+                        <Icon icon={X} size="sm" />
                         <span>Reject</span>
                       </button>
                     </div>
@@ -2335,8 +2336,8 @@ export function AdminEventsSection({
       )}
 
       {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 space-y-3">
-        <div className="flex flex-wrap gap-1.5 border-b border-[#F1ECE0] pb-3">
+      <div className="bg-white rounded-2xl border border-border p-4 space-y-3">
+        <div className="flex flex-wrap gap-1.5 border-b border-surface-subtle pb-3">
           {(
             [
               { id: 'all', label: 'All' },
@@ -2375,8 +2376,8 @@ export function AdminEventsSection({
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                 statusTab === tab.id
-                  ? 'bg-[#075C43] text-white'
-                  : 'bg-[#FAF8F1] text-[#4E5B61] hover:text-[#252525]'
+                  ? 'bg-primary text-white'
+                  : 'bg-bg text-text-secondary hover:text-text-primary'
               }`}
             >
               {tab.label}
@@ -2386,7 +2387,7 @@ export function AdminEventsSection({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div className="lg:col-span-2 relative">
-            <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
@@ -2395,7 +2396,7 @@ export function AdminEventsSection({
                 setPage(1);
               }}
               placeholder="Search title, organizer, preacher, venue..."
-              className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs focus:outline-none focus:border-[#075C43]"
+              className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base focus:outline-none focus:border-primary"
             />
           </div>
           <select
@@ -2404,7 +2405,7 @@ export function AdminEventsSection({
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base"
           >
             <option value="all">All Categories</option>
             {categories.map((c) => (
@@ -2419,7 +2420,7 @@ export function AdminEventsSection({
               setCountryFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base"
           >
             <option value="all">All Countries</option>
             {WORLDWIDE_COUNTRIES.map((c) => (
@@ -2434,7 +2435,7 @@ export function AdminEventsSection({
               setCityFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base"
           >
             <option value="all">All Cities</option>
             {cities.map((c) => (
@@ -2449,25 +2450,25 @@ export function AdminEventsSection({
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               title="Start Date From"
-              className="w-full h-9 px-2 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-[11px]"
+              className="w-full min-h-12 px-2 rounded-xl border border-border bg-bg text-base"
             />
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               title="Start Date To"
-              className="w-full h-9 px-2 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-[11px]"
+              className="w-full min-h-12 px-2 rounded-xl border border-border bg-bg text-base"
             />
           </div>
         </div>
       </div>
 
       {/* Data Table */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+              <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                 <th className="py-3 px-4">
                   <button
                     type="button"
@@ -2475,7 +2476,7 @@ export function AdminEventsSection({
                       setSortBy('title');
                       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
                     }}
-                    className="hover:text-[#252525] cursor-pointer"
+                    className="hover:text-text-primary cursor-pointer"
                   >
                     Event & Category ↕
                   </button>
@@ -2489,7 +2490,7 @@ export function AdminEventsSection({
                       setSortBy('eventDate');
                       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
                     }}
-                    className="hover:text-[#252525] cursor-pointer"
+                    className="hover:text-text-primary cursor-pointer"
                   >
                     Schedule & Expiry ↕
                   </button>
@@ -2500,11 +2501,11 @@ export function AdminEventsSection({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1ECE0]">
+            <tbody className="divide-y divide-surface-subtle">
               {pagedEvents.map((ev) => {
                 const expired = isEventEnded(ev, nowMs) && ev.status !== 'draft' && ev.status !== 'cancelled';
                 return (
-                  <tr key={ev.id} className="hover:bg-[#FAF8F1]/60 transition-colors">
+                  <tr key={ev.id} className="hover:bg-bg/60 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3 min-w-[210px]">
                         {(() => {
@@ -2519,12 +2520,12 @@ export function AdminEventsSection({
                                   evImg.imageType === 'portrait'
                                     ? 'w-10 h-[53px] object-top'
                                     : 'w-14 h-9 object-center'
-                                } rounded-lg object-cover border border-[#E5DFCF] shrink-0`}
+                                } rounded-lg object-cover border border-border shrink-0`}
                               />
                             );
                           }
                           return (
-                            <div className="w-11 h-11 rounded-lg bg-[#075C43]/10 text-[#075C43] font-bold flex items-center justify-center shrink-0">
+                            <div className="w-11 h-11 rounded-lg bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">
                               {ev.categoryName.slice(0, 2).toUpperCase()}
                             </div>
                           );
@@ -2536,18 +2537,18 @@ export function AdminEventsSection({
                               setActiveEvent(ev);
                               setViewMode('details');
                             }}
-                            className="font-semibold text-[#252525] hover:text-[#075C43] text-left truncate block max-w-[200px] cursor-pointer"
+                            className="font-semibold text-text-primary hover:text-primary text-left truncate block max-w-[200px] cursor-pointer"
                           >
                             {ev.title}
                           </button>
-                          <div className="text-[11px] text-[#5B666B] truncate flex items-center gap-1.5">
+                          <div className="text-xs text-text-secondary truncate flex items-center gap-1.5">
                             <span>
                               {ev.categoryName}
                               {getEventSubcategoryLabel(ev) ? ` · ${getEventSubcategoryLabel(ev)}` : ''}
                             </span>
                             {ev.repeatWeekly && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#075C43]/10 text-[#075C43] text-[10px] font-semibold">
-                                <RotateCcw className="w-2.5 h-2.5" />
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-semibold">
+                                <Icon icon={RotateCcw} size="md" />
                                 <span>Weekly</span>
                               </span>
                             )}
@@ -2556,26 +2557,26 @@ export function AdminEventsSection({
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-medium text-[#252525] max-w-[140px] truncate">
+                      <div className="font-medium text-text-primary max-w-[140px] truncate">
                         {ev.organizerName || '—'}
                       </div>
-                      <div className="text-[11px] text-[#5B666B] tabular-nums">
+                      <div className="text-xs text-text-secondary tabular-nums">
                         {eventContactsMap[ev.id] || ev.contactNumber || '—'}
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-medium text-[#252525]">
+                      <div className="font-medium text-text-primary">
                         {[ev.city, ev.country || 'India'].filter(Boolean).join(', ') || '—'}
                       </div>
-                      <div className="text-[11px] text-[#5B666B] max-w-[160px] truncate">
+                      <div className="text-xs text-text-secondary max-w-[160px] truncate">
                         {ev.venueName || '—'}
                       </div>
                     </td>
                     <td className="py-3 px-3 tabular-nums">
-                      <div className="font-medium text-[#252525]">
+                      <div className="font-medium text-text-primary">
                         {ev.eventDate} → {ev.endDate || ev.eventDate}
                       </div>
-                      <div className="text-[11px] text-[#5B666B]">
+                      <div className="text-xs text-text-secondary">
                         {getEventExpireAtMs(ev) !== null
                           ? `TTL ${formatIstDateTimeLabel(getEventExpireAtMs(ev)!)}`
                           : `Ends ${ev.endDate || ev.eventDate}`}
@@ -2607,14 +2608,14 @@ export function AdminEventsSection({
                     </td>
                     {canViewFinancials && (
                       <td className="py-3 px-3 tabular-nums">
-                        <div className="font-semibold text-[#252525]">
+                        <div className="font-semibold text-text-primary">
                           {ev.paymentStatus === 'paid'
                             ? formatCurrencyAmount(ev.paymentAmountInr || 0)
                             : ev.paymentStatus || 'exempt'}
                         </div>
                       </td>
                     )}
-                    <td className="py-3 px-3 text-[11px] text-[#5B666B] tabular-nums">
+                    <td className="py-3 px-3 text-xs text-text-secondary tabular-nums">
                       {formatAdminTimestamp(ev.createdAt, ev.eventDate)}
                     </td>
                     <td className="py-3 px-4">
@@ -2630,18 +2631,18 @@ export function AdminEventsSection({
                                   moderationStatus: ev.visibility === 'private' ? 'private_live' : 'approved',
                                 })
                               }
-                              className="px-2 py-1 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Check className="w-3 h-3" />
+                              <Icon icon={Check} size="sm" />
                               <span>Approve</span>
                             </button>
                             <button
                               type="button"
                               title="Reject Event"
                               onClick={() => openRejectModal(ev)}
-                              className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <X className="w-3 h-3" />
+                              <Icon icon={X} size="sm" />
                               <span>Reject</span>
                             </button>
                           </>
@@ -2656,9 +2657,9 @@ export function AdminEventsSection({
                                 moderationStatus: ev.visibility === 'private' ? 'private_live' : 'approved',
                               })
                             }
-                            className="px-2 py-1 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Check className="w-3 h-3" />
+                            <Icon icon={Check} size="sm" />
                             <span>Approve</span>
                           </button>
                         )}
@@ -2669,33 +2670,33 @@ export function AdminEventsSection({
                             setActiveEvent(ev);
                             setViewMode('details');
                           }}
-                          className="p-1.5 rounded-lg hover:bg-[#FAF8F1] text-[#075C43] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-bg text-primary cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Icon icon={Eye} size="sm" />
                         </button>
                         <button
                           type="button"
                           title="Edit Event"
                           onClick={() => openEditScreen(ev, false)}
-                          className="p-1.5 rounded-lg hover:bg-[#FAF8F1] text-[#252525] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-bg text-text-primary cursor-pointer"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Icon icon={Pencil} size="sm" />
                         </button>
                         <button
                           type="button"
                           title="Duplicate Event"
                           onClick={() => openEditScreen(ev, true)}
-                          className="p-1.5 rounded-lg hover:bg-[#FAF8F1] text-[#5B666B] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-bg text-text-secondary cursor-pointer"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          <Icon icon={Copy} size="sm" />
                         </button>
                         <button
                           type="button"
                           title="Extend Listing"
                           onClick={() => setExtendingEvent(ev)}
-                          className="p-1.5 rounded-lg hover:bg-[#FAF8F1] text-[#C5A04A] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-bg text-accent cursor-pointer"
                         >
-                          <Calendar className="w-3.5 h-3.5" />
+                          <Icon icon={Calendar} size="sm" />
                         </button>
                         {ev.moderationStatus === 'approved' && (
                           <button
@@ -2709,7 +2710,7 @@ export function AdminEventsSection({
                             }
                             className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-700 cursor-pointer"
                           >
-                            <ShieldAlert className="w-3.5 h-3.5" />
+                            <Icon icon={ShieldAlert} size="sm" />
                           </button>
                         )}
                         <button
@@ -2718,7 +2719,7 @@ export function AdminEventsSection({
                           onClick={() => setDeleteTarget(ev)}
                           className="p-1.5 rounded-lg hover:bg-red-50 text-red-700 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Icon icon={Trash2} size="sm" />
                         </button>
                       </div>
                     </td>
@@ -2727,7 +2728,7 @@ export function AdminEventsSection({
               })}
               {pagedEvents.length === 0 && (
                 <tr>
-                  <td colSpan={canViewFinancials ? 8 : 7} className="py-10 text-center text-[#5B666B]">
+                  <td colSpan={canViewFinancials ? 8 : 7} className="py-10 text-center text-text-secondary">
                     No events match your current filters.
                   </td>
                 </tr>
@@ -2745,13 +2746,13 @@ export function AdminEventsSection({
       </div>
 
       {statusTab === 'expired' && expiredListingStats.length > 0 && (
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 space-y-3">
+        <div className="bg-white rounded-2xl border border-border p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[#252525]">
+              <h3 className="text-sm font-bold text-text-primary">
                 Archived Expired Listing Stats ({expiredListingStats.length})
               </h3>
-              <p className="text-[11px] text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 Anonymized summary saved before cleanup (category, city, date, Yes count — zero personal data).
               </p>
             </div>
@@ -2759,7 +2760,7 @@ export function AdminEventsSection({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#E5DFCF] text-[#5B666B]">
+                <tr className="border-b border-border text-text-secondary">
                   <th className="py-2 pr-3">Type</th>
                   <th className="py-2 px-3">Category</th>
                   <th className="py-2 px-3">City</th>
@@ -2767,14 +2768,14 @@ export function AdminEventsSection({
                   <th className="py-2 pl-3 text-right">Yes Count</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1ECE0]">
+              <tbody className="divide-y divide-surface-subtle">
                 {expiredListingStats.slice(0, 20).map((stat) => (
                   <tr key={stat.id}>
-                    <td className="py-2 pr-3 capitalize text-[#5B666B]">{stat.listingType}</td>
-                    <td className="py-2 px-3 font-medium text-[#252525]">{stat.category}</td>
-                    <td className="py-2 px-3 text-[#252525]">{stat.city || '—'}</td>
-                    <td className="py-2 px-3 tabular-nums text-[#5B666B]">{stat.date || '—'}</td>
-                    <td className="py-2 pl-3 text-right font-semibold text-[#075C43] tabular-nums">
+                    <td className="py-2 pr-3 capitalize text-text-secondary">{stat.listingType}</td>
+                    <td className="py-2 px-3 font-medium text-text-primary">{stat.category}</td>
+                    <td className="py-2 px-3 text-text-primary">{stat.city || '—'}</td>
+                    <td className="py-2 px-3 tabular-nums text-text-secondary">{stat.date || '—'}</td>
+                    <td className="py-2 pl-3 text-right font-semibold text-primary tabular-nums">
                       {stat.yesCount}
                     </td>
                   </tr>
@@ -2788,27 +2789,27 @@ export function AdminEventsSection({
       {/* Extend Listing Modal */}
       {extendingEvent && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] w-full max-w-sm p-5 space-y-4">
-            <h3 className="text-sm font-bold text-[#252525]">Extend Event Listing Duration</h3>
-            <p className="text-xs text-[#5B666B]">
+          <div className="bg-white rounded-2xl border border-border w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-sm font-bold text-text-primary">Extend Event Listing Duration</h3>
+            <p className="text-xs text-text-secondary">
               Extend <strong>{extendingEvent.title}</strong> beyond {extendingEvent.endDate || extendingEvent.eventDate}.
             </p>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-[#252525]">Additional Days</label>
+              <label className="text-sm font-semibold text-text-primary">Additional Days</label>
               <input
                 type="number"
                 min={1}
                 max={90}
                 value={extendDays}
                 onChange={(e) => setExtendDays(Math.max(1, Number(e.target.value) || 1))}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm tabular-nums"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base tabular-nums"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setExtendingEvent(null)}
-                className="h-9 px-3.5 rounded-xl border border-[#E5DFCF] text-xs font-semibold cursor-pointer"
+                className="h-9 px-3.5 rounded-xl border border-border text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -2818,7 +2819,7 @@ export function AdminEventsSection({
                   await onExtendListing(extendingEvent, extendDays);
                   setExtendingEvent(null);
                 }}
-                className="h-9 px-4 rounded-xl bg-[#075C43] text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-xl bg-primary text-white text-xs font-semibold cursor-pointer"
               >
                 Extend +{extendDays} Days
               </button>

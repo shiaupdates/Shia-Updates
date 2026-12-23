@@ -28,6 +28,7 @@ import {
   formatCurrencyAmount,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 // ============================================================================
 // SCREEN 10 & 11: USERS LISTING & USER PROFILE DETAILS
@@ -136,24 +137,24 @@ export function AdminUsersDirectorySection({
 
     return (
       <div className="space-y-5">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSelectedUser(null)}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-bg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <Icon icon={ArrowLeft} size="sm" />
               <span>All Users</span>
             </button>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-[#252525]">{activeSelectedUser.displayName}</h2>
+                <h2 className="text-base font-bold text-text-primary">{activeSelectedUser.displayName}</h2>
                 {activeSelectedUser.isVerifiedOrganizer && (
                   <VerifiedOrganizerBadge size="sm" showLabel />
                 )}
               </div>
-              <p className="text-xs text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 {activeSelectedUser.city}, {activeSelectedUser.country || 'India'} · Role: {activeSelectedUser.role}
               </p>
             </div>
@@ -167,10 +168,10 @@ export function AdminUsersDirectorySection({
                 className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55 ${
                   activeSelectedUser.isVerifiedOrganizer
                     ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                    : 'bg-[#15803D] text-white hover:bg-[#166534]'
+                    : 'bg-success text-white hover:bg-success-deep'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <Icon icon={ShieldCheck} size="sm" />
                 <span>
                   {togglingVerifyUid === activeSelectedUser.uid
                     ? 'Updating...'
@@ -193,7 +194,7 @@ export function AdminUsersDirectorySection({
                 className={`h-9 px-3.5 rounded-xl text-xs font-semibold cursor-pointer ${
                   activeSelectedUser.isActive
                     ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
-                    : 'bg-[#075C43] text-white hover:bg-[#054635]'
+                    : 'bg-primary text-white hover:bg-primary-hover'
                 }`}
               >
                 {activeSelectedUser.isActive ? 'Block User' : 'Unblock User'}
@@ -203,54 +204,54 @@ export function AdminUsersDirectorySection({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 text-xs">
+          <div className="bg-white rounded-2xl border border-border p-5 space-y-3 text-xs">
             <div className="flex items-center gap-3">
               {activeSelectedUser.photoUrl ? (
                 <img
                   src={activeSelectedUser.photoUrl}
                   alt={activeSelectedUser.displayName}
-                  className="w-14 h-14 rounded-full object-cover border border-[#E5DFCF]"
+                  className="w-14 h-14 rounded-full object-cover border border-border"
                 />
               ) : (
-                <div className="w-14 h-14 rounded-full bg-[#075C43] text-white font-bold flex items-center justify-center text-lg">
+                <div className="w-14 h-14 rounded-full bg-primary text-white font-bold flex items-center justify-center text-lg">
                   {activeSelectedUser.displayName.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div>
-                <div className="text-sm font-bold text-[#252525]">{activeSelectedUser.displayName}</div>
+                <div className="text-sm font-bold text-text-primary">{activeSelectedUser.displayName}</div>
                 <StatusIndicator
                   label={activeSelectedUser.isActive ? 'Active Account' : 'Blocked'}
                   tone={activeSelectedUser.isActive ? 'emerald' : 'red'}
                 />
               </div>
             </div>
-            <div className="pt-3 border-t border-[#F1ECE0] space-y-2">
+            <div className="pt-3 border-t border-surface-subtle space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#5B666B]">Email</span>
-                <span className="font-medium text-[#252525]">{activeSelectedUser.email || 'Private (Verified)'}</span>
+                <span className="text-text-secondary">Email</span>
+                <span className="font-medium text-text-primary">{activeSelectedUser.email || 'Private (Verified)'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#5B666B]">Mobile</span>
-                <span className="font-medium text-[#252525]">{activeSelectedUser.mobileNumber || '—'}</span>
+                <span className="text-text-secondary">Mobile</span>
+                <span className="font-medium text-text-primary">{activeSelectedUser.mobileNumber || '—'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#5B666B]">Location</span>
-                <span className="font-medium text-[#252525]">
+                <span className="text-text-secondary">Location</span>
+                <span className="font-medium text-text-primary">
                   {activeSelectedUser.city}, {activeSelectedUser.country || 'India'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#5B666B]">Preferred Language</span>
+                <span className="text-text-secondary">Preferred Language</span>
                 <span className="font-medium uppercase">{activeSelectedUser.preferredLanguage}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#5B666B]">Registered</span>
+                <span className="text-text-secondary">Registered</span>
                 <span className="tabular-nums">{formatAdminTimestamp(activeSelectedUser.createdAt)}</span>
               </div>
-              <div className="pt-2 border-t border-[#F1ECE0] space-y-1.5">
-                <span className="text-[#5B666B] block font-semibold">Daily Listing Limit</span>
+              <div className="pt-2 border-t border-surface-subtle space-y-1.5">
+                <span className="text-text-secondary block font-semibold">Daily Listing Limit</span>
                 {isAdminOrOwnerUser ? (
-                  <div className="text-xs font-semibold text-[#075C43]">
+                  <div className="text-xs font-semibold text-primary">
                     Unlimited (Admin Exempt)
                   </div>
                 ) : (
@@ -266,13 +267,13 @@ export function AdminUsersDirectorySection({
                           [activeSelectedUser.uid]: e.target.value,
                         }))
                       }
-                      className="w-20 h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold tabular-nums"
+                      className="w-20 min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-semibold tabular-nums"
                     />
                     <button
                       type="button"
                       disabled={savingLimitUid === activeSelectedUser.uid || !onUpdateUserLimit}
                       onClick={() => void handleSaveUserLimit(activeSelectedUser)}
-                      className="h-8 px-3 rounded-lg bg-[#075C43] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                      className="h-8 px-3 rounded-lg bg-primary text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
                     >
                       {savingLimitUid === activeSelectedUser.uid ? 'Saving...' : 'Save Limit'}
                     </button>
@@ -283,21 +284,21 @@ export function AdminUsersDirectorySection({
           </div>
 
           <div className="lg:col-span-2 space-y-5">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-              <h3 className="text-sm font-bold text-[#252525]">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3">
+              <h3 className="text-sm font-bold text-text-primary">
                 Event Publishing History ({userEvents.length})
               </h3>
-              <div className="divide-y divide-[#F1ECE0] text-xs">
+              <div className="divide-y divide-surface-subtle text-xs">
                 {userEvents.map((ev) => (
                   <button
                     key={ev.id}
                     type="button"
                     onClick={() => onOpenEventDetails(ev)}
-                    className="w-full py-2.5 flex items-center justify-between hover:bg-[#FAF8F1] px-2 -mx-2 rounded-lg text-left cursor-pointer"
+                    className="w-full py-2.5 flex items-center justify-between hover:bg-bg px-2 -mx-2 rounded-lg text-left cursor-pointer"
                   >
                     <div>
-                      <div className="font-semibold text-[#252525]">{ev.title}</div>
-                      <div className="text-[#5B666B]">
+                      <div className="font-semibold text-text-primary">{ev.title}</div>
+                      <div className="text-text-secondary">
                         {ev.categoryName} · {ev.city} · {ev.eventDate}
                       </div>
                     </div>
@@ -308,33 +309,33 @@ export function AdminUsersDirectorySection({
                   </button>
                 ))}
                 {userEvents.length === 0 && (
-                  <p className="text-xs text-[#5B666B] py-3">No events published by this user.</p>
+                  <p className="text-xs text-text-secondary py-3">No events published by this user.</p>
                 )}
               </div>
             </div>
 
             {canViewFinancials && (
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-                <h3 className="text-sm font-bold text-[#252525]">
+              <div className="bg-white rounded-2xl border border-border p-5 space-y-3">
+                <h3 className="text-sm font-bold text-text-primary">
                   Payment & Listing History ({userTxns.length})
                 </h3>
-                <div className="divide-y divide-[#F1ECE0] text-xs">
+                <div className="divide-y divide-surface-subtle text-xs">
                   {userTxns.map((t) => (
                     <div key={t.id} className="py-2.5 flex items-center justify-between">
                       <div>
-                        <div className="font-semibold text-[#252525]">{t.eventTitle}</div>
-                        <div className="text-[#5B666B]">
+                        <div className="font-semibold text-text-primary">{t.eventTitle}</div>
+                        <div className="text-text-secondary">
                           {t.invoiceNumber} · {t.paymentGateway}
                         </div>
                       </div>
                       <div className="text-right tabular-nums">
                         <div className="font-bold">{formatCurrencyAmount(t.amount, t.currency)}</div>
-                        <div className="text-[#5B666B]">{t.status}</div>
+                        <div className="text-text-secondary">{t.status}</div>
                       </div>
                     </div>
                   ))}
                   {userTxns.length === 0 && (
-                    <p className="text-xs text-[#5B666B] py-3">No payment records linked to this user.</p>
+                    <p className="text-xs text-text-secondary py-3">No payment records linked to this user.</p>
                   )}
                 </div>
               </div>
@@ -347,18 +348,18 @@ export function AdminUsersDirectorySection({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Registered Users</h2>
-          <p className="text-xs text-[#5B666B] tabular-nums">
+          <h2 className="text-base font-bold text-text-primary">Registered Users</h2>
+          <p className="text-xs text-text-secondary tabular-nums">
             {filtered.length} users · Manage access roles, account status, and publishing history
           </p>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+      <div className="bg-white rounded-2xl border border-border p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -367,13 +368,13 @@ export function AdminUsersDirectorySection({
               setPage(1);
             }}
             placeholder="Search name, email, city..."
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base"
           />
         </div>
         <select
           value={countryFilter}
           onChange={(e) => setCountryFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Countries</option>
           {WORLDWIDE_COUNTRIES.map((c) => (
@@ -385,7 +386,7 @@ export function AdminUsersDirectorySection({
         <select
           value={cityFilter}
           onChange={(e) => setCityFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Cities</option>
           {uniqueCities.map((c) => (
@@ -400,7 +401,7 @@ export function AdminUsersDirectorySection({
             setStatusFilter(e.target.value as 'all' | 'active' | 'suspended' | 'verified');
             setPage(1);
           }}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Statuses</option>
           <option value="verified">Verified Organizers</option>
@@ -409,11 +410,11 @@ export function AdminUsersDirectorySection({
         </select>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+              <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                 <th className="py-3 px-4">User</th>
                 <th className="py-3 px-3">Country / City</th>
                 <th className="py-3 px-3">Role</th>
@@ -424,7 +425,7 @@ export function AdminUsersDirectorySection({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1ECE0]">
+            <tbody className="divide-y divide-surface-subtle">
               {paged.map((u) => {
                 const evCount = events.filter(
                   (e) => e.organizerId === u.uid || e.createdBy === u.uid
@@ -433,26 +434,26 @@ export function AdminUsersDirectorySection({
                 const limitInputValue =
                   limitDrafts[u.uid] ?? String(u.dailySubmissionLimit ?? 3);
                 return (
-                  <tr key={u.uid} className="hover:bg-[#FAF8F1]/60">
+                  <tr key={u.uid} className="hover:bg-bg/60">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2.5">
                         {u.photoUrl ? (
                           <img
                             src={u.photoUrl}
                             alt={u.displayName}
-                            className="w-8 h-8 rounded-full object-cover border border-[#E5DFCF]"
+                            className="w-8 h-8 rounded-full object-cover border border-border"
                           />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-[#075C43]/15 text-[#075C43] font-bold flex items-center justify-center">
+                          <div className="w-8 h-8 rounded-full bg-primary/15 text-primary font-bold flex items-center justify-center">
                             {u.displayName.slice(0, 2).toUpperCase()}
                           </div>
                         )}
                         <div>
-                          <div className="font-semibold text-[#252525] flex items-center gap-1.5 flex-wrap">
+                          <div className="font-semibold text-text-primary flex items-center gap-1.5 flex-wrap">
                             <span>{u.displayName}</span>
                             {u.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" />}
                           </div>
-                          <div className="text-[11px] text-[#5B666B]">{u.email || u.uid.slice(0, 12)}</div>
+                          <div className="text-xs text-text-secondary">{u.email || u.uid.slice(0, 12)}</div>
                         </div>
                       </div>
                     </td>
@@ -470,7 +471,7 @@ export function AdminUsersDirectorySection({
                             u.isActive
                           )
                         }
-                        className="h-8 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium capitalize"
+                        className="min-h-12 px-2 rounded-xl border border-border bg-bg text-base font-medium capitalize"
                       >
                         <option value="member">Member</option>
                         <option value="organizer">Organizer</option>
@@ -480,7 +481,7 @@ export function AdminUsersDirectorySection({
                     </td>
                     <td className="py-3 px-3">
                       {isAdminOrOwner ? (
-                        <span className="inline-flex px-2 py-0.5 rounded-md bg-[#075C43]/10 text-[#075C43] text-[11px] font-semibold">
+                        <span className="inline-flex px-2 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-semibold">
                           Unlimited
                         </span>
                       ) : (
@@ -497,13 +498,13 @@ export function AdminUsersDirectorySection({
                                 [u.uid]: e.target.value,
                               }))
                             }
-                            className="w-14 h-7 px-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] text-xs tabular-nums"
+                            className="w-14 min-h-12 px-2 rounded-xl border border-border bg-bg text-base tabular-nums"
                           />
                           <button
                             type="button"
                             disabled={savingLimitUid === u.uid || !onUpdateUserLimit}
                             onClick={() => void handleSaveUserLimit(u)}
-                            className="h-7 px-2 rounded-lg border border-[#E5DFCF] hover:bg-[#075C43] hover:text-white text-[11px] font-semibold cursor-pointer disabled:opacity-55 transition-colors"
+                            className="h-7 px-2 rounded-lg border border-border hover:bg-primary hover:text-white text-xs font-semibold cursor-pointer disabled:opacity-55 transition-colors"
                           >
                             {savingLimitUid === u.uid ? '...' : 'Set'}
                           </button>
@@ -511,7 +512,7 @@ export function AdminUsersDirectorySection({
                       )}
                     </td>
                     <td className="py-3 px-3 font-semibold tabular-nums">{evCount}</td>
-                    <td className="py-3 px-3 text-[#5B666B] tabular-nums">
+                    <td className="py-3 px-3 text-text-secondary tabular-nums">
                       {formatAdminTimestamp(u.createdAt)}
                     </td>
                     <td className="py-3 px-3">
@@ -524,9 +525,9 @@ export function AdminUsersDirectorySection({
                       <button
                         type="button"
                         onClick={() => setSelectedUser(u)}
-                        className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg border border-border hover:bg-bg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <Eye className="w-3 h-3 text-[#075C43]" />
+                        <Icon icon={Eye} size="sm" className="text-primary" />
                         <span>Profile</span>
                       </button>
                       {(isPlatformOwner || !isAdminOrOwner) && onToggleVerifiedOrganizer && (
@@ -537,10 +538,10 @@ export function AdminUsersDirectorySection({
                           className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-55 ${
                             u.isVerifiedOrganizer
                               ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                              : 'border-[#15803D]/30 bg-[#DCFCE7] text-[#15803D] hover:bg-[#BBF7D0]'
+                              : 'border-success/30 bg-success-soft text-success hover:bg-success-border'
                           }`}
                         >
-                          <ShieldCheck className="w-3 h-3" />
+                          <Icon icon={ShieldCheck} size="sm" />
                           <span>
                             {togglingVerifyUid === u.uid
                               ? '...'
@@ -557,13 +558,13 @@ export function AdminUsersDirectorySection({
                           className={`h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
                             u.isActive
                               ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
-                              : 'border-[#075C43]/30 bg-[#075C43]/10 text-[#075C43] hover:bg-[#075C43]/20'
+                              : 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/20'
                           }`}
                         >
                           {u.isActive ? (
-                            <UserX className="w-3 h-3 text-red-600" />
+                            <Icon icon={UserX} size="sm" className="text-red-600" />
                           ) : (
-                            <UserCheck className="w-3 h-3 text-[#075C43]" />
+                            <Icon icon={UserCheck} size="sm" className="text-primary" />
                           )}
                           <span>{u.isActive ? 'Block' : 'Unblock'}</span>
                         </button>
@@ -574,7 +575,7 @@ export function AdminUsersDirectorySection({
               })}
               {paged.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-[#5B666B]">
+                  <td colSpan={8} className="py-10 text-center text-text-secondary">
                     No registered users match the selected filters.
                   </td>
                 </tr>
@@ -697,22 +698,22 @@ export function AdminOrganizersSection({
     );
     return (
       <div className="space-y-5">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSelectedOrg(null)}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-border bg-bg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <Icon icon={ArrowLeft} size="sm" />
               <span>All Organizers</span>
             </button>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base font-bold text-[#252525]">{activeSelectedOrg.organizationName}</h2>
+                <h2 className="text-base font-bold text-text-primary">{activeSelectedOrg.organizationName}</h2>
                 {activeSelectedOrg.verified && <VerifiedOrganizerBadge size="sm" showLabel />}
               </div>
-              <p className="text-xs text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 {activeSelectedOrg.city}, {activeSelectedOrg.country} · Contact: {activeSelectedOrg.contactPerson}
               </p>
             </div>
@@ -725,10 +726,10 @@ export function AdminOrganizersSection({
               className={`h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55 ${
                 activeSelectedOrg.verified
                   ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  : 'bg-[#15803D] text-white hover:bg-[#166534]'
+                  : 'bg-success text-white hover:bg-success-deep'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
+              <Icon icon={ShieldCheck} size="sm" />
               <span>
                 {togglingOrgId === activeSelectedOrg.id
                   ? 'Updating...'
@@ -740,57 +741,57 @@ export function AdminOrganizersSection({
             <button
               type="button"
               onClick={() => openEditor(activeSelectedOrg)}
-              className="h-9 px-3.5 rounded-xl bg-[#075C43] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <Icon icon={Pencil} size="sm" />
               <span>Edit Organizer</span>
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-2.5 text-xs">
-            <div className="flex items-center gap-3 pb-2 border-b border-[#F1ECE0]">
+          <div className="bg-white rounded-2xl border border-border p-5 space-y-2.5 text-xs">
+            <div className="flex items-center gap-3 pb-2 border-b border-surface-subtle">
               {activeSelectedOrg.logoUrl ? (
                 <img src={activeSelectedOrg.logoUrl} alt={activeSelectedOrg.organizationName} className="w-12 h-12 rounded-xl object-cover" />
               ) : (
-                <div className="w-12 h-12 rounded-xl bg-[#075C43]/10 text-[#075C43] flex items-center justify-center">
-                  <Building2 className="w-6 h-6" />
+                <div className="ds-icon-box bg-primary/10 text-primary">
+                  <Icon icon={Building2} size="md" />
                 </div>
               )}
               <div>
-                <div className="font-bold text-[#252525] text-sm">{activeSelectedOrg.name}</div>
+                <div className="font-bold text-text-primary text-sm">{activeSelectedOrg.name}</div>
                 <StatusIndicator
                   label={activeSelectedOrg.status === 'active' ? 'Active Committee' : 'Suspended'}
                   tone={activeSelectedOrg.status === 'active' ? 'emerald' : 'red'}
                 />
               </div>
             </div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Mobile</span><span className="font-medium">{activeSelectedOrg.mobile}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Email</span><span className="font-medium">{activeSelectedOrg.email}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Address</span><span className="font-medium text-right max-w-[180px]">{activeSelectedOrg.address}</span></div>
-            <div className="flex justify-between"><span className="text-[#5B666B]">Total / Active</span><span className="font-bold tabular-nums">{activeSelectedOrg.totalEvents} / {activeSelectedOrg.activeListings}</span></div>
+            <div className="flex justify-between"><span className="text-text-secondary">Mobile</span><span className="font-medium">{activeSelectedOrg.mobile}</span></div>
+            <div className="flex justify-between"><span className="text-text-secondary">Email</span><span className="font-medium">{activeSelectedOrg.email}</span></div>
+            <div className="flex justify-between"><span className="text-text-secondary">Address</span><span className="font-medium text-right max-w-[180px]">{activeSelectedOrg.address}</span></div>
+            <div className="flex justify-between"><span className="text-text-secondary">Total / Active</span><span className="font-bold tabular-nums">{activeSelectedOrg.totalEvents} / {activeSelectedOrg.activeListings}</span></div>
           </div>
 
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3">
-            <h3 className="text-sm font-bold text-[#252525]">Organizer Events ({orgEvents.length})</h3>
-            <div className="divide-y divide-[#F1ECE0] text-xs">
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-border p-5 space-y-3">
+            <h3 className="text-sm font-bold text-text-primary">Organizer Events ({orgEvents.length})</h3>
+            <div className="divide-y divide-surface-subtle text-xs">
               {orgEvents.map((ev) => (
                 <button
                   key={ev.id}
                   type="button"
                   onClick={() => onOpenEventDetails(ev)}
-                  className="w-full py-2.5 flex items-center justify-between hover:bg-[#FAF8F1] px-2 -mx-2 rounded-lg text-left cursor-pointer"
+                  className="w-full py-2.5 flex items-center justify-between hover:bg-bg px-2 -mx-2 rounded-lg text-left cursor-pointer"
                 >
                   <div>
-                    <div className="font-semibold text-[#252525]">{ev.title}</div>
-                    <div className="text-[#5B666B]">{ev.categoryName} · {ev.eventDate} · {ev.venueName}</div>
+                    <div className="font-semibold text-text-primary">{ev.title}</div>
+                    <div className="text-text-secondary">{ev.categoryName} · {ev.eventDate} · {ev.venueName}</div>
                   </div>
                   <StatusIndicator label={ev.status} tone={ev.status === 'published' ? 'emerald' : 'gold'} />
                 </button>
               ))}
               {orgEvents.length === 0 && (
-                <p className="text-xs text-[#5B666B] py-4">No events mapped directly in live list yet.</p>
+                <p className="text-xs text-text-secondary py-4">No events mapped directly in live list yet.</p>
               )}
             </div>
           </div>
@@ -801,30 +802,30 @@ export function AdminOrganizersSection({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Organizers & Imambargah Committees</h2>
-          <p className="text-xs text-[#5B666B]">
+          <h2 className="text-base font-bold text-text-primary">Organizers & Imambargah Committees</h2>
+          <p className="text-xs text-text-secondary">
             Worldwide verified organizers publishing Majalis, Jashans, and Juloos listings
           </p>
         </div>
         <button
           type="button"
           onClick={() => openEditor()}
-          className="h-9 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Icon icon={Plus} size="sm" />
           <span>Add Organizer</span>
         </button>
       </div>
 
       {editingOrg && (
-        <div className="bg-white rounded-2xl border border-[#075C43]/35 p-5 space-y-4 text-xs">
+        <div className="bg-white rounded-2xl border border-primary/35 p-5 space-y-4 text-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#252525]">
+            <h3 className="text-sm font-bold text-text-primary">
               {editingOrg.id ? 'Edit Organizer' : 'Add Worldwide Organizer'}
             </h3>
-            <button type="button" onClick={() => setEditingOrg(null)} className="text-[#5B666B] cursor-pointer">
+            <button type="button" onClick={() => setEditingOrg(null)} className="text-text-secondary cursor-pointer">
               Close
             </button>
           </div>
@@ -834,40 +835,40 @@ export function AdminOrganizersSection({
               placeholder="Organizer / Lead Name *"
               value={editingOrg.name || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, name: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Organization / Imambargah Name *"
               value={editingOrg.organizationName || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, organizationName: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Contact Person *"
               value={editingOrg.contactPerson || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, contactPerson: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Mobile Number *"
               value={editingOrg.mobile || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, mobile: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="email"
               placeholder="Email Address"
               value={editingOrg.email || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, email: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <select
               value={editingOrg.country || 'India'}
               onChange={(e) => setEditingOrg({ ...editingOrg, country: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             >
               {WORLDWIDE_COUNTRIES.map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -878,21 +879,21 @@ export function AdminOrganizersSection({
               placeholder="City *"
               value={editingOrg.city || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, city: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Address"
               value={editingOrg.address || ''}
               onChange={(e) => setEditingOrg({ ...editingOrg, address: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <select
               value={editingOrg.status || 'active'}
               onChange={(e) =>
                 setEditingOrg({ ...editingOrg, status: e.target.value as 'active' | 'suspended' })
               }
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             >
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
@@ -901,7 +902,7 @@ export function AdminOrganizersSection({
               <select
                 value={editingOrg.linkedUid || ''}
                 onChange={(e) => setEditingOrg({ ...editingOrg, linkedUid: e.target.value })}
-                className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] sm:col-span-2"
+                className="min-h-12 px-3 rounded-xl border border-border bg-bg sm:col-span-2"
               >
                 <option value="">Linked User Account (Optional — syncs auto-approve)</option>
                 {sortedUsers.map((u) => (
@@ -911,14 +912,14 @@ export function AdminOrganizersSection({
                 ))}
               </select>
             )}
-            <label className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] flex items-center gap-2 cursor-pointer">
+            <label className="h-9 px-3 rounded-xl border border-border bg-bg flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(editingOrg.verified)}
                 onChange={(e) => setEditingOrg({ ...editingOrg, verified: e.target.checked })}
-                className="w-4 h-4 accent-[#15803D]"
+                className="w-4 h-4 accent-success"
               />
-              <span className="font-semibold text-[#15803D]">
+              <span className="font-semibold text-success">
                 Verified Masjid / Anjuman
               </span>
             </label>
@@ -932,7 +933,7 @@ export function AdminOrganizersSection({
             maxDataUrlLength={350000}
           />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditingOrg(null)} className="h-9 px-3 rounded-xl border border-[#E5DFCF] cursor-pointer">
+            <button type="button" onClick={() => setEditingOrg(null)} className="h-9 px-3 rounded-xl border border-border cursor-pointer">
               Cancel
             </button>
             <button
@@ -965,7 +966,7 @@ export function AdminOrganizersSection({
                   setSaving(false);
                 }
               }}
-              className="h-9 px-4 rounded-xl bg-[#075C43] text-white font-semibold cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-primary text-white font-semibold cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Organizer'}
             </button>
@@ -973,21 +974,21 @@ export function AdminOrganizersSection({
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap gap-2.5">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search organization, lead, city..."
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base"
           />
         </div>
         <select
           value={countryFilter}
           onChange={(e) => setCountryFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Countries</option>
           {WORLDWIDE_COUNTRIES.map((c) => (
@@ -996,11 +997,11 @@ export function AdminOrganizersSection({
         </select>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] font-semibold">
+              <tr className="bg-bg border-b border-border text-text-secondary font-semibold">
                 <th className="py-3 px-4">Organization</th>
                 <th className="py-3 px-3">Contact Person</th>
                 <th className="py-3 px-3">Location</th>
@@ -1009,34 +1010,34 @@ export function AdminOrganizersSection({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1ECE0]">
+            <tbody className="divide-y divide-surface-subtle">
               {filtered.map((o) => (
-                <tr key={o.id} className="hover:bg-[#FAF8F1]/60">
+                <tr key={o.id} className="hover:bg-bg/60">
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-2.5">
                       {o.logoUrl ? (
-                        <img src={o.logoUrl} alt={o.organizationName} className="w-9 h-9 rounded-lg object-cover border border-[#E5DFCF]" />
+                        <img src={o.logoUrl} alt={o.organizationName} className="w-9 h-9 rounded-lg object-cover border border-border" />
                       ) : (
-                        <div className="w-9 h-9 rounded-lg bg-[#075C43]/10 text-[#075C43] flex items-center justify-center font-bold">
-                          <Building2 className="w-4 h-4" />
+                        <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
+                          <Icon icon={Building2} size="sm" />
                         </div>
                       )}
                       <div>
-                        <div className="font-semibold text-[#252525] flex items-center gap-1.5 flex-wrap">
+                        <div className="font-semibold text-text-primary flex items-center gap-1.5 flex-wrap">
                           <span>{o.organizationName}</span>
                           {o.verified && <VerifiedOrganizerBadge size="xs" />}
                         </div>
-                        <div className="text-[11px] text-[#5B666B]">{o.name}</div>
+                        <div className="text-xs text-text-secondary">{o.name}</div>
                       </div>
                     </div>
                   </td>
                   <td className="py-3 px-3">
                     <div>{o.contactPerson}</div>
-                    <div className="text-[11px] text-[#5B666B]">{o.mobile} · {o.email}</div>
+                    <div className="text-xs text-text-secondary">{o.mobile} · {o.email}</div>
                   </td>
                   <td className="py-3 px-3">
                     <div>{o.city}, {o.country}</div>
-                    <div className="text-[11px] text-[#5B666B] max-w-[160px] truncate">{o.address}</div>
+                    <div className="text-xs text-text-secondary max-w-[160px] truncate">{o.address}</div>
                   </td>
                   <td className="py-3 px-3 font-semibold tabular-nums">
                     {o.totalEvents} total · {o.activeListings} live
@@ -1055,10 +1056,10 @@ export function AdminOrganizersSection({
                       className={`h-8 px-2.5 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-55 ${
                         o.verified
                           ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          : 'border-[#15803D]/30 bg-[#DCFCE7] text-[#15803D] hover:bg-[#BBF7D0]'
+                          : 'border-success/30 bg-success-soft text-success hover:bg-success-border'
                       }`}
                     >
-                      <ShieldCheck className="w-3 h-3" />
+                      <Icon icon={ShieldCheck} size="sm" />
                       <span>
                         {togglingOrgId === o.id
                           ? '...'
@@ -1070,14 +1071,14 @@ export function AdminOrganizersSection({
                     <button
                       type="button"
                       onClick={() => setSelectedOrg(o)}
-                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] font-semibold cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg border border-border hover:bg-bg font-semibold cursor-pointer"
                     >
                       View
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditor(o)}
-                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] font-semibold cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg border border-border hover:bg-bg font-semibold cursor-pointer"
                     >
                       Edit
                     </button>
@@ -1089,7 +1090,7 @@ export function AdminOrganizersSection({
                           status: o.status === 'active' ? 'suspended' : 'active',
                         })
                       }
-                      className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-amber-50 font-semibold cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg border border-border hover:bg-amber-50 font-semibold cursor-pointer"
                     >
                       {o.status === 'active' ? 'Suspend' : 'Activate'}
                     </button>
@@ -1098,7 +1099,7 @@ export function AdminOrganizersSection({
                       onClick={() => void onDeleteOrganizer(o.id)}
                       className="p-1.5 rounded-lg hover:bg-red-50 text-red-700 cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Icon icon={Trash2} size="sm" />
                     </button>
                   </td>
                 </tr>
@@ -1171,30 +1172,30 @@ export function AdminPreachersSection({
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#252525]">Preachers & Scholars Database</h2>
-          <p className="text-xs text-[#5B666B]">
+          <h2 className="text-base font-bold text-text-primary">Preachers & Scholars Database</h2>
+          <p className="text-xs text-text-secondary">
             Searchable directory of Maulana, Zakir, and lecturers — directly selectable when creating events
           </p>
         </div>
         <button
           type="button"
           onClick={() => openEditor()}
-          className="h-9 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-9 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Icon icon={Plus} size="sm" />
           <span>Add Preacher</span>
         </button>
       </div>
 
       {editing && (
-        <div className="bg-white rounded-2xl border border-[#075C43]/35 p-5 space-y-4 text-xs">
+        <div className="bg-white rounded-2xl border border-primary/35 p-5 space-y-4 text-xs">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#252525]">
+            <h3 className="text-sm font-bold text-text-primary">
               {editing.id ? `Edit Scholar: ${editing.name}` : 'Add New Preacher / Scholar'}
             </h3>
-            <button type="button" onClick={() => setEditing(null)} className="text-[#5B666B] cursor-pointer">
+            <button type="button" onClick={() => setEditing(null)} className="text-text-secondary cursor-pointer">
               Close
             </button>
           </div>
@@ -1204,12 +1205,12 @@ export function AdminPreachersSection({
               placeholder="Preacher Full Name *"
               value={editing.name || ''}
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <select
               value={editing.country || 'India'}
               onChange={(e) => setEditing({ ...editing, country: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             >
               {WORLDWIDE_COUNTRIES.map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -1220,26 +1221,26 @@ export function AdminPreachersSection({
               placeholder="City *"
               value={editing.city || ''}
               onChange={(e) => setEditing({ ...editing, city: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Languages (comma separated)"
               value={languagesText}
               onChange={(e) => setLanguagesText(e.target.value)}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <input
               type="text"
               placeholder="Contact Info (Optional)"
               value={editing.contactInfo || ''}
               onChange={(e) => setEditing({ ...editing, contactInfo: e.target.value })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
             <select
               value={editing.status || 'active'}
               onChange={(e) => setEditing({ ...editing, status: e.target.value as 'active' | 'inactive' })}
-              className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -1249,7 +1250,7 @@ export function AdminPreachersSection({
               placeholder="Short Biography & Topics *"
               value={editing.biography || ''}
               onChange={(e) => setEditing({ ...editing, biography: e.target.value })}
-              className="sm:col-span-3 p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="sm:col-span-3 p-3 rounded-xl border border-border bg-bg min-h-12"
             />
           </div>
           <UniversalImageUploader
@@ -1261,7 +1262,7 @@ export function AdminPreachersSection({
             maxDataUrlLength={350000}
           />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(null)} className="h-9 px-3 rounded-xl border border-[#E5DFCF] cursor-pointer">
+            <button type="button" onClick={() => setEditing(null)} className="h-9 px-3 rounded-xl border border-border cursor-pointer">
               Cancel
             </button>
             <button
@@ -1290,7 +1291,7 @@ export function AdminPreachersSection({
                   setSaving(false);
                 }
               }}
-              className="h-9 px-4 rounded-xl bg-[#075C43] text-white font-semibold cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-primary text-white font-semibold cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Preacher'}
             </button>
@@ -1298,21 +1299,21 @@ export function AdminPreachersSection({
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div className="bg-white rounded-2xl border border-border p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search scholar name, language..."
-            className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="w-full min-h-12 pl-8 pr-3 rounded-xl border border-border bg-bg text-base"
           />
         </div>
         <select
           value={countryFilter}
           onChange={(e) => setCountryFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Countries</option>
           {WORLDWIDE_COUNTRIES.map((c) => (
@@ -1322,7 +1323,7 @@ export function AdminPreachersSection({
         <select
           value={cityFilter}
           onChange={(e) => setCityFilter(e.target.value)}
-          className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
         >
           <option value="all">All Cities</option>
           {uniqueCities.map((c) => (
@@ -1339,20 +1340,20 @@ export function AdminPreachersSection({
               (e.preacherName && e.preacherName.toLowerCase().includes(pr.name.toLowerCase()))
           );
           return (
-            <div key={pr.id} className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-col justify-between gap-3">
+            <div key={pr.id} className="bg-white rounded-2xl border border-border p-4 flex flex-col justify-between gap-3">
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     {pr.photoUrl ? (
-                      <img src={pr.photoUrl} alt={pr.name} className="w-12 h-12 rounded-full object-cover border border-[#E5DFCF]" />
+                      <img src={pr.photoUrl} alt={pr.name} className="w-12 h-12 rounded-full object-cover border border-border" />
                     ) : (
-                      <div className="w-12 h-12 rounded-full bg-[#075C43]/10 text-[#075C43] flex items-center justify-center shrink-0">
-                        <Mic className="w-5 h-5" />
+                      <div className="ds-icon-box rounded-full bg-primary/10 text-primary">
+                        <Icon icon={Mic} size="md" />
                       </div>
                     )}
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[#252525] truncate">{pr.name}</h3>
-                      <div className="text-[11px] text-[#5B666B]">
+                      <h3 className="text-sm font-bold text-text-primary truncate">{pr.name}</h3>
+                      <div className="text-xs text-text-secondary">
                         {pr.city}, {pr.country}
                       </div>
                     </div>
@@ -1362,19 +1363,19 @@ export function AdminPreachersSection({
                     tone={pr.status === 'active' ? 'emerald' : 'slate'}
                   />
                 </div>
-                <p className="text-xs text-[#4E5B61] line-clamp-3 leading-relaxed">{pr.biography}</p>
-                <div className="text-[11px] text-[#5B666B]">
-                  Languages: <strong className="text-[#252525]">{pr.languages.join(', ')}</strong> ·{' '}
+                <p className="text-xs text-text-secondary line-clamp-3 leading-relaxed">{pr.biography}</p>
+                <div className="text-xs text-text-secondary">
+                  Languages: <strong className="text-text-primary">{pr.languages.join(', ')}</strong> ·{' '}
                   <span className="tabular-nums">{linkedEvents.length} associated events</span>
                 </div>
               </div>
-              <div className="pt-2.5 border-t border-[#F1ECE0] flex items-center justify-between text-xs">
-                <span className="text-[#5B666B] truncate">{pr.contactInfo || 'Office Directory'}</span>
+              <div className="pt-2.5 border-t border-surface-subtle flex items-center justify-between text-xs">
+                <span className="text-text-secondary truncate">{pr.contactInfo || 'Office Directory'}</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => openEditor(pr)}
-                    className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] hover:bg-[#FAF8F1] font-semibold cursor-pointer"
+                    className="h-8 px-2.5 rounded-lg border border-border hover:bg-bg font-semibold cursor-pointer"
                   >
                     Edit
                   </button>
@@ -1383,7 +1384,7 @@ export function AdminPreachersSection({
                     onClick={() => void onDeletePreacher(pr.id)}
                     className="p-1.5 rounded-lg hover:bg-red-50 text-red-700 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Icon icon={Trash2} size="sm" />
                   </button>
                 </div>
               </div>

@@ -5,12 +5,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -50,6 +52,14 @@ import {
   RolePermissionMatrixRecord,
   type WorldwideLocationNode,
 } from '../types';
+import {
+  isValidPhone10Digits,
+  normalizePhone10Digits,
+  PROMOTION_BRAND_MAX_LEN,
+  PROMOTION_LINK_MAX_LEN,
+  PROMOTION_TAGLINE_MAX_LEN,
+  sanitizeHttpsPromotionUrl,
+} from '../utils/promotionHelpers';
 import {
   buildInitialBusinessPromotions,
   buildInitialDonationCampaigns,
@@ -124,18 +134,27 @@ function writeCache<T>(key: string, value: T): void {
   }
 }
 
+export interface AdminSubscriptionOptions {
+  maxLimit?: number;
+  onRawCount?: (count: number) => void;
+}
+
 function subscribeCollectionWithFallback<T extends { id: string }>(
   collectionName: string,
   cacheKey: string,
   starterData: T[],
-  onData: (items: T[]) => void
+  onData: (items: T[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 200;
   const initialLocal = readCache<T[]>(cacheKey, starterData);
   onData(initialLocal.length > 0 ? initialLocal : starterData);
 
   return onSnapshot(
-    query(collection(db, collectionName)),
+    query(collection(db, collectionName), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       if (snap.empty) {
         const cached = readCache<T[]>(cacheKey, starterData);
         onData(cached.length > 0 ? cached : starterData);
@@ -162,46 +181,61 @@ function subscribeCollectionWithFallback<T extends { id: string }>(
   );
 }
 
-export function subscribeOrganizersAdmin(onData: (items: OrganizerProfile[]) => void): Unsubscribe {
+export function subscribeOrganizersAdmin(
+  onData: (items: OrganizerProfile[]) => void,
+  options?: AdminSubscriptionOptions
+): Unsubscribe {
   return subscribeCollectionWithFallback(
     'organizers',
     ADMIN_CACHE_KEYS.organizers,
     INITIAL_ORGANIZERS,
-    onData
+    onData,
+    options
   );
 }
 
-export function subscribePreachersAdmin(onData: (items: PreacherProfile[]) => void): Unsubscribe {
+export function subscribePreachersAdmin(
+  onData: (items: PreacherProfile[]) => void,
+  options?: AdminSubscriptionOptions
+): Unsubscribe {
   return subscribeCollectionWithFallback(
     'preachers',
     ADMIN_CACHE_KEYS.preachers,
     INITIAL_PREACHERS,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribeWorldwideLocationsAdmin(
-  onData: (items: WorldwideLocationNode[]) => void
+  onData: (items: WorldwideLocationNode[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'locations',
     ADMIN_CACHE_KEYS.locations,
     INITIAL_WORLDWIDE_LOCATIONS,
-    onData
+    onData,
+    options
   );
 }
 
-export function subscribePricingRulesAdmin(onData: (items: PricingRuleRecord[]) => void): Unsubscribe {
+export function subscribePricingRulesAdmin(
+  onData: (items: PricingRuleRecord[]) => void,
+  options?: AdminSubscriptionOptions
+): Unsubscribe {
   return subscribeCollectionWithFallback(
     'pricingRules',
     ADMIN_CACHE_KEYS.pricingRules,
     INITIAL_PRICING_RULES,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribeTransactionsAdmin(
-  onData: (items: PaymentTransactionRecord[]) => void
+  onData: (items: PaymentTransactionRecord[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'transactions',
@@ -209,21 +243,27 @@ export function subscribeTransactionsAdmin(
     buildInitialTransactions(),
     (items) => {
       onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-    }
+    },
+    options
   );
 }
 
-export function subscribeCmsPagesAdmin(onData: (items: AdminCmsPageRecord[]) => void): Unsubscribe {
+export function subscribeCmsPagesAdmin(
+  onData: (items: AdminCmsPageRecord[]) => void,
+  options?: AdminSubscriptionOptions
+): Unsubscribe {
   return subscribeCollectionWithFallback(
     'cmsPages',
     ADMIN_CACHE_KEYS.cmsPages,
     INITIAL_CMS_PAGES,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribeNotificationCampaignsAdmin(
-  onData: (items: AdminNotificationCampaign[]) => void
+  onData: (items: AdminNotificationCampaign[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'notificationCampaigns',
@@ -231,12 +271,14 @@ export function subscribeNotificationCampaignsAdmin(
     INITIAL_NOTIFICATION_CAMPAIGNS,
     (items) => {
       onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-    }
+    },
+    options
   );
 }
 
 export function subscribeAdminActivityLogs(
-  onData: (items: AdminActivityLogRecord[]) => void
+  onData: (items: AdminActivityLogRecord[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'adminActivityLogs',
@@ -244,18 +286,21 @@ export function subscribeAdminActivityLogs(
     INITIAL_ACTIVITY_LOGS,
     (items) => {
       onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-    }
+    },
+    options
   );
 }
 
 export function subscribeRolePermissionsAdmin(
-  onData: (items: RolePermissionMatrixRecord[]) => void
+  onData: (items: RolePermissionMatrixRecord[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'rolePermissions',
     ADMIN_CACHE_KEYS.rolePermissions,
     INITIAL_ROLE_PERMISSIONS,
-    onData
+    onData,
+    options
   );
 }
 
@@ -410,20 +455,26 @@ export async function adminSetOrganizerVerified(
 
   // Cascade verified badge onto events matching this organizer/masjid/anjuman name
   try {
-    const targetNames = new Set(
-      [org.organizationName, org.name]
-        .map((n) => (n || '').trim().toLowerCase())
-        .filter(Boolean)
+    const exactNames = Array.from(
+      new Set(
+        [org.organizationName, org.name]
+          .map((n) => (n || '').trim())
+          .filter(Boolean)
+      )
     );
-    if (targetNames.size > 0) {
-      const evSnap = await getDocs(query(collection(db, 'events')));
-      const matchingRefs = evSnap.docs
-        .filter((d) => {
-          const ev = d.data() as CommunityEvent;
-          const evOrg = (ev.organizerName || '').trim().toLowerCase();
-          return Boolean(evOrg && targetNames.has(evOrg));
-        })
-        .map((d) => d.ref);
+    if (exactNames.length > 0) {
+      const snaps = await Promise.all(
+        exactNames.map((name) =>
+          getDocs(query(collection(db, 'events'), where('organizerName', '==', name)))
+        )
+      );
+      const refMap = new Map<string, typeof snaps[number]['docs'][number]['ref']>();
+      for (const snap of snaps) {
+        for (const d of snap.docs) {
+          refMap.set(d.id, d.ref);
+        }
+      }
+      const matchingRefs = Array.from(refMap.values());
       for (let i = 0; i < matchingRefs.length; i += 350) {
         const batch = writeBatch(db);
         matchingRefs.slice(i, i + 350).forEach((r) => {
@@ -904,41 +955,7 @@ export async function adminSaveFullEventDetails(
     updatedAt: serverTimestamp(),
   };
 
-  let debugStepHandled = false;
-  const runDebugAdminEventWrite = async (
-    target: 'events' | 'private/contact',
-    path: string,
-    operation: 'create' | 'update',
-    payloadToLog: Record<string, unknown>,
-    writeFn: () => Promise<void>
-  ): Promise<void> => {
-    try {
-      await writeFn();
-    } catch (stepErr) {
-      debugStepHandled = true;
-      const keys = Object.keys(payloadToLog);
-      const types: Record<string, string> = {};
-      for (const key of keys) {
-        const val = payloadToLog[key];
-        types[key] = Array.isArray(val) ? 'array' : val === null ? 'null' : typeof val;
-      }
-      console.error('[TEMP EVENT WRITE DEBUG]', {
-        target,
-        path,
-        operation,
-        keys,
-        types,
-      });
-      handleFirestoreError(
-        stepErr,
-        operation === 'create' ? OperationType.CREATE : OperationType.UPDATE,
-        path
-      );
-    }
-  };
-
   try {
-    // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch after debugging.
     if (isNew) {
       const eventCreatePayload = {
         ...baseData,
@@ -952,20 +969,10 @@ export async function adminSaveFullEventDetails(
         sharesCount: 0,
         createdAt: serverTimestamp(),
       };
-      await runDebugAdminEventWrite(
-        'events',
-        `events/${id}`,
-        'create',
-        eventCreatePayload,
-        () => setDoc(ref, eventCreatePayload)
-      );
-      await runDebugAdminEventWrite(
-        'private/contact',
-        `events/${id}/private/contact`,
-        'create',
-        privateContactPayload,
-        () => setDoc(contactRef, privateContactPayload)
-      );
+      const batch = writeBatch(db);
+      batch.set(ref, eventCreatePayload);
+      batch.set(contactRef, privateContactPayload);
+      await batch.commit();
     } else {
       const snap = await getDoc(ref);
       if (!snap.exists()) {
@@ -997,6 +1004,20 @@ export async function adminSaveFullEventDetails(
       }
       if (typeof existingData.paymentReference === 'string' && existingData.paymentReference.length < 6) {
         legacyRepair.paymentReference = deleteField();
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(existingData, 'paymentGateway') &&
+        existingData.paymentGateway !== 'manual_exempt'
+      ) {
+        legacyRepair.paymentGateway = deleteField();
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(existingData, 'paymentMethod') &&
+        existingData.paymentMethod !== 'upi' &&
+        existingData.paymentMethod !== 'card' &&
+        existingData.paymentMethod !== 'netbanking'
+      ) {
+        legacyRepair.paymentMethod = deleteField();
       }
 
       const optionalFieldsToClear = [
@@ -1061,28 +1082,15 @@ export async function adminSaveFullEventDetails(
         ownerUid: (typeof existingData.organizerId === 'string' && existingData.organizerId) || resolvedOwnerUid,
         updatedAt: serverTimestamp(),
       };
-      await runDebugAdminEventWrite(
-        'events',
-        `events/${id}`,
-        'update',
-        eventUpdatePayload,
-        () => updateDoc(ref, eventUpdatePayload)
-      );
-      await runDebugAdminEventWrite(
-        'private/contact',
-        `events/${id}/private/contact`,
-        'update',
-        contactUpdatePayload,
-        () => setDoc(contactRef, contactUpdatePayload)
-      );
+      const batch = writeBatch(db);
+      batch.update(ref, eventUpdatePayload);
+      batch.set(contactRef, contactUpdatePayload);
+      await batch.commit();
     }
 
     primePrivateContactCache('event', id, cleanContact);
     return id;
   } catch (err) {
-    if (debugStepHandled) {
-      throw err;
-    }
     handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, `events/${id}`);
   }
 }
@@ -1107,83 +1115,100 @@ export function normalizeCurrencyToInr(amount: number, currency: string = 'INR')
   }
 }
 
-export function subscribeBusinessesAdmin(onData: (items: BusinessProfile[]) => void): Unsubscribe {
+export function subscribeBusinessesAdmin(
+  onData: (items: BusinessProfile[]) => void,
+  options?: AdminSubscriptionOptions
+): Unsubscribe {
   return subscribeCollectionWithFallback(
     'businesses',
     ADMIN_CACHE_KEYS.businesses,
     INITIAL_BUSINESS_PROFILES,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribeBusinessPromotionsAdmin(
-  onData: (items: BusinessPromotionListing[]) => void
+  onData: (items: BusinessPromotionListing[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'businessPromotions',
     ADMIN_CACHE_KEYS.businessPromotions,
     buildInitialBusinessPromotions(),
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribePromotionPlacementsAdmin(
-  onData: (items: PromotionPlacementOption[]) => void
+  onData: (items: PromotionPlacementOption[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'promotionPlacements',
     ADMIN_CACHE_KEYS.promotionPlacements,
     INITIAL_BUSINESS_PLACEMENTS,
-    (items) => onData([...items].sort((a, b) => a.sortOrder - b.sortOrder))
+    (items) => onData([...items].sort((a, b) => a.sortOrder - b.sortOrder)),
+    options
   );
 }
 
 export function subscribePromotionPackagesAdmin(
-  onData: (items: BusinessPromotionPackage[]) => void
+  onData: (items: BusinessPromotionPackage[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'promotionPackages',
     ADMIN_CACHE_KEYS.promotionPackages,
     INITIAL_BUSINESS_PACKAGES,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribePromotionPricingAdmin(
-  onData: (items: BusinessPromotionPricingRule[]) => void
+  onData: (items: BusinessPromotionPricingRule[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'promotionPricing',
     ADMIN_CACHE_KEYS.promotionPricing,
     INITIAL_BUSINESS_PROMOTION_PRICING,
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribePromotionPaymentsAdmin(
-  onData: (items: BusinessPromotionPaymentRecord[]) => void
+  onData: (items: BusinessPromotionPaymentRecord[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'promotionPayments',
     ADMIN_CACHE_KEYS.promotionPayments,
     buildInitialPromotionPayments(),
-    (items) => onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+    (items) => onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))),
+    options
   );
 }
 
 export function subscribeDonationCampaignsAdmin(
-  onData: (items: DonationCampaign[]) => void
+  onData: (items: DonationCampaign[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'donationCampaigns',
     ADMIN_CACHE_KEYS.donationCampaigns,
     buildInitialDonationCampaigns(),
-    onData
+    onData,
+    options
   );
 }
 
 export function subscribeDonationsAdminMerged(
-  onData: (items: DonationRecord[]) => void
+  onData: (items: DonationRecord[]) => void,
+  options?: AdminSubscriptionOptions
 ): Unsubscribe {
   return subscribeCollectionWithFallback(
     'donations',
@@ -1194,7 +1219,8 @@ export function subscribeDonationsAdminMerged(
         [...items].sort((a, b) =>
           String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
         )
-      )
+      ),
+    options
   );
 }
 
@@ -1245,21 +1271,65 @@ export async function updateBusinessStatusAdmin(
 }
 
 export async function saveBusinessPromotionAdmin(
-  input: Omit<BusinessPromotionListing, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  input: Omit<BusinessPromotionListing, 'id' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    contactPhone?: string;
+  }
 ): Promise<BusinessPromotionListing> {
   const id = input.id && input.id.trim() ? input.id.trim() : sanitizeDocId('promo');
-  const record: BusinessPromotionListing = { ...input, id };
+  const { contactPhone, ...rest } = input;
+  const cleanBrand = (rest.businessName || rest.title || '').trim().slice(0, PROMOTION_BRAND_MAX_LEN);
+  const cleanTagline = (rest.tagline || '').replace(/\s+/g, ' ').trim().slice(0, PROMOTION_TAGLINE_MAX_LEN);
+  const rawLinkTrimmed = (rest.linkUrl || '').trim();
+  const safeLink = rawLinkTrimmed ? sanitizeHttpsPromotionUrl(rawLinkTrimmed) : null;
+  if (rawLinkTrimmed && !safeLink) {
+    throw new Error('Please enter a valid https:// link (website, Instagram, Facebook, or WhatsApp).');
+  }
+  const cleanPhone = contactPhone ? normalizePhone10Digits(contactPhone) : '';
+  if (contactPhone && contactPhone.trim() && !isValidPhone10Digits(cleanPhone)) {
+    throw new Error('Please enter a valid 10-digit mobile number.');
+  }
+  const record: BusinessPromotionListing = {
+    ...rest,
+    id,
+    businessName: cleanBrand || rest.businessName,
+    ...(cleanTagline ? { tagline: cleanTagline } : {}),
+  };
+  if (safeLink) {
+    record.linkUrl = safeLink.slice(0, PROMOTION_LINK_MAX_LEN);
+  } else {
+    delete record.linkUrl;
+  }
   upsertLocalItem(ADMIN_CACHE_KEYS.businessPromotions, buildInitialBusinessPromotions(), record);
   try {
-    await setDoc(
-      doc(db, 'businessPromotions', id),
-      {
-        ...record,
-        updatedAt: serverTimestamp(),
-        ...(input.id ? {} : { createdAt: serverTimestamp() }),
-      },
-      { merge: true }
-    );
+    const batch = writeBatch(db);
+    const firestorePayload: Record<string, unknown> = {
+      ...record,
+      updatedAt: serverTimestamp(),
+      ...(input.id ? {} : { createdAt: serverTimestamp() }),
+    };
+    if (!safeLink && input.id) {
+      firestorePayload.linkUrl = deleteField();
+    }
+    // Ensure undefined values never hit Firestore
+    for (const key of Object.keys(firestorePayload)) {
+      if (firestorePayload[key] === undefined) {
+        delete firestorePayload[key];
+      }
+    }
+    batch.set(doc(db, 'businessPromotions', id), firestorePayload, { merge: true });
+    if (cleanPhone && isValidPhone10Digits(cleanPhone)) {
+      batch.set(
+        doc(db, 'businessPromotions', id, 'private', 'contact'),
+        {
+          contactNumber: cleanPhone,
+          ownerUid: record.ownerUid || auth.currentUser?.uid || 'admin',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    await batch.commit();
   } catch (err) {
     if (!isFirestoreQuotaError(err) && !isFirestoreOfflineOrUnavailableError(err)) {
       throw err;

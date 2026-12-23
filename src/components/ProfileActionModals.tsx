@@ -22,6 +22,7 @@ import type {
 import { TRANSLATIONS } from '../i18n/translations';
 import { getTodayDateStr } from '../utils/formatters';
 import { UniversalImageUploader } from './UniversalImageUploader';
+import { Icon } from './ui';
 
 export type ProfileModalType =
   | 'avatar'
@@ -398,7 +399,7 @@ export function ProfileActionModals({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#042A1F]/60 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-primary-deep/60 backdrop-blur-[2px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-action-modal-title"
@@ -407,26 +408,26 @@ export function ProfileActionModals({
       }}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-[#FFFDF8] rounded-t-3xl sm:rounded-3xl border border-[#BD984B]/45 shadow-2xl p-5 sm:p-6 space-y-5"
+        className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-surface rounded-t-3xl sm:rounded-3xl border border-accent/45 shadow-2xl p-5 sm:p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-[#BD984B]/25">
+        <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-accent/25">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-[#075B45]/10 text-[#075B45] flex items-center justify-center shrink-0">
-              {activeModal === 'avatar' && <UserIcon className="w-4 h-4" />}
-              {activeModal === 'name' && <UserIcon className="w-4 h-4" />}
-              {activeModal === 'dob' && <Calendar className="w-4 h-4" />}
-              {activeModal === 'gender' && <UserIcon className="w-4 h-4" />}
-              {activeModal === 'mobile' && <Phone className="w-4 h-4" />}
-              {activeModal === 'email' && <Mail className="w-4 h-4" />}
-              {activeModal === 'language' && <Globe className="w-4 h-4" />}
-              {activeModal === 'city' && <MapPin className="w-4 h-4" />}
-              {activeModal === 'logout' && <LogOut className="w-4 h-4" />}
+            <span className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              {activeModal === 'avatar' && <Icon icon={UserIcon} size="sm" />}
+              {activeModal === 'name' && <Icon icon={UserIcon} size="sm" />}
+              {activeModal === 'dob' && <Icon icon={Calendar} size="sm" />}
+              {activeModal === 'gender' && <Icon icon={UserIcon} size="sm" />}
+              {activeModal === 'mobile' && <Icon icon={Phone} size="sm" />}
+              {activeModal === 'email' && <Icon icon={Mail} size="sm" />}
+              {activeModal === 'language' && <Icon icon={Globe} size="sm" />}
+              {activeModal === 'city' && <Icon icon={MapPin} size="sm" />}
+              {activeModal === 'logout' && <Icon icon={LogOut} size="sm" />}
             </span>
             <h2
               id="profile-action-modal-title"
-              className="text-base sm:text-lg font-bold text-[#075B45] truncate"
+              className="text-base sm:text-lg font-bold text-primary truncate"
             >
               {modalTitleMap[activeModal]}
             </h2>
@@ -436,9 +437,9 @@ export function ProfileActionModals({
             onClick={onClose}
             disabled={submitting}
             aria-label={t.actions.close}
-            className="w-10 h-10 rounded-xl border border-[#BD984B]/35 bg-[#FAF7F0] text-[#263238] hover:border-[#075B45]/50 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-10 h-10 rounded-xl border border-accent/35 bg-bg text-text-primary hover:border-primary/50 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
-            <X className="w-4 h-4" />
+            <Icon icon={X} size="sm" />
           </button>
         </div>
 
@@ -469,7 +470,7 @@ export function ProfileActionModals({
                 {errorMsg}
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               {draftPhoto && (
                 <button
                   type="button"
@@ -484,7 +485,7 @@ export function ProfileActionModals({
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
@@ -492,9 +493,9 @@ export function ProfileActionModals({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleSaveAvatar(draftPhoto)}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                 <span>{t.actions.save}</span>
               </button>
             </div>
@@ -505,7 +506,7 @@ export function ProfileActionModals({
         {activeModal === 'name' && (
           <form onSubmit={handleSaveName} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#263238]">
+              <label className="block text-sm font-semibold text-text-primary">
                 {t.profile.fullName}
               </label>
               <input
@@ -516,7 +517,7 @@ export function ProfileActionModals({
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 placeholder="Enter your full name"
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
               />
             </div>
             {errorMsg && (
@@ -524,21 +525,21 @@ export function ProfileActionModals({
                 {errorMsg}
               </div>
             )}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                 <span>{t.actions.save}</span>
               </button>
             </div>
@@ -549,18 +550,18 @@ export function ProfileActionModals({
         {activeModal === 'dob' && (
           <form onSubmit={handleSaveDob} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#263238]">{t.profile.dob}</label>
+              <label className="block text-sm font-semibold text-text-primary">{t.profile.dob}</label>
               <input
                 type="date"
                 min="1900-01-01"
                 max={todayStr}
                 value={draftDob}
                 onChange={(e) => setDraftDob(e.target.value)}
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
               />
               {dobAge !== null && (
-                <p className="text-xs text-[#4E5B61]">
-                  Age: <span className="font-semibold text-[#075B45]">{dobAge} years</span>
+                <p className="text-xs text-text-secondary">
+                  Age: <span className="font-semibold text-primary">{dobAge} years</span>
                 </p>
               )}
             </div>
@@ -569,7 +570,7 @@ export function ProfileActionModals({
                 {errorMsg}
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-accent/20">
               {dateOfBirth ? (
                 <button
                   type="button"
@@ -587,16 +588,16 @@ export function ProfileActionModals({
                   type="button"
                   disabled={submitting}
                   onClick={onClose}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
                 >
                   {t.actions.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                   <span>{t.actions.save}</span>
                 </button>
               </div>
@@ -623,12 +624,12 @@ export function ProfileActionModals({
                     onClick={() => setDraftGender(opt.value)}
                     className={`w-full min-h-[48px] px-4 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#BD984B]/70'
-                        : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/35 hover:border-[#075B45]/50 hover:bg-[#F4EFE2]'
+                        ? 'bg-primary text-bg border-accent/70'
+                        : 'bg-bg text-text-primary border-accent/35 hover:border-primary/50 hover:bg-surface-subtle'
                     }`}
                   >
                     <span className="text-sm font-semibold">{opt.label}</span>
-                    {selected && <Check className="w-4 h-4 text-[#BD984B] shrink-0" />}
+                    {selected && <Icon icon={Check} size="sm" className="text-accent" />}
                   </button>
                 );
               })}
@@ -638,21 +639,21 @@ export function ProfileActionModals({
                 {errorMsg}
               </div>
             )}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                 <span>{t.actions.save}</span>
               </button>
             </div>
@@ -663,18 +664,18 @@ export function ProfileActionModals({
         {activeModal === 'mobile' && (
           <form onSubmit={handleSaveMobile} className="space-y-4">
             {phoneVerified && userPhoneNumber && (
-              <div className="p-3.5 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/35 flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-2xl bg-bg border border-accent/35 flex items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[#755718]">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-accent-ink">
                     OTP Verified Account Number
                   </div>
-                  <div className="text-sm font-bold text-[#263238] truncate">{userPhoneNumber}</div>
+                  <div className="text-sm font-bold text-text-primary truncate">{userPhoneNumber}</div>
                 </div>
-                <CheckCircle2 className="w-5 h-5 text-[#075B45] shrink-0" />
+                <Icon icon={CheckCircle2} size="md" className="text-primary" />
               </div>
             )}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#263238]">
+              <label className="block text-sm font-semibold text-text-primary">
                 {phoneVerified ? 'Alternate Contact Mobile Number' : t.profile.mobile}
               </label>
               <input
@@ -684,9 +685,9 @@ export function ProfileActionModals({
                 value={draftMobile}
                 onChange={(e) => setDraftMobile(e.target.value)}
                 placeholder="+91 98XXXXXXXX"
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
               />
-              <p className="text-xs text-[#4E5B61]">
+              <p className="text-xs text-text-secondary">
                 Saved privately for event organizer coordination and account contact.
               </p>
             </div>
@@ -695,21 +696,21 @@ export function ProfileActionModals({
                 {errorMsg}
               </div>
             )}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                 <span>{t.actions.save}</span>
               </button>
             </div>
@@ -719,18 +720,20 @@ export function ProfileActionModals({
         {/* 6. Email Modal */}
         {activeModal === 'email' && (
           <form onSubmit={handleSaveEmail} className="space-y-4">
-            <div className="p-3.5 rounded-2xl bg-[#FAF7F0] border border-[#BD984B]/35 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-bg border border-accent/35 flex items-center justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#755718]">
+                <div className="text-xs font-semibold uppercase tracking-wide text-accent-ink">
                   {t.profile.verificationStatus}
                 </div>
-                <div className="text-sm font-bold text-[#263238] truncate">
+                <div className="text-sm font-bold text-text-primary truncate">
                   {effectiveEmail || t.profile.notProvided}
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#075B45] shrink-0">
-                <CheckCircle2
-                  className={`w-4 h-4 ${emailVerified ? 'text-[#075B45]' : 'text-[#4E5B61]/45'}`}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary shrink-0">
+                <Icon
+                  icon={CheckCircle2}
+                  size="sm"
+                  className={emailVerified ? 'text-primary' : 'text-text-secondary/45'}
                 />
                 <span>
                   {effectiveEmail
@@ -749,7 +752,7 @@ export function ProfileActionModals({
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleResendEmailVerification()}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#075B45]/10 text-[#075B45] text-xs font-semibold hover:bg-[#075B45]/15 cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/15 cursor-pointer"
                   >
                     {t.auth.resendVerify}
                   </button>
@@ -759,9 +762,9 @@ export function ProfileActionModals({
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleRefreshEmailStatus()}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-[#263238] text-xs font-semibold hover:bg-[#F4EFE2] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-accent/40 bg-bg text-text-primary text-xs font-semibold hover:bg-surface-subtle inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <Icon icon={RefreshCw} size="sm" />
                     <span>{t.auth.refreshVerify}</span>
                   </button>
                 )}
@@ -769,12 +772,12 @@ export function ProfileActionModals({
             )}
 
             {isGoogleAccount && !isPasswordAccount ? (
-              <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed">
+              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
                 Your email address is verified and managed automatically through your connected Google Account.
               </p>
             ) : (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">
+                <label className="block text-sm font-semibold text-text-primary">
                   {isPasswordAccount ? 'New Email Address' : 'Contact Email Address'}
                 </label>
                 <input
@@ -784,10 +787,10 @@ export function ProfileActionModals({
                   value={draftEmail}
                   onChange={(e) => setDraftEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
                 />
                 {isPasswordAccount && (
-                  <p className="text-xs text-[#4E5B61]">
+                  <p className="text-xs text-text-secondary">
                     We will send a confirmation link to your new email address before changing your login email.
                   </p>
                 )}
@@ -795,7 +798,7 @@ export function ProfileActionModals({
             )}
 
             {infoMsg && (
-              <div className="p-3 rounded-xl bg-[#075B45]/10 border border-[#075B45]/25 text-xs text-[#075B45] font-medium">
+              <div className="p-3 rounded-xl bg-primary/10 border border-primary/25 text-xs text-primary font-medium">
                 {infoMsg}
               </div>
             )}
@@ -805,12 +808,12 @@ export function ProfileActionModals({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.close}
               </button>
@@ -818,9 +821,9 @@ export function ProfileActionModals({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
                 >
-                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                   <span>{isPasswordAccount ? 'Verify & Update Email' : t.actions.save}</span>
                 </button>
               )}
@@ -850,19 +853,19 @@ export function ProfileActionModals({
                     }}
                     className={`w-full min-h-[54px] px-4 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#BD984B]/70'
-                        : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/35 hover:border-[#075B45]/50 hover:bg-[#F4EFE2]'
+                        ? 'bg-primary text-bg border-accent/70'
+                        : 'bg-bg text-text-primary border-accent/35 hover:border-primary/50 hover:bg-surface-subtle'
                     }`}
                   >
                     <div>
                       <div className="text-sm font-semibold">{opt.label}</div>
                       <div
-                        className={`text-xs ${selected ? 'text-[#FAF7F0]/80' : 'text-[#4E5B61]'}`}
+                        className={`text-xs ${selected ? 'text-bg/80' : 'text-text-secondary'}`}
                       >
                         {opt.nativeSub}
                       </div>
                     </div>
-                    {selected && <Check className="w-4 h-4 text-[#BD984B] shrink-0" />}
+                    {selected && <Icon icon={Check} size="sm" className="text-accent" />}
                   </button>
                 );
               })}
@@ -875,21 +878,21 @@ export function ProfileActionModals({
           <form onSubmit={handleSaveCityLocation} className="space-y-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-[#263238]">{t.profile.city}</label>
+                <label className="block text-sm font-semibold text-text-primary">{t.profile.city}</label>
                 <button
                   type="button"
                   onClick={onDetectCity}
                   disabled={locatingCity}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B45] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
                 >
-                  <LocateFixed className="w-3.5 h-3.5 text-[#BD984B]" />
+                  <Icon icon={LocateFixed} size="sm" className="text-accent" />
                   <span>{locatingCity ? '...' : t.actions.detectLocation}</span>
                 </button>
               </div>
               <select
                 value={draftCity}
                 onChange={(e) => setDraftCity(e.target.value)}
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
               >
                 {cities
                   .filter((c) => c.isActive)
@@ -903,7 +906,7 @@ export function ProfileActionModals({
 
             {isSignedIn && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#263238]">
+                <label className="block text-sm font-semibold text-text-primary">
                   {t.profile.location}
                 </label>
                 <input
@@ -912,7 +915,7 @@ export function ProfileActionModals({
                   value={draftLocation}
                   onChange={(e) => setDraftLocation(e.target.value)}
                   placeholder="e.g. Dongri, Mazgaon, Hazratganj..."
-                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-sm text-[#263238] focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/20"
+                  className="w-full min-h-[46px] px-3.5 rounded-xl border border-accent/45 bg-bg text-base text-text-primary focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 min-h-12"
                 />
               </div>
             )}
@@ -923,21 +926,21 @@ export function ProfileActionModals({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting && <Icon icon={Loader2} size="sm" className="animate-spin" />}
                 <span>{t.actions.save}</span>
               </button>
             </div>
@@ -947,15 +950,15 @@ export function ProfileActionModals({
         {/* 9. Logout Confirmation Modal */}
         {activeModal === 'logout' && (
           <div className="space-y-4">
-            <p className="text-sm text-[#4E5B61] leading-relaxed">
+            <p className="text-sm text-text-secondary leading-relaxed">
               {t.profile.confirmLogoutMessage}
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#BD984B]/20">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-accent/20">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={onClose}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#BD984B]/40 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-accent/40 bg-bg text-sm font-medium text-text-primary hover:bg-surface-subtle cursor-pointer"
               >
                 {t.actions.cancel}
               </button>
@@ -963,9 +966,9 @@ export function ProfileActionModals({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleLogoutConfirm()}
-                className="min-h-[44px] px-5 py-2 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+                {submitting ? <Icon icon={Loader2} size="sm" className="animate-spin" /> : <Icon icon={LogOut} size="sm" />}
                 <span>{t.profile.logout}</span>
               </button>
             </div>

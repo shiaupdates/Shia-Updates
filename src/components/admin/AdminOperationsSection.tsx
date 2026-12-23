@@ -40,6 +40,7 @@ import {
   formatAdminTimestamp,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 // ============================================================================
 // SCREEN 23 & 24: NOTIFICATION CENTRE & CREATE NOTIFICATION
@@ -102,24 +103,24 @@ export function AdminNotificationsSection({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">Notification Centre</h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">Notification Centre</h1>
+          <p className="text-xs text-text-secondary mt-0.5">
             Broadcast targeted announcements worldwide by country, category, or audience segment.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setCreating((prev) => !prev)}
-          className="h-10 px-4 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Icon icon={Plus} size="sm" />
           <span>{creating ? 'Close Composer' : 'Create Notification'}</span>
         </button>
       </div>
 
       {sentFeedback && (
-        <div className="p-3 rounded-xl bg-[#075C43]/10 border border-[#075C43]/30 text-xs font-semibold text-[#075C43] inline-flex items-center gap-2">
-          <Check className="w-4 h-4" />
+        <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs font-semibold text-primary inline-flex items-center gap-2">
+          <Icon icon={Check} size="sm" />
           <span>Notification saved & published to community feeds.</span>
         </div>
       )}
@@ -127,15 +128,15 @@ export function AdminNotificationsSection({
       {creating && (
         <form
           onSubmit={(e) => void handleSubmit(e, scheduledFor ? 'scheduled' : 'sent')}
-          className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-xs"
+          className="bg-white rounded-2xl border border-border p-5 space-y-4 shadow-xs"
         >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Notification Type</span>
+              <span className="font-semibold text-text-primary">Notification Type</span>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as CampaignNotificationType)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="admin_announcement">Admin Announcement</option>
                 <option value="important_update">Important Platform Update</option>
@@ -145,13 +146,13 @@ export function AdminNotificationsSection({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Target Audience</span>
+              <span className="font-semibold text-text-primary">Target Audience</span>
               <select
                 value={targetAudience}
                 onChange={(e) =>
                   setTargetAudience(e.target.value as 'all' | 'organizers' | 'men' | 'women')
                 }
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="all">All Community Members</option>
                 <option value="organizers">Event Organizers Only</option>
@@ -160,11 +161,11 @@ export function AdminNotificationsSection({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Target Country</span>
+              <span className="font-semibold text-text-primary">Target Country</span>
               <select
                 value={targetCountry}
                 onChange={(e) => setTargetCountry(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="All Countries">All Countries Worldwide</option>
                 {WORLDWIDE_COUNTRIES.map((c) => (
@@ -176,11 +177,11 @@ export function AdminNotificationsSection({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Link Optional Event</span>
+              <span className="font-semibold text-text-primary">Link Optional Event</span>
               <select
                 value={eventId}
                 onChange={(e) => setEventId(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="">None</option>
                 {events.slice(0, 30).map((ev) => (
@@ -191,11 +192,11 @@ export function AdminNotificationsSection({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Category Filter (Optional)</span>
+              <span className="font-semibold text-text-primary">Category Filter (Optional)</span>
               <select
                 value={targetCategoryId}
                 onChange={(e) => setTargetCategoryId(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               >
                 <option value="">All Categories</option>
                 {categories.map((c) => (
@@ -211,7 +212,7 @@ export function AdminNotificationsSection({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Notification Headline..."
-            className="w-full h-11 px-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm text-[#252525]"
+            className="w-full min-h-12 px-3.5 rounded-xl border border-border bg-bg text-base text-text-primary"
           />
           <textarea
             rows={3}
@@ -219,7 +220,7 @@ export function AdminNotificationsSection({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Write the community announcement message..."
-            className="w-full p-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm text-[#252525]"
+            className="w-full p-3.5 rounded-xl border border-border bg-bg text-base text-text-primary min-h-12"
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
@@ -238,32 +239,32 @@ export function AdminNotificationsSection({
               onChange={(url) => setImageUrl(url)}
               onRemove={() => setImageUrl('')}
             />
-            <label className="space-y-1 text-xs">
-              <span className="font-semibold text-[#252525]">Schedule Send Time (Leave blank to send immediately)</span>
+            <label className="space-y-1 text-sm">
+              <span className="font-semibold text-text-primary">Schedule Send Time (Leave blank to send immediately)</span>
               <input
                 type="datetime-local"
                 value={scheduledFor}
                 onChange={(e) => setScheduledFor(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
               />
             </label>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#EFECE2]">
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-surface-subtle">
             <button
               type="button"
               disabled={sending}
               onClick={(e) => void handleSubmit(e, 'draft')}
-              className="h-10 px-4 rounded-xl border border-[#E5DFCF] text-xs font-semibold text-[#252525] cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-border text-xs font-semibold text-text-primary cursor-pointer"
             >
               Save Draft
             </button>
             <button
               type="submit"
               disabled={sending}
-              className="h-10 px-5 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
+              className="h-10 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Icon icon={Send} size="sm" />
               <span>{sending ? 'Sending...' : scheduledFor ? 'Schedule Campaign' : 'Send Now'}</span>
             </button>
           </div>
@@ -271,23 +272,23 @@ export function AdminNotificationsSection({
       )}
 
       {/* Campaign History */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] divide-y divide-[#EFECE2] shadow-xs">
+      <div className="bg-white rounded-2xl border border-border divide-y divide-surface-subtle shadow-xs">
         {campaigns.map((camp) => (
           <div key={camp.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#5B666B]">
-                <Bell className="w-3.5 h-3.5 text-[#C5A04A]" />
-                <span className="uppercase text-[#075C43]">{camp.type.replace('_', ' ')}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-text-secondary">
+                <Icon icon={Bell} size="sm" className="text-accent" />
+                <span className="uppercase text-primary">{camp.type.replace('_', ' ')}</span>
                 <span>· {camp.targetCountry}</span>
                 <span>· Audience: {camp.targetAudience}</span>
               </div>
-              <div className="font-bold text-sm text-[#252525]">{camp.title}</div>
-              <p className="text-xs text-[#5B666B] line-clamp-2">{camp.message}</p>
+              <div className="font-bold text-sm text-text-primary">{camp.title}</div>
+              <p className="text-xs text-text-secondary line-clamp-2">{camp.message}</p>
             </div>
             <div className="flex items-center gap-3 shrink-0 tabular-nums">
               <div className="text-right text-xs">
-                <div className="font-semibold text-[#252525]">{camp.recipientCount.toLocaleString()} reached</div>
-                <div className="text-[11px] text-[#5B666B]">{formatAdminTimestamp(camp.createdAt)}</div>
+                <div className="font-semibold text-text-primary">{camp.recipientCount.toLocaleString()} reached</div>
+                <div className="text-xs text-text-secondary">{formatAdminTimestamp(camp.createdAt)}</div>
               </div>
               <StatusIndicator
                 label={camp.status.toUpperCase()}
@@ -334,31 +335,31 @@ export function AdminCmsSection({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">Content Management (CMS)</h1>
-        <p className="text-xs text-[#5B666B] mt-0.5">
+        <h1 className="text-xl sm:text-2xl font-bold text-text-primary">Content Management (CMS)</h1>
+        <p className="text-xs text-text-secondary mt-0.5">
           Manage policy documents, FAQs, announcements, and homepage discovery copy.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-[#E5DFCF] divide-y divide-[#EFECE2] overflow-hidden shadow-xs">
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-border divide-y divide-surface-subtle overflow-hidden shadow-xs">
           {pages.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => handleSelectPage(p)}
               className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                p.id === activePage?.id ? 'bg-[#075C43]/8' : 'hover:bg-[#FAF8F1]'
+                p.id === activePage?.id ? 'bg-primary/8' : 'hover:bg-bg'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-sm text-[#252525] inline-flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-[#075C43]" />
+                <span className="font-semibold text-sm text-text-primary inline-flex items-center gap-1.5">
+                  <Icon icon={FileText} size="sm" className="text-primary" />
                   <span>{p.title}</span>
                 </span>
                 <StatusIndicator label={p.isPublished ? 'Live' : 'Draft'} tone={p.isPublished ? 'emerald' : 'neutral'} />
               </div>
-              <p className="text-[11px] text-[#5B666B] mt-1 line-clamp-1">{p.summary}</p>
+              <p className="text-xs text-text-secondary mt-1 line-clamp-1">{p.summary}</p>
             </button>
           ))}
         </div>
@@ -383,61 +384,61 @@ export function AdminCmsSection({
                 setSaving(false);
               }
             }}
-            className="lg:col-span-8 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-xs"
+            className="lg:col-span-8 bg-white rounded-2xl border border-border p-5 space-y-4 shadow-xs"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-[#EFECE2] pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-surface-subtle pb-3">
               <div>
-                <h2 className="text-base font-bold text-[#252525]">{activePage.title}</h2>
-                <p className="text-[11px] text-[#5B666B] tabular-nums">
+                <h2 className="text-base font-bold text-text-primary">{activePage.title}</h2>
+                <p className="text-xs text-text-secondary tabular-nums">
                   Last updated {formatAdminTimestamp(activePage.updatedAt)} by {activePage.updatedBy || 'Admin'}
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#252525] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-text-primary cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draftPublished}
                   onChange={(e) => setDraftPublished(e.target.checked)}
-                  className="w-4 h-4 accent-[#075C43]"
+                  className="w-4 h-4 accent-primary"
                 />
                 <span>Published Live</span>
               </label>
             </div>
 
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-[#252525]">Page Title</span>
+            <label className="block space-y-1 text-sm">
+              <span className="font-semibold text-text-primary">Page Title</span>
               <input
                 type="text"
                 required
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-[#252525]">Summary</span>
+            <label className="block space-y-1 text-sm">
+              <span className="font-semibold text-text-primary">Summary</span>
               <input
                 type="text"
                 required
                 value={draftSummary}
                 onChange={(e) => setDraftSummary(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg text-base"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-[#252525]">Page Content</span>
+            <label className="block space-y-1 text-sm">
+              <span className="font-semibold text-text-primary">Page Content</span>
               <textarea
                 rows={8}
                 required
                 value={draftContent}
                 onChange={(e) => setDraftContent(e.target.value)}
-                className="w-full p-3.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm leading-relaxed"
+                className="w-full p-3.5 rounded-xl border border-border bg-bg text-base leading-relaxed min-h-12"
               />
             </label>
 
             <div className="flex items-center justify-between pt-2">
               {savedNotice ? (
-                <span className="text-xs font-semibold text-[#075C43] inline-flex items-center gap-1">
-                  <Check className="w-4 h-4" /> CMS page published.
+                <span className="text-xs font-semibold text-primary inline-flex items-center gap-1">
+                  <Icon icon={Check} size="sm" /> CMS page published.
                 </span>
               ) : (
                 <span />
@@ -445,7 +446,7 @@ export function AdminCmsSection({
               <button
                 type="submit"
                 disabled={saving}
-                className="h-10 px-5 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                className="h-10 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
               >
                 {saving ? 'Saving...' : 'Save CMS Page'}
               </button>
@@ -525,30 +526,30 @@ export function AdminRolesSecuritySection({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
             Admin & Role Permission Matrix
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Manage Platform Owners, Super Admins, Admins, and scoped Event Organizer permissions.
           </p>
         </div>
-        <div className="px-3 py-1.5 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] text-xs font-semibold text-[#075C43] inline-flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4" />
+        <div className="px-3 py-1.5 rounded-xl bg-bg border border-border text-xs font-semibold text-primary inline-flex items-center gap-1.5">
+          <Icon icon={ShieldCheck} size="sm" />
           <span>{isPlatformOwner ? 'Owner RBAC Authority Active' : 'Read-Only RBAC Inspection'}</span>
         </div>
       </div>
 
       {/* Authorized Staff Roster */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
-        <div className="px-5 py-3.5 border-b border-[#EFECE2] flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#252525] inline-flex items-center gap-2">
-            <UserCog className="w-4 h-4 text-[#075C43]" />
+      <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
+        <div className="px-5 py-3.5 border-b border-surface-subtle flex items-center justify-between">
+          <h2 className="text-sm font-bold text-text-primary inline-flex items-center gap-2">
+            <Icon icon={UserCog} size="sm" className="text-primary" />
             <span>Authorized Admin & Staff Accounts ({staffUsers.length})</span>
           </h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+            <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
               <tr>
                 <th className="py-3 px-4 font-semibold">Admin Account</th>
                 <th className="py-3 px-4 font-semibold">Country / City</th>
@@ -557,21 +558,21 @@ export function AdminRolesSecuritySection({
                 <th className="py-3 px-4 font-semibold text-right">Access Control</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFECE2]">
+            <tbody className="divide-y divide-surface-subtle">
               {staffUsers.map((u) => {
                 const isOwnerAccount = u.role === 'owner';
                 return (
-                  <tr key={u.uid} className="hover:bg-[#FAF8F1]/65">
+                  <tr key={u.uid} className="hover:bg-bg/65">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-[#252525]">{u.displayName}</div>
-                      <div className="text-[11px] text-[#5B666B] font-mono">
+                      <div className="font-semibold text-text-primary">{u.displayName}</div>
+                      <div className="text-xs text-text-secondary font-mono">
                         {u.email || u.uid}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#5B666B]">
+                    <td className="py-3 px-4 text-xs text-text-secondary">
                       {u.city}, {u.country || 'India'}
                     </td>
-                    <td className="py-3 px-4 text-xs font-semibold text-[#075C43] uppercase">
+                    <td className="py-3 px-4 text-xs font-semibold text-primary uppercase">
                       {isOwnerAccount ? 'Platform Owner' : 'Admin'}
                     </td>
                     <td className="py-3 px-4">
@@ -582,8 +583,8 @@ export function AdminRolesSecuritySection({
                     </td>
                     <td className="py-3 px-4 text-right">
                       {isOwnerAccount || !isPlatformOwner ? (
-                        <span className="text-xs text-[#5B666B] inline-flex items-center gap-1">
-                          <Lock className="w-3.5 h-3.5" /> Protected
+                        <span className="text-xs text-text-secondary inline-flex items-center gap-1">
+                          <Icon icon={Lock} size="sm" /> Protected
                         </span>
                       ) : (
                         <button
@@ -612,11 +613,11 @@ export function AdminRolesSecuritySection({
       </div>
 
       {/* Role Permission Matrix */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-xs">
+      <div className="bg-white rounded-2xl border border-border p-5 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#252525]">Role & Permission Matrix</h2>
-            <p className="text-xs text-[#5B666B]">
+            <h2 className="text-base font-bold text-text-primary">Role & Permission Matrix</h2>
+            <p className="text-xs text-text-secondary">
               Financial sections are locked out of Event Organizer roles at both UI and database security layers.
             </p>
           </div>
@@ -628,8 +629,8 @@ export function AdminRolesSecuritySection({
                 onClick={() => setSelectedRoleId(rp.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border ${
                   selectedRoleId === rp.id
-                    ? 'bg-[#075C43] text-white border-[#075C43]'
-                    : 'bg-[#FAF8F1] text-[#252525] border-[#E5DFCF]'
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-bg text-text-primary border-border'
                 }`}
               >
                 {rp.label}
@@ -640,18 +641,18 @@ export function AdminRolesSecuritySection({
 
         {activeMatrix && (
           <div className="space-y-3">
-            <div className="p-3 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] text-xs text-[#5B666B] flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-bg border border-border text-xs text-text-secondary flex flex-wrap items-center justify-between gap-2">
               <span>{activeMatrix.description}</span>
               {savedRoleMsg && (
-                <span className="text-[#075C43] font-semibold inline-flex items-center gap-1">
-                  <Check className="w-3.5 h-3.5" /> Matrix Updated
+                <span className="text-primary font-semibold inline-flex items-center gap-1">
+                  <Icon icon={Check} size="sm" /> Matrix Updated
                 </span>
               )}
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[#5B666B] uppercase">
+                <thead className="bg-bg border-b border-border text-text-secondary uppercase">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">Module</th>
                     <th className="py-2.5 px-3 font-semibold text-center">View</th>
@@ -660,7 +661,7 @@ export function AdminRolesSecuritySection({
                     <th className="py-2.5 px-3 font-semibold text-center">Delete</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE2]">
+                <tbody className="divide-y divide-surface-subtle">
                   {ALL_ADMIN_MODULES.map((mod) => {
                     const flags = activeMatrix.permissions[mod.key] || {
                       view: false,
@@ -671,11 +672,11 @@ export function AdminRolesSecuritySection({
                     const financialLocked =
                       Boolean(mod.isFinancial) && activeMatrix.id === 'organizer';
                     return (
-                      <tr key={mod.key} className="hover:bg-[#FAF8F1]/60">
-                        <td className="py-2.5 px-3 font-medium text-[#252525]">
+                      <tr key={mod.key} className="hover:bg-bg/60">
+                        <td className="py-2.5 px-3 font-medium text-text-primary">
                           {mod.label}{' '}
                           {mod.isFinancial && (
-                            <span className="ml-1 text-[10px] font-bold uppercase text-[#9A7729]">
+                            <span className="ml-1 text-xs font-bold uppercase text-accent-ink">
                               (Financial)
                             </span>
                           )}
@@ -687,7 +688,7 @@ export function AdminRolesSecuritySection({
                               disabled={!isPlatformOwner || financialLocked}
                               checked={financialLocked ? false : flags[act]}
                               onChange={() => void handleTogglePermission(mod.key, act)}
-                              className="w-4 h-4 accent-[#075C43] disabled:opacity-45 cursor-pointer"
+                              className="w-4 h-4 accent-primary disabled:opacity-45 cursor-pointer"
                             />
                           </td>
                         ))}
@@ -808,38 +809,38 @@ export function AdminSettingsSection({
     <form onSubmit={handleSaveAll} className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">Platform System Settings</h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">Platform System Settings</h1>
+          <p className="text-xs text-text-secondary mt-0.5">
             Configure listing mode, global countries, languages, currencies, notifications, and security policy.
           </p>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="h-10 px-5 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+          className="h-10 px-5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
         >
           {saving ? 'Saving...' : 'Save All Settings'}
         </button>
       </div>
 
       {savedOk && (
-        <div className="p-3 rounded-xl bg-[#075C43]/10 border border-[#075C43]/30 text-xs font-semibold text-[#075C43] inline-flex items-center gap-2">
-          <Check className="w-4 h-4" />
+        <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs font-semibold text-primary inline-flex items-center gap-2">
+          <Icon icon={Check} size="sm" />
           <span>System settings synchronized.</span>
         </div>
       )}
 
       {/* Admin Profile Card */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+      <div className="bg-white rounded-2xl border border-border p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#075C43] text-white font-bold flex items-center justify-center">
+          <div className="w-11 h-11 rounded-2xl bg-primary text-white font-bold flex items-center justify-center">
             {currentAdminName.slice(0, 2).toUpperCase()}
           </div>
           <div>
-            <div className="font-bold text-sm text-[#252525]">{currentAdminName}</div>
-            <div className="text-xs text-[#5B666B]">
+            <div className="font-bold text-sm text-text-primary">{currentAdminName}</div>
+            <div className="text-xs text-text-secondary">
               {currentAdminEmail || 'Authenticated Platform Admin'} · Active Role:{' '}
-              <strong className="text-[#075C43] uppercase">{activeRole.replace('_', ' ')}</strong>
+              <strong className="text-primary uppercase">{activeRole.replace('_', ' ')}</strong>
             </div>
           </div>
         </div>
@@ -847,18 +848,18 @@ export function AdminSettingsSection({
       </div>
 
       {/* Listing Mode Setting */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-xs text-xs">
+      <div className="bg-white rounded-2xl border border-border p-5 space-y-4 shadow-xs text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#075C43]">Listing Mode</h3>
-            <p className="text-xs text-[#5B666B] mt-0.5">
+            <h3 className="text-sm font-bold text-primary">Listing Mode</h3>
+            <p className="text-xs text-text-secondary mt-0.5">
               Choose whether community event submissions are Free or Paid. Default is Free Listings.
             </p>
           </div>
           <div
             role="group"
             aria-label="Listing Mode"
-            className="inline-flex rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] p-1 gap-1"
+            className="inline-flex rounded-xl border border-border bg-bg p-1 gap-1"
           >
             <button
               type="button"
@@ -866,8 +867,8 @@ export function AdminSettingsSection({
               onClick={() => void handleToggleListingMode('free')}
               className={`h-9 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                 listingMode === 'free'
-                  ? 'bg-[#075C43] text-white shadow-xs'
-                  : 'text-[#4E5B61] hover:text-[#252525]'
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               Free Listings
@@ -878,8 +879,8 @@ export function AdminSettingsSection({
               onClick={() => void handleToggleListingMode('paid')}
               className={`h-9 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                 listingMode === 'paid'
-                  ? 'bg-[#075C43] text-white shadow-xs'
-                  : 'text-[#4E5B61] hover:text-[#252525]'
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'text-text-secondary hover:text-text-primary'
               }`}
             >
               Paid Listings
@@ -888,14 +889,14 @@ export function AdminSettingsSection({
         </div>
 
         {listingMode === 'free' ? (
-          <div className="p-3.5 rounded-xl bg-[#075C43]/6 border border-[#075C43]/20 text-xs text-[#075C43] font-medium">
+          <div className="p-3.5 rounded-xl bg-primary/6 border border-primary/20 text-xs text-primary font-medium">
             Free Listings mode is active — users can submit events without any payment (max 3 submissions/day, Pending admin approval).
           </div>
         ) : (
-          <div className="p-4 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-3">
+          <div className="p-4 rounded-xl bg-bg border border-border space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525] block">Price Per Listing (INR)</span>
+                <span className="font-semibold text-text-primary block">Price Per Listing (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -904,11 +905,11 @@ export function AdminSettingsSection({
                   onChange={(e) =>
                     setPlaceholderPriceInr(Math.max(0, Math.min(100000, Number(e.target.value) || 0)))
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-white tabular-nums"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-white tabular-nums"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525] block">Monthly Plan Price (INR)</span>
+                <span className="font-semibold text-text-primary block">Monthly Plan Price (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -917,11 +918,11 @@ export function AdminSettingsSection({
                   onChange={(e) =>
                     setMonthlyPlanPriceInr(Math.max(0, Math.min(500000, Number(e.target.value) || 0)))
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-white tabular-nums"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-white tabular-nums"
                 />
               </label>
             </div>
-            <div className="text-xs text-[#5B666B] leading-relaxed">
+            <div className="text-xs text-text-secondary leading-relaxed">
               Paid Listings mode is saved as a setting only (₹{placeholderPriceInr} per listing · ₹{monthlyPlanPriceInr}/month plan). No live payment gateway is connected, so all listings currently submit and publish completely free; click <strong>Save All Settings</strong> to apply price settings.
             </div>
           </div>
@@ -930,35 +931,35 @@ export function AdminSettingsSection({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* General & App Config */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs text-xs">
-          <h3 className="text-sm font-bold text-[#075C43] inline-flex items-center gap-1.5">
-            <Settings className="w-4 h-4" />
+        <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs text-xs">
+          <h3 className="text-sm font-bold text-primary inline-flex items-center gap-1.5">
+            <Icon icon={Settings} size="sm" />
             <span>General & Retention Policy</span>
           </h3>
           <label className="block space-y-1">
-            <span className="font-semibold text-[#252525]">Platform Brand Name</span>
+            <span className="font-semibold text-text-primary">Platform Brand Name</span>
             <input
               type="text"
               value={extended.platformName}
               onChange={(e) => setExtended({ ...extended, platformName: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
           </label>
           <label className="block space-y-1">
-            <span className="font-semibold text-[#252525]">Support Email</span>
+            <span className="font-semibold text-text-primary">Support Email</span>
             <input
               type="email"
               value={extended.supportEmail}
               onChange={(e) => setExtended({ ...extended, supportEmail: e.target.value })}
-              className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
             />
           </label>
           <label className="block space-y-1">
-            <span className="font-semibold text-[#252525]">Default Launch City</span>
+            <span className="font-semibold text-text-primary">Default Launch City</span>
             <select
               value={defaultCity}
               onChange={(e) => setDefaultCity(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+              className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
             >
               {cities.map((c) => (
                 <option key={c.id} value={c.name}>{c.name}</option>
@@ -966,40 +967,40 @@ export function AdminSettingsSection({
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="font-semibold text-[#252525]">Past Event Retention (Days)</span>
+            <span className="font-semibold text-text-primary">Past Event Retention (Days)</span>
             <input
               type="number"
               min={7}
               max={3650}
               value={retentionDays}
               onChange={(e) => setRetentionDays(Number(e.target.value))}
-              className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] tabular-nums"
+              className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg tabular-nums"
             />
           </label>
           <label className="flex items-center justify-between pt-1 cursor-pointer">
-            <span className="font-semibold text-[#252525]">Auto-Archive Finished Events</span>
+            <span className="font-semibold text-text-primary">Auto-Archive Finished Events</span>
             <input
               type="checkbox"
               checked={autoArchive}
               onChange={(e) => setAutoArchive(e.target.checked)}
-              className="w-4 h-4 accent-[#075C43]"
+              className="w-4 h-4 accent-primary"
             />
           </label>
         </div>
 
         {/* Languages, Currency & Gateways */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs text-xs">
-          <h3 className="text-sm font-bold text-[#075C43] inline-flex items-center gap-1.5">
-            <Globe2 className="w-4 h-4" />
+        <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs text-xs">
+          <h3 className="text-sm font-bold text-primary inline-flex items-center gap-1.5">
+            <Icon icon={Globe2} size="sm" />
             <span>Languages, Currency & Gateways</span>
           </h3>
           <div className="space-y-1.5">
-            <span className="font-semibold text-[#252525] block">Supported Languages & Multi-Lingual Slots</span>
+            <span className="font-semibold text-text-primary block">Supported Languages & Multi-Lingual Slots</span>
             <div className="grid grid-cols-2 gap-2">
               {extended.supportedLanguages.map((l) => (
                 <label
                   key={l.code}
-                  className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer"
+                  className="flex items-center justify-between p-2 rounded-lg border border-border bg-bg cursor-pointer"
                 >
                   <span className="truncate">{l.label}</span>
                   <input
@@ -1013,7 +1014,7 @@ export function AdminSettingsSection({
                         ),
                       })
                     }
-                    className="w-4 h-4 accent-[#075C43]"
+                    className="w-4 h-4 accent-primary"
                   />
                 </label>
               ))}
@@ -1021,7 +1022,7 @@ export function AdminSettingsSection({
           </div>
           <div className="grid grid-cols-3 gap-2">
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Currency</span>
+              <span className="font-semibold text-text-primary">Currency</span>
               <select
                 value={extended.defaultCurrency}
                 onChange={(e) =>
@@ -1030,7 +1031,7 @@ export function AdminSettingsSection({
                     defaultCurrency: e.target.value as AdminManagedPlatformSettings['defaultCurrency'],
                   })
                 }
-                className="w-full h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-2.5 rounded-xl border border-border bg-bg"
               >
                 <option value="INR">INR (₹)</option>
                 <option value="USD">USD ($)</option>
@@ -1039,29 +1040,29 @@ export function AdminSettingsSection({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Base Fee (INR)</span>
+              <span className="font-semibold text-text-primary">Base Fee (INR)</span>
               <input
                 type="number"
                 min={1}
                 value={feeInr}
                 onChange={(e) => setFeeInr(Number(e.target.value))}
-                className="w-full h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-2.5 rounded-xl border border-border bg-bg"
               />
             </label>
             <label className="space-y-1">
-              <span className="font-semibold text-[#252525]">Tax (%)</span>
+              <span className="font-semibold text-text-primary">Tax (%)</span>
               <input
                 type="number"
                 min={0}
                 max={30}
                 value={taxPercent}
                 onChange={(e) => setTaxPercent(Number(e.target.value))}
-                className="w-full h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                className="w-full min-h-12 px-2.5 rounded-xl border border-border bg-bg"
               />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1">
-            <label className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer">
+            <label className="flex items-center justify-between p-2 rounded-lg border border-border bg-bg cursor-pointer">
               <span>Verified Email Admin Lock</span>
               <input
                 type="checkbox"
@@ -1072,10 +1073,10 @@ export function AdminSettingsSection({
                     requireVerifiedEmailForAdmins: e.target.checked,
                   })
                 }
-                className="w-4 h-4 accent-[#075C43]"
+                className="w-4 h-4 accent-primary"
               />
             </label>
-            <label className="flex items-center justify-between p-2 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1] cursor-pointer">
+            <label className="flex items-center justify-between p-2 rounded-lg border border-border bg-bg cursor-pointer">
               <span>Push Notifications</span>
               <input
                 type="checkbox"
@@ -1083,7 +1084,7 @@ export function AdminSettingsSection({
                 onChange={(e) =>
                   setExtended({ ...extended, pushNotificationsEnabled: e.target.checked })
                 }
-                className="w-4 h-4 accent-[#075C43]"
+                className="w-4 h-4 accent-primary"
               />
             </label>
           </div>
@@ -1125,17 +1126,17 @@ export function AdminActivityLogsSection({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+        <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
           Activity Logs & Security Audit Trail
         </h1>
-        <p className="text-xs text-[#5B666B] mt-0.5">
+        <p className="text-xs text-text-secondary mt-0.5">
           Immutable log of administrative sign-ins, permission changes, refunds, event edits, and pricing updates.
         </p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap gap-3 items-center shadow-xs">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap gap-3 items-center shadow-xs">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -1144,7 +1145,7 @@ export function AdminActivityLogsSection({
               setPage(1);
             }}
             placeholder="Search admin name, action, IP address, or target..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+            className="w-full min-h-12 pl-9 pr-3 rounded-xl border border-border bg-bg text-base"
           />
         </div>
         <select
@@ -1153,7 +1154,7 @@ export function AdminActivityLogsSection({
             setModuleFilter(e.target.value);
             setPage(1);
           }}
-          className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium text-[#252525]"
+          className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base font-medium text-text-primary"
         >
           <option value="all">All Modules</option>
           <option value="auth">Authentication</option>
@@ -1166,10 +1167,10 @@ export function AdminActivityLogsSection({
         </select>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left tabular-nums">
-            <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+            <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
               <tr>
                 <th className="py-3 px-4 font-semibold">Admin & Role</th>
                 <th className="py-3 px-4 font-semibold">Action & Target</th>
@@ -1178,30 +1179,30 @@ export function AdminActivityLogsSection({
                 <th className="py-3 px-4 font-semibold text-right">Timestamp</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFECE2]">
+            <tbody className="divide-y divide-surface-subtle">
               {pageItems.map((log) => (
-                <tr key={log.id} className="hover:bg-[#FAF8F1]/65 align-top">
+                <tr key={log.id} className="hover:bg-bg/65 align-top">
                   <td className="py-3 px-4">
-                    <div className="font-semibold text-xs text-[#252525]">{log.adminName}</div>
-                    <div className="text-[11px] text-[#075C43] uppercase font-medium">
+                    <div className="font-semibold text-xs text-text-primary">{log.adminName}</div>
+                    <div className="text-xs text-primary uppercase font-medium">
                       {log.adminRole}
                     </div>
                   </td>
                   <td className="py-3 px-4">
-                    <div className="font-semibold text-xs text-[#252525] inline-flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5 text-[#C5A04A]" />
+                    <div className="font-semibold text-xs text-text-primary inline-flex items-center gap-1.5">
+                      <Icon icon={History} size="sm" className="text-accent" />
                       <span>{log.action}</span>
                     </div>
                     {log.targetLabel && (
-                      <div className="text-[11px] font-medium text-[#075C43]">
+                      <div className="text-xs font-medium text-primary">
                         Target: {log.targetLabel}
                       </div>
                     )}
-                    <p className="text-xs text-[#5B666B] mt-0.5">{log.details}</p>
+                    <p className="text-xs text-text-secondary mt-0.5">{log.details}</p>
                   </td>
-                  <td className="py-3 px-4 text-xs uppercase text-[#5B666B]">{log.module}</td>
-                  <td className="py-3 px-4 text-xs font-mono text-[#5B666B]">{log.ipAddress}</td>
-                  <td className="py-3 px-4 text-xs text-right text-[#5B666B]">
+                  <td className="py-3 px-4 text-xs uppercase text-text-secondary">{log.module}</td>
+                  <td className="py-3 px-4 text-xs font-mono text-text-secondary">{log.ipAddress}</td>
+                  <td className="py-3 px-4 text-xs text-right text-text-secondary">
                     {formatAdminTimestamp(log.createdAt)}
                   </td>
                 </tr>

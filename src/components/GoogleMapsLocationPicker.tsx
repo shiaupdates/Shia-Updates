@@ -1,3 +1,4 @@
+import { THEME_COLORS } from '../theme/designTokens';
 /// <reference types="google.maps" />
 import {
   createContext,
@@ -26,6 +27,7 @@ import {
 import { BLUEPRINT_LIMITS } from '../types';
 import { useAutocompleteSuggestions } from '../hooks/useAutocompleteSuggestions';
 import { matchNearestIndianCity } from '../utils/formatters';
+import { Icon } from './ui';
 
 export const MapsApiAvailabilityContext = createContext<boolean>(false);
 
@@ -376,10 +378,7 @@ function SdkPoweredLocationControls({
     <div ref={containerRef} className="space-y-2.5">
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
-          <Search
-            className="w-4 h-4 text-[#075B45] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
+          <Icon icon={Search} size="sm" className="text-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
@@ -390,7 +389,7 @@ function SdkPoweredLocationControls({
             }}
             placeholder={placeholder}
             autoComplete="off"
-            className="w-full h-11 pl-10 pr-9 rounded-xl border border-[#BD984B]/50 bg-[#FFFDF8] text-[#263238] text-sm focus:outline-none focus:border-[#075B45] focus:ring-2 focus:ring-[#075B45]/15"
+            className="w-full min-h-12 pl-10 pr-9 rounded-xl border border-accent/50 bg-surface text-text-primary text-base focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
           />
           {searchQuery && (
             <button
@@ -400,9 +399,9 @@ function SdkPoweredLocationControls({
                 resetSession();
               }}
               aria-label="Clear location search"
-              className="w-8 h-8 rounded-lg text-[#4E5B61] hover:text-[#263238] hover:bg-[#F2ECE0] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              className="w-8 h-8 rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-subtle flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <Icon icon={X} size="sm" />
             </button>
           )}
         </div>
@@ -411,12 +410,12 @@ function SdkPoweredLocationControls({
           type="button"
           disabled={locatingGps}
           onClick={handleUseCurrentGps}
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-[#075B45]/45 bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-65 transition-colors shadow-xs"
+          className="min-h-[44px] px-4 py-2 rounded-xl border border-primary/45 bg-primary text-bg hover:bg-primary-hover text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-65 transition-colors shadow-xs"
         >
           {locatingGps ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <Icon icon={Loader2} size="sm" className="animate-spin" />
           ) : (
-            <LocateFixed className="w-4 h-4 text-[#BD984B]" />
+            <Icon icon={LocateFixed} size="sm" className="text-accent" />
           )}
           <span>{locatingGps ? 'Locating...' : 'Auto Locate (GPS)'}</span>
         </button>
@@ -430,10 +429,10 @@ function SdkPoweredLocationControls({
 
       {/* Autocomplete Suggestions List */}
       {dropdownOpen && searchQuery.trim().length >= 2 && isApiLoaded && (
-        <div className="rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] shadow-lg overflow-hidden divide-y divide-[#BD984B]/20 max-h-64 overflow-y-auto">
+        <div className="rounded-xl border border-accent/45 bg-surface shadow-lg overflow-hidden divide-y divide-accent/20 max-h-64 overflow-y-auto">
           {suggestionsLoading && suggestions.length === 0 ? (
-            <div className="px-3.5 py-3 text-xs text-[#4E5B61] flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B45]" />
+            <div className="px-3.5 py-3 text-xs text-text-secondary flex items-center gap-2">
+              <Icon icon={Loader2} size="sm" className="animate-spin text-primary" />
               <span>Searching Google Maps locations...</span>
             </div>
           ) : suggestions.length > 0 ? (
@@ -448,15 +447,15 @@ function SdkPoweredLocationControls({
                   key={prediction.placeId || `suggestion-${idx}`}
                   type="button"
                   onClick={() => void handleSuggestionSelect(suggestion)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 text-left hover:bg-[#FAF7F0] flex items-start gap-2.5 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-left hover:bg-bg flex items-start gap-2.5 transition-colors cursor-pointer"
                 >
-                  <MapPin className="w-4 h-4 text-[#BD984B] shrink-0 mt-0.5" />
+                  <Icon icon={MapPin} size="sm" className="text-accent mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs sm:text-sm font-semibold text-[#263238] truncate">
+                    <div className="text-xs sm:text-sm font-semibold text-text-primary truncate">
                       {mainText}
                     </div>
                     {secondaryText && (
-                      <div className="text-[11px] text-[#4E5B61] truncate mt-0.5">
+                      <div className="text-xs text-text-secondary truncate mt-0.5">
                         {secondaryText}
                       </div>
                     )}
@@ -465,7 +464,7 @@ function SdkPoweredLocationControls({
               );
             })
           ) : !suggestionsLoading ? (
-            <div className="px-3.5 py-2.5 text-xs text-[#4E5B61]">
+            <div className="px-3.5 py-2.5 text-xs text-text-secondary">
               No matching Google Maps places found. Try typing an area, landmark, or city.
             </div>
           ) : null}
@@ -473,7 +472,7 @@ function SdkPoweredLocationControls({
       )}
 
       {attributions.length > 0 && (
-        <div className="text-[11px] text-[#4E5B61]">
+        <div className="text-xs text-text-secondary">
           Location data: {attributions.join(', ')}
         </div>
       )}
@@ -537,16 +536,13 @@ function FallbackLocationControls({
   return (
     <div className="flex flex-col sm:flex-row gap-2">
       <div className="relative flex-1">
-        <Search
-          className="w-4 h-4 text-[#075B45] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          aria-hidden="true"
-        />
+        <Icon icon={Search} size="sm" className="text-primary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#BD984B]/50 bg-[#FFFDF8] text-[#263238] text-sm focus:outline-none focus:border-[#075B45]"
+          className="w-full min-h-12 pl-10 pr-3.5 rounded-xl border border-accent/50 bg-surface text-text-primary text-base focus:outline-none focus:border-primary"
         />
       </div>
 
@@ -554,12 +550,12 @@ function FallbackLocationControls({
         type="button"
         disabled={locatingGps}
         onClick={handleFallbackGps}
-        className="min-h-[44px] px-4 py-2 rounded-xl border border-[#075B45]/45 bg-[#075B45] text-[#FAF7F0] hover:bg-[#054635] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-65 transition-colors"
+        className="min-h-[44px] px-4 py-2 rounded-xl border border-primary/45 bg-primary text-bg hover:bg-primary-hover text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-65 transition-colors"
       >
         {locatingGps ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
+          <Icon icon={Loader2} size="sm" className="animate-spin" />
         ) : (
-          <LocateFixed className="w-4 h-4 text-[#BD984B]" />
+          <Icon icon={LocateFixed} size="sm" className="text-accent" />
         )}
         <span>{locatingGps ? 'Locating...' : 'Auto Locate (GPS)'}</span>
       </button>
@@ -582,7 +578,7 @@ function SdkMapPreview({
   const position = { lat: latitude, lng: longitude };
 
   return (
-    <div className="rounded-xl overflow-hidden border border-[#BD984B]/40 h-44 w-full bg-[#FAF7F0]">
+    <div className="rounded-xl overflow-hidden border border-accent/40 h-44 w-full bg-bg">
       <GoogleMap
         center={position}
         zoom={15}
@@ -594,7 +590,7 @@ function SdkMapPreview({
         style={{ width: '100%', height: '100%' }}
       >
         <AdvancedMarker position={position} title={title}>
-          <Pin background="#075B45" glyphColor="#FAF7F0" borderColor="#BD984B" />
+          <Pin background={THEME_COLORS.emerald} glyphColor={THEME_COLORS.ivory} borderColor={THEME_COLORS.gold} />
         </AdvancedMarker>
       </GoogleMap>
     </div>
@@ -643,15 +639,15 @@ export function GoogleMapsLocationPicker({
     Number.isFinite(longitude);
 
   return (
-    <div className="rounded-2xl border border-[#BD984B]/45 bg-[#FAF7F0] p-4 space-y-3">
+    <div className="rounded-2xl border border-accent/45 bg-bg p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-semibold text-[#075B45] flex items-center gap-1.5">
-          <MapPin className="w-3.5 h-3.5 text-[#BD984B]" />
+        <label className="text-sm font-semibold text-primary flex items-center gap-1.5">
+          <Icon icon={MapPin} size="sm" className="text-accent" />
           <span>{label}</span>
         </label>
         {hasCoords && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#075B45] bg-[#075B45]/10 px-2.5 py-0.5 rounded-full">
-            <CheckCircle2 className="w-3 h-3 text-[#075B45]" />
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+            <Icon icon={CheckCircle2} size="sm" className="text-primary" />
             <span>GPS Pinned</span>
           </span>
         )}
@@ -710,16 +706,16 @@ export function GoogleMapsLocationPicker({
       )}
 
       {/* Auto-fetched City & Selected Address Readout (No Separate City Dropdown) */}
-      <div className="rounded-xl border border-[#BD984B]/35 bg-[#FFFDF8] p-3 space-y-2">
+      <div className="rounded-xl border border-accent/35 bg-surface p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-[#4E5B61] flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-[#263238]">City (Auto-fetched):</span>
+          <div className="text-xs text-text-secondary flex items-center gap-2 flex-wrap">
+            <span className="font-semibold text-text-primary">City (Auto-fetched):</span>
             {city.trim() ? (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#075B45]/10 text-[#075B45] font-semibold">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-primary/10 text-primary font-semibold">
                 {city}
               </span>
             ) : (
-              <span className="text-[#4E5B61]">
+              <span className="text-text-secondary">
                 Search Google Maps or tap Auto Locate (GPS) above
               </span>
             )}
@@ -728,9 +724,9 @@ export function GoogleMapsLocationPicker({
           <button
             type="button"
             onClick={() => setEditingCityManually((prev) => !prev)}
-            className="text-[11px] font-semibold text-[#075B45] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
           >
-            <Pencil className="w-3 h-3" />
+            <Icon icon={Pencil} size="sm" />
             <span>{editingCityManually ? 'Done' : city ? 'Adjust city' : 'Enter manually'}</span>
           </button>
         </div>
@@ -742,13 +738,13 @@ export function GoogleMapsLocationPicker({
             value={city}
             onChange={(e) => onManualCityChange(e.target.value)}
             placeholder="City name (auto-fetched when you select a Google Maps location)"
-            className="w-full h-10 px-3 rounded-xl border border-[#BD984B]/45 bg-[#FAF7F0] text-[#263238] text-xs sm:text-sm focus:outline-none focus:border-[#075B45]"
+            className="w-full min-h-12 px-3 rounded-xl border border-accent/45 bg-bg text-text-primary text-base sm:text-base focus:outline-none focus:border-primary"
           />
         )}
 
         {address && (
-          <p className="text-xs text-[#4E5B61] leading-relaxed">
-            <span className="font-semibold text-[#263238]">Selected Address:</span> {address}
+          <p className="text-xs text-text-secondary leading-relaxed">
+            <span className="font-semibold text-text-primary">Selected Address:</span> {address}
           </p>
         )}
       </div>

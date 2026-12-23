@@ -1,6 +1,13 @@
 import type { LanguageCode } from '../types';
+import {
+  EXTRA_TRANSLATIONS,
+  interpolate,
+  type ExtraTranslationSections,
+} from './extraStrings';
 
-export interface TranslationDictionary {
+export { interpolate };
+
+export interface TranslationDictionary extends ExtraTranslationSections {
   appName: string;
   tagline: string;
   nav: {
@@ -293,9 +300,9 @@ export interface TranslationDictionary {
     dob: string;
     avatar: string;
     textSize: string;
+    textSizeSmall: string;
     textSizeNormal: string;
     textSizeLarge: string;
-    textSizeXLarge: string;
     textSizePreviewTitle: string;
     textSizePreviewBody: string;
     textSizePreviewButton: string;
@@ -362,6 +369,53 @@ export interface TranslationDictionary {
     placement: string;
     submitRequest: string;
     myRequests: string;
+    brandName: string;
+    brandNamePlaceholder: string;
+    brandNameRequiredError: string;
+    tagline: string;
+    taglinePlaceholder: string;
+    bannerImage: string;
+    bannerUploadCta: string;
+    bannerChangeCta: string;
+    bannerHint: string;
+    linkLabel: string;
+    linkOptionalLabel: string;
+    linkOptionalHint: string;
+    noExternalLink: string;
+    previewBanner: string;
+    linkPlaceholder: string;
+    linkHttpsError: string;
+    cityLabel: string;
+    allCities: string;
+    startDate: string;
+    startDateError: string;
+    durationOptionDays: string;
+    contactPhone: string;
+    contactPhonePlaceholder: string;
+    contactPhoneHint: string;
+    contactPhoneError: string;
+    endDate: string;
+    totalPrice: string;
+    priceReadOnlyNote: string;
+    summaryTitle: string;
+    livePreviewTitle: string;
+    livePreviewHint: string;
+    leavingAppTitle: string;
+    leavingAppMessage: string;
+    leavingAppCancel: string;
+    leavingAppContinue: string;
+    statusExpired: string;
+    adminNote: string;
+    rejectionReason: string;
+    paymentStatus: string;
+    paymentReference: string;
+    views: string;
+    clicks: string;
+    priceLabel: string;
+    submittedSuccess: string;
+    submitting: string;
+    noRequestsYet: string;
+    charsRemaining: string;
   };
   admin: {
     title: string;
@@ -460,6 +514,7 @@ export interface TranslationDictionary {
     inactive: string;
     approved: string;
     rejected: string;
+    expired: string;
   };
   location: {
     withinRadius: string;
@@ -540,7 +595,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       viewAll: 'View All',
       getDirections: 'Get Directions',
       addToCalendar: 'Add to Calendar',
-      share: 'Share Event',
+      share: 'Share',
       copyLink: 'Copy Link',
       linkCopied: 'Link Copied!',
       donate: 'Donate',
@@ -807,9 +862,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dob: 'Date of Birth',
       avatar: 'Avatar',
       textSize: 'Text Size',
+      textSizeSmall: 'Small',
       textSizeNormal: 'Normal',
-      textSizeLarge: 'Bada',
-      textSizeXLarge: 'Sabse Bada',
+      textSizeLarge: 'Large',
       textSizePreviewTitle: 'Sample Event Card & Readability Preview',
       textSizePreviewBody: 'Majlis-e-Aza · Tonight 8:30 PM · Imambargah Hall',
       textSizePreviewButton: 'Sample Button',
@@ -856,26 +911,73 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     ads: {
       title: 'Promote Your Business',
-      subtitle: 'Submit a community business banner for Admin review. Approved banners appear in the carousel with a clear Sponsored label.',
-      businessName: 'Business Name',
+      subtitle: 'Submit a square sponsored banner for Admin review. Approved banners appear on Home with a clear Sponsored label.',
+      businessName: 'Brand Name',
       businessCategory: 'Business Category',
       businessCategoryPlaceholder: 'e.g. Halal Catering, Islamic Books, Apparel',
-      contactDetails: 'Contact Phone / Email',
+      contactDetails: 'Contact Phone',
       bannerTitle: 'Banner Headline',
-      bannerSubtitle: 'Short Offer or Description',
-      websiteLink: 'Website or Instagram Link',
-      creativeBanner: 'Creative Banner Photo',
-      uploadBannerCta: 'Upload Creative Banner',
+      bannerSubtitle: 'Tagline',
+      websiteLink: 'Link (HTTPS)',
+      creativeBanner: 'Banner Image (1:1 Square)',
+      uploadBannerCta: 'Upload Banner Image',
       changeBanner: 'Change Banner',
-      requiredDimension: 'Any dimension accepted · Built-in 16:9 crop to 1200 × 675 px · PNG, JPG or WebP',
-      bannerRequiredError: 'Please upload and crop your creative banner photo (1200 × 675 px).',
-      bannerDimensionError: 'Cropped banner must be 16:9 (up to 1200 × 675 px).',
+      requiredDimension: '1:1 square crop (1080 × 1080 px) · WebP under 150 KB',
+      bannerRequiredError: 'Please upload and crop your square banner image (1080 × 1080 px).',
+      bannerDimensionError: 'Banner image must be a 1:1 square (1080 × 1080 px).',
       bannerTypeError: 'Please upload a PNG, JPG, or WebP image file.',
       bannerProcessing: 'Validating & preparing banner...',
-      duration: 'Campaign Duration',
+      duration: 'Duration',
       placement: 'Placement',
       submitRequest: 'Submit for Admin Approval',
-      myRequests: 'Your Advertisement Requests',
+      myRequests: 'Your Promotion Requests',
+      brandName: 'Brand Name',
+      brandNamePlaceholder: 'e.g. Al-Noor Caterers',
+      brandNameRequiredError: 'Brand name is required (max 40 characters).',
+      tagline: 'Tagline (Optional)',
+      taglinePlaceholder: 'Short one-line tagline (max 60 characters)',
+      bannerImage: 'Banner Image',
+      bannerUploadCta: 'Upload 1:1 Square Image',
+      bannerChangeCta: 'Change Image',
+      bannerHint: 'Fixed 1:1 square crop (1080 × 1080 px) · WebP under 150 KB',
+      linkLabel: 'Destination Link (HTTPS)',
+      linkOptionalLabel: 'Website or Social Media Link (Optional)',
+      linkOptionalHint: 'Leave blank to publish without an external link. HTTPS only (website, Instagram, Facebook, or WhatsApp).',
+      noExternalLink: 'No external link',
+      previewBanner: 'Preview',
+      linkPlaceholder: 'https://instagram.com/yourbrand',
+      linkHttpsError: 'Please enter a valid https:// link (website, Instagram, Facebook, or WhatsApp).',
+      cityLabel: 'City',
+      allCities: 'All cities',
+      startDate: 'Start Date',
+      startDateError: 'Start date must be today or later.',
+      durationOptionDays: 'days',
+      contactPhone: 'Contact Phone (Private)',
+      contactPhonePlaceholder: '10-digit mobile number',
+      contactPhoneHint: 'Private — never shown publicly. Only you and Admin can view this number.',
+      contactPhoneError: 'Please enter a valid 10-digit mobile number.',
+      endDate: 'End Date',
+      totalPrice: 'Total Price',
+      priceReadOnlyNote: 'Calculated automatically from duration and city (read-only).',
+      summaryTitle: 'Campaign Summary',
+      livePreviewTitle: 'Live Home Preview',
+      livePreviewHint: 'This is exactly how your banner will appear on Home.',
+      leavingAppTitle: 'You are leaving Shia Updates',
+      leavingAppMessage: 'This sponsored link will open an external website outside Shia Updates.',
+      leavingAppCancel: 'Cancel',
+      leavingAppContinue: 'Open Link',
+      statusExpired: 'Expired',
+      adminNote: 'Admin Note',
+      rejectionReason: 'Rejection Reason',
+      paymentStatus: 'Payment Status',
+      paymentReference: 'Payment Reference',
+      views: 'Views',
+      clicks: 'Clicks',
+      priceLabel: 'Price',
+      submittedSuccess: 'Your business promotion request has been submitted for Admin review.',
+      submitting: 'Submitting...',
+      noRequestsYet: 'You have not submitted any promotion requests yet.',
+      charsRemaining: 'max',
     },
     admin: {
       title: 'Admin Control Panel',
@@ -950,7 +1052,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       selectGenderHint: "Select the deceased person's gender above to enter their name and father's name.",
       genderRequiredError: 'Please select the gender of the deceased person (Male or Female).',
       fullNameLabel: 'Full Name of Deceased Person',
-      fullNamePlaceholder: 'e.g. Marhoom Ali Raza / Marhuma Fatima Zahra',
+      fullNamePlaceholder: 'e.g. Late Ali Raza / Late Fatima Zahra',
       fullNameRequiredError: 'Please enter the full name of the deceased person.',
       fatherNameLabel: "Father's Full Name",
       fatherNamePlaceholder: "Enter father's full name (e.g. Mohammed Hussain)",
@@ -958,7 +1060,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       sonOf: 'Son of',
       daughterOf: 'Daughter of',
       previewLabel: 'Automatic Relationship Preview',
-      conditionalToggleLabel: 'This gathering is for a deceased community member (Marhoom / Marhuma)',
+      conditionalToggleLabel: 'This gathering is for a deceased community member',
       conditionalToggleHint: 'Enable this if the Majlis is held in memory of a specific deceased person to attach their details.',
     },
     statusLabels: {
@@ -974,6 +1076,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       inactive: 'Inactive',
       approved: 'Approved',
       rejected: 'Rejected',
+      expired: 'Expired',
     },
     location: {
       withinRadius: 'Within 72 km of',
@@ -1026,6 +1129,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       isha: 'Isha',
       midnight: 'Midnight',
     },
+    ...EXTRA_TRANSLATIONS.en,
   },
   hi: {
     appName: 'शिया अपडेट्स',
@@ -1320,9 +1424,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dob: 'जन्म तिथि',
       avatar: 'प्रोफ़ाइल फ़ोटो',
       textSize: 'टेक्स्ट का आकार (Text Size)',
-      textSizeNormal: 'सामान्य (Normal)',
-      textSizeLarge: 'बड़ा (Bada)',
-      textSizeXLarge: 'सबसे बड़ा (Sabse Bada)',
+      textSizeSmall: 'छोटा',
+      textSizeNormal: 'सामान्य',
+      textSizeLarge: 'बड़ा',
       textSizePreviewTitle: 'लाइव टेक्स्ट और बटन प्रीव्यू',
       textSizePreviewBody: 'मजलिस-ए-अज़ा · आज रात 8:30 बजे · इमामबाड़ा हॉल',
       textSizePreviewButton: 'सैंपल बटन',
@@ -1369,26 +1473,73 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     ads: {
       title: 'अपने व्यवसाय का प्रचार करें',
-      subtitle: 'एडमिन समीक्षा के लिए बैनर अनुरोध भेजें। स्वीकृत विज्ञापन प्रायोजित लेबल के साथ दिखेंगे।',
-      businessName: 'व्यवसाय का नाम',
+      subtitle: 'एडमिन समीक्षा के लिए 1:1 चौकोर बैनर अनुरोध भेजें। स्वीकृत बैनर होम पर Sponsored लेबल के साथ दिखेंगे।',
+      businessName: 'ब्रांड का नाम',
       businessCategory: 'व्यवसाय श्रेणी',
       businessCategoryPlaceholder: 'उदा. हलाल कैटरिंग, इस्लामिक किताबें, वस्त्र',
-      contactDetails: 'संपर्क फ़ोन / ईमेल',
+      contactDetails: 'संपर्क फ़ोन नंबर',
       bannerTitle: 'बैनर शीर्षक',
-      bannerSubtitle: 'संक्षिप्त विवरण',
-      websiteLink: 'वेबसाइट या इंस्टाग्राम लिंक',
-      creativeBanner: 'क्रिएटिव बैनर फ़ोटो',
-      uploadBannerCta: 'क्रिएटिव बैनर अपलोड करें',
+      bannerSubtitle: 'टैगलाइन',
+      websiteLink: 'लिंक (HTTPS)',
+      creativeBanner: 'बैनर छवि (1:1 चौकोर)',
+      uploadBannerCta: 'बैनर छवि अपलोड करें',
       changeBanner: 'बैनर बदलें',
-      requiredDimension: 'किसी भी आकार की फ़ोटो अपलोड करें · 1200 × 675 px (16:9) में ऑटो क्रॉप · PNG, JPG या WebP',
-      bannerRequiredError: 'कृपया अपना क्रिएटिव बैनर फ़ोटो (1200 × 675 px) अपलोड करें।',
-      bannerDimensionError: 'बैनर छवि 16:9 (1200 × 675 px) अनुपात में होनी चाहिए।',
+      requiredDimension: '1:1 चौकोर क्रॉप (1080 × 1080 px) · WebP (150 KB से कम)',
+      bannerRequiredError: 'कृपया अपनी 1:1 चौकोर बैनर छवि (1080 × 1080 px) अपलोड और क्रॉप करें।',
+      bannerDimensionError: 'बैनर छवि 1:1 चौकोर (1080 × 1080 px) होनी चाहिए।',
       bannerTypeError: 'कृपया PNG, JPG या WebP छवि फ़ाइल अपलोड करें।',
       bannerProcessing: 'बैनर की जांच हो रही है...',
       duration: 'अवधि',
       placement: 'स्थान',
       submitRequest: 'स्वीकृति के लिए भेजें',
       myRequests: 'आपके विज्ञापन अनुरोध',
+      brandName: 'ब्रांड का नाम',
+      brandNamePlaceholder: 'उदा. अल-नूर कैटरर्स',
+      brandNameRequiredError: 'ब्रांड का नाम आवश्यक है (अधिकतम 40 अक्षर)।',
+      tagline: 'टैगलाइन (वैकल्पिक)',
+      taglinePlaceholder: 'एक लाइन की छोटी टैगलाइन (अधिकतम 60 अक्षर)',
+      bannerImage: 'बैनर छवि',
+      bannerUploadCta: '1:1 चौकोर छवि अपलोड करें',
+      bannerChangeCta: 'छवि बदलें',
+      bannerHint: '1:1 चौकोर क्रॉप (1080 × 1080 px) · WebP 150 KB से कम',
+      linkLabel: 'लिंक (HTTPS)',
+      linkOptionalLabel: 'वेबसाइट या सोशल मीडिया लिंक (वैकल्पिक)',
+      linkOptionalHint: 'बिना किसी बाहरी लिंक के प्रकाशित करने के लिए खाली छोड़ें। केवल HTTPS।',
+      noExternalLink: 'कोई बाहरी लिंक नहीं',
+      previewBanner: 'पूर्वावलोकन',
+      linkPlaceholder: 'https://instagram.com/yourbrand',
+      linkHttpsError: 'कृपया मान्य https:// लिंक दर्ज करें (वेबसाइट, इंस्टाग्राम, फेसबुक या व्हाट्सएप)।',
+      cityLabel: 'शहर',
+      allCities: 'सभी शहर',
+      startDate: 'प्रारंभ तिथि',
+      startDateError: 'प्रारंभ तिथि आज या उसके बाद की होनी चाहिए।',
+      durationOptionDays: 'दिन',
+      contactPhone: 'संपर्क फ़ोन (निजी)',
+      contactPhonePlaceholder: '10 अंकों का मोबाइल नंबर',
+      contactPhoneHint: 'निजी — यह सार्वजनिक रूप से नहीं दिखाया जाता। केवल आप और एडमिन इसे देख सकते हैं।',
+      contactPhoneError: 'कृपया 10 अंकों का सही मोबाइल नंबर दर्ज करें।',
+      endDate: 'समाप्ति तिथि',
+      totalPrice: 'कुल शुल्क',
+      priceReadOnlyNote: 'अवधि और शहर के अनुसार स्वतः गणना की गई (केवल पढ़ने के लिए)।',
+      summaryTitle: 'अभियान सारांश',
+      livePreviewTitle: 'होम लाइव प्रीव्यू',
+      livePreviewHint: 'आपका बैनर होम पर ठीक इसी तरह दिखाई देगा।',
+      leavingAppTitle: 'आप Shia Updates से बाहर जा रहे हैं',
+      leavingAppMessage: 'यह प्रायोजित लिंक Shia Updates के बाहर एक बाहरी वेबसाइट खोलेगा।',
+      leavingAppCancel: 'रद्द करें',
+      leavingAppContinue: 'लिंक खोलें',
+      statusExpired: 'समाप्त',
+      adminNote: 'एडमिन नोट',
+      rejectionReason: 'अस्वीकृति कारण',
+      paymentStatus: 'भुगतान स्थिति',
+      paymentReference: 'भुगतान संदर्भ',
+      views: 'व्यूज़',
+      clicks: 'क्लिक्स',
+      priceLabel: 'मूल्य',
+      submittedSuccess: 'आपका बिज़नेस प्रमोशन अनुरोध एडमिन समीक्षा के लिए भेज दिया गया है।',
+      submitting: 'भेजा जा रहा है...',
+      noRequestsYet: 'आपने अभी तक कोई प्रमोशन अनुरोध नहीं भेजा है।',
+      charsRemaining: 'अधिकतम',
     },
     admin: {
       title: 'एडमिन कंट्रोल पैनल',
@@ -1487,6 +1638,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       inactive: 'निष्क्रिय',
       approved: 'स्वीकृत',
       rejected: 'अस्वीकृत',
+      expired: 'समाप्त',
     },
     location: {
       withinRadius: '72 किमी दायरे में:',
@@ -1539,6 +1691,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       isha: 'इशा',
       midnight: 'निस्फ़-ए-शब',
     },
+    ...EXTRA_TRANSLATIONS.hi,
   },
   ur: {
     appName: 'شیعہ اپڈیٹس',
@@ -1833,9 +1986,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dob: 'تاریخِ پیدائش',
       avatar: 'پروفائل تصویر',
       textSize: 'تحریر کا سائز (Text Size)',
-      textSizeNormal: 'عام (Normal)',
-      textSizeLarge: 'بڑا (Bada)',
-      textSizeXLarge: 'سب سے بڑا (Sabse Bada)',
+      textSizeSmall: 'چھوٹا',
+      textSizeNormal: 'درمیانہ',
+      textSizeLarge: 'بڑا',
       textSizePreviewTitle: 'لائیو ٹیکسٹ اور بٹن پریویو',
       textSizePreviewBody: 'مجلسِ عزا · آج رات 8:30 بجے · امام بارگاہ ہال',
       textSizePreviewButton: 'نمونہ بٹن',
@@ -1882,26 +2035,73 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     ads: {
       title: 'اپنے کاروبار کی تشہیر کریں',
-      subtitle: 'ایڈمن کی منظوری کے لیے بینر جمع کرائیں۔ منظور شدہ اشتہارات اسپانسرڈ لیبل کے ساتھ دکھائے جائیں گے۔',
-      businessName: 'کاروبار کا نام',
+      subtitle: 'ایڈمن کی منظوری کے لیے 1:1 مربع بینر جمع کرائیں۔ منظور شدہ بینر ہوم پر Sponsored لیبل کے ساتھ دکھائے جائیں گے۔',
+      businessName: 'برانڈ کا نام',
       businessCategory: 'کاروبار کی قسم',
       businessCategoryPlaceholder: 'مثلاً حلال کیٹرنگ، اسلامی کتب، ملبوسات',
-      contactDetails: 'رابطہ فون / ای میل',
+      contactDetails: 'رابطہ فون نمبر',
       bannerTitle: 'بینر کا عنوان',
-      bannerSubtitle: 'مختصر تفصیل',
-      websiteLink: 'ویب سائٹ یا انسٹاگرام لنک',
-      creativeBanner: 'کریئیٹو بینر تصویر',
-      uploadBannerCta: 'کریئیٹو بینر اپلوڈ کریں',
+      bannerSubtitle: 'ٹیگ لائن',
+      websiteLink: 'لنک (HTTPS)',
+      creativeBanner: 'بینر تصویر (1:1 مربع)',
+      uploadBannerCta: 'بینر تصویر اپلوڈ کریں',
       changeBanner: 'بینر تبدیل کریں',
-      requiredDimension: 'کسی بھی سائز کی تصویر اپلوڈ کریں · 1200 × 675 px (16:9) میں کراپ کریں · PNG، JPG یا WebP',
-      bannerRequiredError: 'براہ کرم اپنی کریئیٹو بینر تصویر (1200 × 675 px) اپلوڈ کریں۔',
-      bannerDimensionError: 'بینر تصویر 16:9 (1200 × 675 px) تناسب میں ہونی چاہیے۔',
+      requiredDimension: '1:1 مربع کراپ (1080 × 1080 px) · WebP 150 KB سے کم',
+      bannerRequiredError: 'براہ کرم اپنی 1:1 مربع بینر تصویر (1080 × 1080 px) اپلوڈ اور کراپ کریں۔',
+      bannerDimensionError: 'بینر تصویر 1:1 مربع (1080 × 1080 px) ہونی چاہیے۔',
       bannerTypeError: 'براہ کرم PNG، JPG یا WebP تصویر کی فائل اپلوڈ کریں۔',
       bannerProcessing: 'بینر کی جانچ ہو رہی ہے...',
       duration: 'مدت',
       placement: 'مقام',
       submitRequest: 'منظوری کے لیے بھیجیں',
       myRequests: 'آپ کی اشتہاری درخواستیں',
+      brandName: 'برانڈ کا نام',
+      brandNamePlaceholder: 'مثلاً النور کیٹررز',
+      brandNameRequiredError: 'برانڈ کا نام لازمی ہے (زیادہ سے زیادہ 40 حروف)۔',
+      tagline: 'ٹیگ لائن (اختیاری)',
+      taglinePlaceholder: 'ایک سطر کی مختصر ٹیگ لائن (زیادہ سے زیادہ 60 حروف)',
+      bannerImage: 'بینر تصویر',
+      bannerUploadCta: '1:1 مربع تصویر اپلوڈ کریں',
+      bannerChangeCta: 'تصویر تبدیل کریں',
+      bannerHint: '1:1 مربع کراپ (1080 × 1080 px) · WebP 150 KB سے کم',
+      linkLabel: 'لنک (HTTPS)',
+      linkOptionalLabel: 'ویب سائٹ یا سوشل میڈیا لنک (اختیاری)',
+      linkOptionalHint: 'بغیر کسی بیرونی لنک کے شائع کرنے کے لیے خالی چھوڑیں۔ صرف HTTPS۔',
+      noExternalLink: 'کوئی بیرونی لنک نہیں',
+      previewBanner: 'پیش نظارہ',
+      linkPlaceholder: 'https://instagram.com/yourbrand',
+      linkHttpsError: 'براہ کرم درست https:// لنک درج کریں (ویب سائٹ، انسٹاگرام، فیس بک یا واٹس ایپ)۔',
+      cityLabel: 'شہر',
+      allCities: 'تمام شہر',
+      startDate: 'آغاز کی تاریخ',
+      startDateError: 'آغاز کی تاریخ آج یا اس کے بعد ہونی چاہیے۔',
+      durationOptionDays: 'دن',
+      contactPhone: 'رابطہ فون (نجی)',
+      contactPhonePlaceholder: '10 ہندسوں کا موبائل نمبر',
+      contactPhoneHint: 'نجی — عوامی طور پر ظاہر نہیں کیا جاتا۔ صرف آپ اور ایڈمن دیکھ سکتے ہیں۔',
+      contactPhoneError: 'براہ کرم درست 10 ہندسوں کا موبائل نمبر درج کریں۔',
+      endDate: 'اختتامی تاریخ',
+      totalPrice: 'کل قیمت',
+      priceReadOnlyNote: 'مدت اور شہر کے مطابق خودکار حساب شدہ (صرف مطالعہ کے لیے)۔',
+      summaryTitle: 'مہم کا خلاصہ',
+      livePreviewTitle: 'ہوم لائیو پیش نظارہ',
+      livePreviewHint: 'آپ کا بینر ہوم پر بالکل اسی طرح نظر آئے گا۔',
+      leavingAppTitle: 'آپ Shia Updates سے باہر جا رہے ہیں',
+      leavingAppMessage: 'یہ اسپانسرڈ لنک Shia Updates کے باہر ایک بیرونی ویب سائٹ کھولے گا۔',
+      leavingAppCancel: 'منسوخ کریں',
+      leavingAppContinue: 'لنک کھولیں',
+      statusExpired: 'مدت ختم',
+      adminNote: 'ایڈمن نوٹ',
+      rejectionReason: 'مسترد کرنے کی وجہ',
+      paymentStatus: 'ادائیگی کی کیفیت',
+      paymentReference: 'ادائیگی کا حوالہ',
+      views: 'ویوز',
+      clicks: 'کلکس',
+      priceLabel: 'قیمت',
+      submittedSuccess: 'آپ کی پروموشن درخواست ایڈمن کے جائزے کے لیے جمع ہو گئی ہے۔',
+      submitting: 'جمع ہو رہا ہے...',
+      noRequestsYet: 'آپ نے ابھی تک کوئی پروموشن درخواست جمع نہیں کرائی۔',
+      charsRemaining: 'زیادہ سے زیادہ',
     },
     admin: {
       title: 'ایڈمن کنٹرول پینل',
@@ -2000,6 +2200,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       inactive: 'غیر فعال',
       approved: 'منظور شدہ',
       rejected: 'مسترد',
+      expired: 'مدت ختم',
     },
     location: {
       withinRadius: '72 کلومیٹر کے دائرے میں:',
@@ -2052,6 +2253,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       isha: 'عشاء',
       midnight: 'نصفِ شب',
     },
+    ...EXTRA_TRANSLATIONS.ur,
   },
   hinglish: {
     appName: 'Shia Updates',
@@ -2346,9 +2548,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       dob: 'Date of Birth',
       avatar: 'Profile Photo',
       textSize: 'Text Size',
+      textSizeSmall: 'Chhota',
       textSizeNormal: 'Normal',
       textSizeLarge: 'Bada',
-      textSizeXLarge: 'Sabse Bada',
       textSizePreviewTitle: 'Sample Event Card Preview',
       textSizePreviewBody: 'Majlis-e-Aza · Aaj Raat 8:30 PM · Imambargah Hall',
       textSizePreviewButton: 'Sample Button',
@@ -2395,26 +2597,73 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     ads: {
       title: 'Apna Business Promote Karein',
-      subtitle: 'Admin approval ke liye apna business banner submit karein. Approval ke baad yeh Sponsored label ke sath dikhega.',
-      businessName: 'Business ka Naam',
+      subtitle: 'Admin approval ke liye 1:1 square banner submit karein. Approval ke baad yeh Home par Sponsored label ke sath dikhega.',
+      businessName: 'Brand ka Naam',
       businessCategory: 'Business Category',
       businessCategoryPlaceholder: 'jaise Halal Catering, Islamic Books, Apparel',
-      contactDetails: 'Contact Phone / Email',
+      contactDetails: 'Contact Phone',
       bannerTitle: 'Banner Headline',
-      bannerSubtitle: 'Chhota Offer ya Tafseel',
-      websiteLink: 'Website ya Instagram Link',
-      creativeBanner: 'Banner Photo',
-      uploadBannerCta: 'Banner Upload Karein',
+      bannerSubtitle: 'Tagline',
+      websiteLink: 'Link (HTTPS)',
+      creativeBanner: 'Banner Image (1:1 Square)',
+      uploadBannerCta: 'Banner Image Upload Karein',
       changeBanner: 'Banner Badlein',
-      requiredDimension: '16:9 crop (1200 × 675 px) · PNG, JPG ya WebP',
-      bannerRequiredError: 'Kripya apna banner photo upload aur crop karein.',
-      bannerDimensionError: 'Banner 16:9 ratio mein hona chahiye.',
+      requiredDimension: '1:1 square crop (1080 × 1080 px) · WebP 150 KB se kam',
+      bannerRequiredError: 'Kripya apna 1:1 square banner image (1080 × 1080 px) upload aur crop karein.',
+      bannerDimensionError: 'Banner 1:1 square (1080 × 1080 px) hona chahiye.',
       bannerTypeError: 'Kripya PNG, JPG ya WebP image upload karein.',
       bannerProcessing: 'Banner check aur process ho raha hai...',
-      duration: 'Campaign Muddat',
+      duration: 'Muddat',
       placement: 'Jagah',
       submitRequest: 'Admin Approval ke Liye Bhejein',
-      myRequests: 'Aapki Ad Requests',
+      myRequests: 'Aapki Promotion Requests',
+      brandName: 'Brand ka Naam',
+      brandNamePlaceholder: 'jaise Al-Noor Caterers',
+      brandNameRequiredError: 'Brand ka naam zaroori hai (max 40 chars).',
+      tagline: 'Tagline (Optional)',
+      taglinePlaceholder: 'Ek line ki chhoti tagline (max 60 chars)',
+      bannerImage: 'Banner Image',
+      bannerUploadCta: '1:1 Square Image Upload Karein',
+      bannerChangeCta: 'Image Badlein',
+      bannerHint: 'Fixed 1:1 square crop (1080 × 1080 px) · WebP 150 KB se kam',
+      linkLabel: 'Link (HTTPS)',
+      linkOptionalLabel: 'Website ya Social Media Link (Optional)',
+      linkOptionalHint: 'Bina external link publish karne ke liye khali chhod dein. Sirf HTTPS.',
+      noExternalLink: 'Koi external link nahi',
+      previewBanner: 'Preview',
+      linkPlaceholder: 'https://instagram.com/yourbrand',
+      linkHttpsError: 'Kripya sahi https:// link darj karein (website, Instagram, Facebook ya WhatsApp).',
+      cityLabel: 'Shehar',
+      allCities: 'All cities',
+      startDate: 'Start Date',
+      startDateError: 'Start date aaj ya uske baad ki honi chahiye.',
+      durationOptionDays: 'din',
+      contactPhone: 'Contact Phone (Private)',
+      contactPhonePlaceholder: '10-digit mobile number',
+      contactPhoneHint: 'Private — public ko kabhi nahi dikhega. Sirf aap aur Admin dekh sakte hain.',
+      contactPhoneError: 'Kripya sahi 10-digit mobile number darj karein.',
+      endDate: 'End Date',
+      totalPrice: 'Kul Price',
+      priceReadOnlyNote: 'Muddat aur shehar ke hisaab se calculate kiya gaya (read-only).',
+      summaryTitle: 'Campaign Summary',
+      livePreviewTitle: 'Live Home Preview',
+      livePreviewHint: 'Aapka banner Home par bilkul aisa hi dikhega.',
+      leavingAppTitle: 'You are leaving Shia Updates',
+      leavingAppMessage: 'Yeh sponsored link Shia Updates ke bahar ek external website kholega.',
+      leavingAppCancel: 'Cancel',
+      leavingAppContinue: 'Open Link',
+      statusExpired: 'Expired',
+      adminNote: 'Admin Note',
+      rejectionReason: 'Rejection Reason',
+      paymentStatus: 'Payment Status',
+      paymentReference: 'Payment Reference',
+      views: 'Views',
+      clicks: 'Clicks',
+      priceLabel: 'Price',
+      submittedSuccess: 'Aapki business promotion request Admin review ke liye submit ho gayi hai.',
+      submitting: 'Submit ho raha hai...',
+      noRequestsYet: 'Aapne abhi tak koi promotion request submit nahi ki hai.',
+      charsRemaining: 'max',
     },
     admin: {
       title: 'Admin Control Panel',
@@ -2513,6 +2762,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       inactive: 'Inactive',
       approved: 'Approved',
       rejected: 'Rejected',
+      expired: 'Expired',
     },
     location: {
       withinRadius: 'Daire mein:',
@@ -2564,5 +2814,13 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       isha: 'Isha',
       midnight: 'Nisf-e-Shab',
     },
+    ...EXTRA_TRANSLATIONS.hinglish,
   },
 };
+
+export function getTranslations(lang?: LanguageCode): TranslationDictionary {
+  if (lang && lang in TRANSLATIONS) {
+    return TRANSLATIONS[lang];
+  }
+  return TRANSLATIONS.en;
+}

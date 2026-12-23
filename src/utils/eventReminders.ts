@@ -2,7 +2,9 @@ import type {
   AttendanceStatus,
   CommunityEvent,
   CommunityNotification,
+  LanguageCode,
 } from '../types';
+import { getTranslations, interpolate } from '../i18n/translations';
 import { formatTime12h } from './formatters';
 import { parseFuneralDateTimeIstMs } from './inteqalExpiry';
 
@@ -213,9 +215,11 @@ export function getScheduledRemindersCount(): number {
 
 export function evaluateDueEventReminders(
   enabled: boolean,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  lang: LanguageCode = 'en'
 ): CommunityNotification[] {
   if (!enabled) return [];
+  const t = getTranslations(lang);
   const map = loadScheduledReminders();
   const dueNotifications: CommunityNotification[] = [];
   let changed = false;
@@ -228,10 +232,10 @@ export function evaluateDueEventReminders(
       const minutesLeft = Math.max(0, Math.round((rec.startMs - nowMs) / 60_000));
       const timingPhrase =
         minutesLeft >= 60
-          ? 'lagbhag 2 ghante mein shuru hoga'
+          ? t.commonMisc.reminderInTwoHours
           : minutesLeft > 5
-          ? `${minutesLeft} minute mein shuru hoga`
-          : 'abhi shuru hone wala hai';
+          ? interpolate(t.commonMisc.reminderInMinutes, { minutes: minutesLeft })
+          : t.commonMisc.reminderStartingSoon;
 
       const message = `${rec.title} ${timingPhrase}${timeLabel ? ` (${timeLabel})` : ''}${
         place ? ` · ${place}` : ''

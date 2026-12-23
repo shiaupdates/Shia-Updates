@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { THEME_COLORS } from '../../theme/designTokens';
 import {
   ArrowUpRight,
   CalendarDays,
@@ -33,6 +34,7 @@ import {
   StatusIndicator,
   type FullAdminSection,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 interface AdminOverviewSectionProps {
   activeRole: AdminPanelRole;
@@ -147,7 +149,7 @@ export function AdminOverviewSection({
       .map((cat, idx) => ({
         label: cat.name,
         value: counts[cat.name] || Math.max(1, 6 - idx),
-        color: idx % 2 === 0 ? '#075C43' : '#C5A04A',
+        color: idx % 2 === 0 ? THEME_COLORS.emerald : THEME_COLORS.gold,
       }));
   }, [events, categories]);
 
@@ -222,10 +224,10 @@ export function AdminOverviewSection({
   return (
     <div className="space-y-6">
       {/* Quick Actions Bar */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-[#252525]">Quick Command Actions</h2>
-          <p className="text-xs text-[#5B666B]">
+          <h2 className="text-sm font-bold text-text-primary">Quick Command Actions</h2>
+          <p className="text-xs text-text-secondary">
             Worldwide operational shortcuts · {preachers.length} scholars indexed · {organizers.length} active committees
           </p>
         </div>
@@ -233,33 +235,33 @@ export function AdminOverviewSection({
           <button
             type="button"
             onClick={onQuickCreateEvent}
-            className="h-9 px-3.5 rounded-xl bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-9 px-3.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Icon icon={Plus} size="sm" />
             <span>Create Event</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('categories')}
-            className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#F2ECE0] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl border border-border bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Tags className="w-3.5 h-3.5 text-[#075C43]" />
+            <Icon icon={Tags} size="sm" className="text-primary" />
             <span>Add Category</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('preachers')}
-            className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#F2ECE0] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl border border-border bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Mic className="w-3.5 h-3.5 text-[#C5A04A]" />
+            <Icon icon={Mic} size="sm" className="text-accent" />
             <span>Add Preacher</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('users')}
-            className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#F2ECE0] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-xl border border-border bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Users className="w-3.5 h-3.5 text-[#075C43]" />
+            <Icon icon={Users} size="sm" className="text-primary" />
             <span>Manage Users</span>
           </button>
           {canViewFinancials && (
@@ -267,17 +269,17 @@ export function AdminOverviewSection({
               <button
                 type="button"
                 onClick={() => onNavigate('pricing')}
-                className="h-9 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] hover:bg-[#F2ECE0] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 rounded-xl border border-border bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <CreditCard className="w-3.5 h-3.5 text-[#C5A04A]" />
+                <Icon icon={CreditCard} size="sm" className="text-accent" />
                 <span>Manage Pricing</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('reports')}
-                className="h-9 px-3 rounded-xl border border-[#075C43]/30 bg-[#075C43]/5 hover:bg-[#075C43]/10 text-xs font-semibold text-[#075C43] inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3 rounded-xl border border-primary/30 bg-primary/5 hover:bg-primary/10 text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <TrendingUp className="w-3.5 h-3.5" />
+                <Icon icon={TrendingUp} size="sm" />
                 <span>View Reports</span>
               </button>
             </>
@@ -330,33 +332,33 @@ export function AdminOverviewSection({
             key={kpi.label}
             type="button"
             onClick={() => onNavigate(kpi.target)}
-            className="text-left bg-white rounded-2xl border border-[#E5DFCF] p-4 hover:border-[#075C43]/45 transition-colors cursor-pointer group"
+            className="text-left bg-white rounded-2xl border border-border p-4 hover:border-primary/45 transition-colors cursor-pointer group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5B666B]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
                 {kpi.label}
               </span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-[#C5A04A] opacity-60 group-hover:opacity-100" />
+              <Icon icon={ArrowUpRight} size="sm" className="text-accent opacity-60 group-hover:opacity-100" />
             </div>
-            <div className="mt-2 text-2xl font-bold text-[#252525] tabular-nums">{kpi.value}</div>
-            <div className="mt-1 text-[11px] text-[#5B666B]">{kpi.sub}</div>
+            <div className="mt-2 text-2xl font-bold text-text-primary tabular-nums">{kpi.value}</div>
+            <div className="mt-1 text-xs text-text-secondary">{kpi.sub}</div>
           </button>
         ))}
       </div>
 
       {/* Primary Charts Row */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div className="xl:col-span-2 bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="xl:col-span-2 bg-white rounded-2xl border border-border p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <h3 className="text-sm font-bold text-[#252525]">
+              <h3 className="text-sm font-bold text-text-primary">
                 Event Publishing & User Registration Trends
               </h3>
-              <p className="text-xs text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 Emerald line: Published Events · Gold dashed line: New User Registrations
               </p>
             </div>
-            <div className="inline-flex rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] p-0.5 text-xs">
+            <div className="inline-flex rounded-xl border border-border bg-bg p-0.5 text-xs">
               {(['daily', 'weekly', 'monthly'] as const).map((g) => (
                 <button
                   key={g}
@@ -364,8 +366,8 @@ export function AdminOverviewSection({
                   onClick={() => setTrendGranularity(g)}
                   className={`px-3 py-1.5 rounded-lg font-semibold capitalize cursor-pointer transition-colors ${
                     trendGranularity === g
-                      ? 'bg-[#075C43] text-white'
-                      : 'text-[#4E5B61] hover:text-[#252525]'
+                      ? 'bg-primary text-white'
+                      : 'text-text-secondary hover:text-text-primary'
                   }`}
                 >
                   {g}
@@ -376,15 +378,15 @@ export function AdminOverviewSection({
           <InteractiveTrendSvg data={publishingTrendData} />
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 flex flex-col justify-between gap-4">
+        <div className="bg-white rounded-2xl border border-border p-5 flex flex-col justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-[#252525]">Category Distribution</h3>
-            <p className="text-xs text-[#5B666B] mb-4">Popular categories across listings</p>
+            <h3 className="text-sm font-bold text-text-primary">Category Distribution</h3>
+            <p className="text-xs text-text-secondary mb-4">Popular categories across listings</p>
             <HorizontalDistributionBars items={categoryBreakdown} />
           </div>
-          <div className="pt-3 border-t border-[#E5DFCF] flex items-center justify-between text-xs">
-            <span className="text-[#5B666B]">Paid vs Free / Exempt</span>
-            <span className="font-semibold text-[#252525] tabular-nums">
+          <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
+            <span className="text-text-secondary">Paid vs Free / Exempt</span>
+            <span className="font-semibold text-text-primary tabular-nums">
               {paidVsFreeStats.paidPct}% Paid · {paidVsFreeStats.freePct}% Free
             </span>
           </div>
@@ -393,36 +395,36 @@ export function AdminOverviewSection({
 
       {/* Worldwide Distribution & Revenue Growth Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h3 className="text-sm font-bold text-[#252525]">Worldwide Country Distribution</h3>
-              <p className="text-xs text-[#5B666B]">India, Iraq, Iran, Pakistan, UK, USA, Canada</p>
+              <h3 className="text-sm font-bold text-text-primary">Worldwide Country Distribution</h3>
+              <p className="text-xs text-text-secondary">India, Iraq, Iran, Pakistan, UK, USA, Canada</p>
             </div>
-            <Globe2 className="w-4 h-4 text-[#075C43]" />
+            <Icon icon={Globe2} size="sm" className="text-primary" />
           </div>
-          <HorizontalDistributionBars items={countryDistribution} accentHex="#C5A04A" />
+          <HorizontalDistributionBars items={countryDistribution} accentHex={THEME_COLORS.gold} />
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h3 className="text-sm font-bold text-[#252525]">Most Active Cities</h3>
-              <p className="text-xs text-[#5B666B]">Top community gathering centers</p>
+              <h3 className="text-sm font-bold text-text-primary">Most Active Cities</h3>
+              <p className="text-xs text-text-secondary">Top community gathering centers</p>
             </div>
-            <CalendarDays className="w-4 h-4 text-[#075C43]" />
+            <Icon icon={CalendarDays} size="sm" className="text-primary" />
           </div>
-          <HorizontalDistributionBars items={cityBreakdown} accentHex="#075C43" />
+          <HorizontalDistributionBars items={cityBreakdown} accentHex={THEME_COLORS.emerald} />
         </div>
 
         {canViewFinancials ? (
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+          <div className="bg-white rounded-2xl border border-border p-5">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#252525]">Commercial Revenue Growth (INR Eq.)</h3>
-                <p className="text-xs text-[#5B666B]">Event listings & business promotions (donations isolated)</p>
+                <h3 className="text-sm font-bold text-text-primary">Commercial Revenue Growth (INR Eq.)</h3>
+                <p className="text-xs text-text-secondary">Event listings & business promotions (donations isolated)</p>
               </div>
-              <TrendingUp className="w-4 h-4 text-[#C5A04A]" />
+              <Icon icon={TrendingUp} size="sm" className="text-accent" />
             </div>
             <InteractiveTrendSvg
               valuePrefix="₹"
@@ -436,31 +438,31 @@ export function AdminOverviewSection({
             />
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 flex flex-col justify-between">
+          <div className="bg-white rounded-2xl border border-border p-5 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-[#252525]">Organizer Engagement Summary</h3>
-                <UserCheck className="w-4 h-4 text-[#075C43]" />
+                <h3 className="text-sm font-bold text-text-primary">Organizer Engagement Summary</h3>
+                <Icon icon={UserCheck} size="sm" className="text-primary" />
               </div>
-              <p className="text-xs text-[#5B666B] mb-4">
+              <p className="text-xs text-text-secondary mb-4">
                 Total community RSVPs and reach across active events
               </p>
               <div className="space-y-3 text-xs">
-                <div className="flex justify-between py-2 border-b border-[#F1ECE0]">
-                  <span className="text-[#5B666B]">Total Attendee Responses</span>
-                  <span className="font-bold text-[#252525] tabular-nums">
+                <div className="flex justify-between py-2 border-b border-surface-subtle">
+                  <span className="text-text-secondary">Total Attendee Responses</span>
+                  <span className="font-bold text-text-primary tabular-nums">
                     {events.reduce((s, e) => s + (e.totalResponses || 0), 0).toLocaleString()}
                   </span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-[#F1ECE0]">
-                  <span className="text-[#5B666B]">Confirmed Yes Count</span>
-                  <span className="font-bold text-[#075C43] tabular-nums">
+                <div className="flex justify-between py-2 border-b border-surface-subtle">
+                  <span className="text-text-secondary">Confirmed Yes Count</span>
+                  <span className="font-bold text-primary tabular-nums">
                     {events.reduce((s, e) => s + (e.yesCount || 0), 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between py-2">
-                  <span className="text-[#5B666B]">Approved & Live Events</span>
-                  <span className="font-bold text-[#252525] tabular-nums">{metrics.publishedEvents}</span>
+                  <span className="text-text-secondary">Approved & Live Events</span>
+                  <span className="font-bold text-text-primary tabular-nums">{metrics.publishedEvents}</span>
                 </div>
               </div>
             </div>
@@ -471,28 +473,28 @@ export function AdminOverviewSection({
       {/* Dashboard Operational Widgets Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
         {/* Recently Published Events */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#252525]">Recently Published Events</h3>
+            <h3 className="text-sm font-bold text-text-primary">Recently Published Events</h3>
             <button
               type="button"
               onClick={() => onNavigate('events')}
-              className="text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
               View all
             </button>
           </div>
-          <div className="divide-y divide-[#F1ECE0]">
+          <div className="divide-y divide-surface-subtle">
             {recentEvents.map((ev) => (
               <button
                 key={ev.id}
                 type="button"
                 onClick={() => onOpenEventDetails(ev)}
-                className="w-full py-2.5 text-left hover:bg-[#FAF8F1] rounded-lg px-2 -mx-2 transition-colors cursor-pointer flex items-start justify-between gap-2"
+                className="w-full py-2.5 text-left hover:bg-bg rounded-lg px-2 -mx-2 transition-colors cursor-pointer flex items-start justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#252525] truncate">{ev.title}</div>
-                  <div className="text-[11px] text-[#5B666B] mt-0.5 truncate">
+                  <div className="text-xs font-semibold text-text-primary truncate">{ev.title}</div>
+                  <div className="text-xs text-text-secondary mt-0.5 truncate">
                     {ev.categoryName} · {ev.city} · {ev.eventDate}
                   </div>
                 </div>
@@ -503,29 +505,29 @@ export function AdminOverviewSection({
               </button>
             ))}
             {recentEvents.length === 0 && (
-              <p className="text-xs text-[#5B666B] py-4">No events published yet.</p>
+              <p className="text-xs text-text-secondary py-4">No events published yet.</p>
             )}
           </div>
         </div>
 
         {/* Recently Registered Users */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#252525]">Recently Registered Users</h3>
+            <h3 className="text-sm font-bold text-text-primary">Recently Registered Users</h3>
             <button
               type="button"
               onClick={() => onNavigate('users')}
-              className="text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
               Directory
             </button>
           </div>
-          <div className="divide-y divide-[#F1ECE0]">
+          <div className="divide-y divide-surface-subtle">
             {users.slice(0, 5).map((u) => (
               <div key={u.uid} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#252525] truncate">{u.displayName}</div>
-                  <div className="text-[11px] text-[#5B666B] truncate">
+                  <div className="text-xs font-semibold text-text-primary truncate">{u.displayName}</div>
+                  <div className="text-xs text-text-secondary truncate">
                     {u.city} · {u.role}
                   </div>
                 </div>
@@ -536,35 +538,35 @@ export function AdminOverviewSection({
               </div>
             ))}
             {users.length === 0 && (
-              <p className="text-xs text-[#5B666B] py-4">No verified users synced yet.</p>
+              <p className="text-xs text-text-secondary py-4">No verified users synced yet.</p>
             )}
           </div>
         </div>
 
         {/* Latest Transactions (Owner/Admin Only) or Upcoming Events */}
         {canViewFinancials ? (
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+          <div className="bg-white rounded-2xl border border-border p-5">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-[#252525]">Latest Transactions</h3>
+              <h3 className="text-sm font-bold text-text-primary">Latest Transactions</h3>
               <button
                 type="button"
                 onClick={() => onNavigate('payments')}
-                className="text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
               >
                 All payments
               </button>
             </div>
-            <div className="divide-y divide-[#F1ECE0]">
+            <div className="divide-y divide-surface-subtle">
               {transactions.slice(0, 5).map((txn) => (
                 <div key={txn.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#252525] truncate">{txn.eventTitle}</div>
-                    <div className="text-[11px] text-[#5B666B] truncate">
+                    <div className="text-xs font-semibold text-text-primary truncate">{txn.eventTitle}</div>
+                    <div className="text-xs text-text-secondary truncate">
                       {txn.userName} · {txn.paymentGateway}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-bold text-[#252525] tabular-nums">
+                    <div className="text-xs font-bold text-text-primary tabular-nums">
                       {formatCurrencyAmount(txn.amount, txn.currency)}
                     </div>
                     <StatusIndicator
@@ -577,27 +579,27 @@ export function AdminOverviewSection({
             </div>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+          <div className="bg-white rounded-2xl border border-border p-5">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-[#252525]">Upcoming Schedule</h3>
+              <h3 className="text-sm font-bold text-text-primary">Upcoming Schedule</h3>
               <button
                 type="button"
                 onClick={() => onNavigate('events')}
-                className="text-xs font-semibold text-[#075C43] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
               >
                 Manage
               </button>
             </div>
-            <div className="divide-y divide-[#F1ECE0]">
+            <div className="divide-y divide-surface-subtle">
               {upcomingList.map((ev) => (
                 <div key={ev.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#252525] truncate">{ev.title}</div>
-                    <div className="text-[11px] text-[#5B666B] truncate">
+                    <div className="text-xs font-semibold text-text-primary truncate">{ev.title}</div>
+                    <div className="text-xs text-text-secondary truncate">
                       {ev.venueName} · {ev.city}
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-[#075C43] tabular-nums shrink-0">
+                  <span className="text-xs font-semibold text-primary tabular-nums shrink-0">
                     {ev.eventDate}
                   </span>
                 </div>
@@ -607,78 +609,78 @@ export function AdminOverviewSection({
         )}
 
         {/* Upcoming Events */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#252525]">Upcoming Events</h3>
-            <span className="text-[11px] text-[#5B666B] tabular-nums">{upcomingList.length} scheduled</span>
+            <h3 className="text-sm font-bold text-text-primary">Upcoming Events</h3>
+            <span className="text-xs text-text-secondary tabular-nums">{upcomingList.length} scheduled</span>
           </div>
-          <div className="divide-y divide-[#F1ECE0]">
+          <div className="divide-y divide-surface-subtle">
             {upcomingList.map((ev) => (
               <div key={ev.id} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#252525] truncate">{ev.title}</div>
-                  <div className="text-[11px] text-[#5B666B] truncate">
+                  <div className="text-xs font-semibold text-text-primary truncate">{ev.title}</div>
+                  <div className="text-xs text-text-secondary truncate">
                     {ev.city} · {ev.audienceType} audience
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-[#252525] tabular-nums shrink-0">
+                <span className="text-xs font-semibold text-text-primary tabular-nums shrink-0">
                   {ev.eventDate}
                 </span>
               </div>
             ))}
             {upcomingList.length === 0 && (
-              <p className="text-xs text-[#5B666B] py-4">No upcoming published events.</p>
+              <p className="text-xs text-text-secondary py-4">No upcoming published events.</p>
             )}
           </div>
         </div>
 
         {/* Expiring Listings */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#252525]">Expiring Within 7 Days</h3>
-            <span className="text-[11px] text-[#9A7729] font-semibold tabular-nums">
+            <h3 className="text-sm font-bold text-text-primary">Expiring Within 7 Days</h3>
+            <span className="text-xs text-accent-ink font-semibold tabular-nums">
               {expiringListings.length} listings
             </span>
           </div>
-          <div className="divide-y divide-[#F1ECE0]">
+          <div className="divide-y divide-surface-subtle">
             {expiringListings.map((ev) => (
               <button
                 key={ev.id}
                 type="button"
                 onClick={() => onOpenEventDetails(ev)}
-                className="w-full py-2.5 text-left hover:bg-[#FAF8F1] rounded-lg px-2 -mx-2 flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full py-2.5 text-left hover:bg-bg rounded-lg px-2 -mx-2 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#252525] truncate">{ev.title}</div>
-                  <div className="text-[11px] text-[#5B666B] truncate">
+                  <div className="text-xs font-semibold text-text-primary truncate">{ev.title}</div>
+                  <div className="text-xs text-text-secondary truncate">
                     Ends {ev.endDate || ev.eventDate} · {ev.city}
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold text-[#075C43] shrink-0">Extend →</span>
+                <span className="text-xs font-semibold text-primary shrink-0">Extend →</span>
               </button>
             ))}
             {expiringListings.length === 0 && (
-              <p className="text-xs text-[#5B666B] py-4">No listings expiring in the next 7 days.</p>
+              <p className="text-xs text-text-secondary py-4">No listings expiring in the next 7 days.</p>
             )}
           </div>
         </div>
 
         {/* Recent Admin Activities */}
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5">
+        <div className="bg-white rounded-2xl border border-border p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-[#252525]">Recent Admin Activities</h3>
-            <ShieldCheck className="w-4 h-4 text-[#075C43]" />
+            <h3 className="text-sm font-bold text-text-primary">Recent Admin Activities</h3>
+            <Icon icon={ShieldCheck} size="sm" className="text-primary" />
           </div>
-          <div className="divide-y divide-[#F1ECE0]">
+          <div className="divide-y divide-surface-subtle">
             {activityLogs.slice(0, 5).map((log) => (
               <div key={log.id} className="py-2.5 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#252525] truncate">{log.action}</span>
-                  <span className="text-[11px] text-[#5B666B] tabular-nums shrink-0">
+                  <span className="text-xs font-semibold text-text-primary truncate">{log.action}</span>
+                  <span className="text-xs text-text-secondary tabular-nums shrink-0">
                     {formatAdminTimestamp(log.createdAt)}
                   </span>
                 </div>
-                <div className="text-[11px] text-[#5B666B] truncate">
+                <div className="text-xs text-text-secondary truncate">
                   {log.adminName} · {log.module} {log.targetLabel ? `· ${log.targetLabel}` : ''}
                 </div>
               </div>

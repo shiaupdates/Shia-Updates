@@ -265,18 +265,25 @@
         "type": { "type": "string", "enum": ["community", "announcement", "sponsored"] },
         "businessName": { "type": "string", "maxLength": 120 },
         "businessCategory": { "type": "string", "maxLength": 80 },
-        "contactDetails": { "type": "string", "maxLength": 160 },
+        "contactDetails": { "type": "string", "maxLength": 160, "description": "Legacy hidden field — new contact phones are stored strictly in banners/{bannerId}/private/contact" },
+        "tagline": { "type": "string", "maxLength": 60 },
         "imageUrl": { "type": "string", "maxLength": 350000 },
-        "mobileImageUrl": { "type": "string", "maxLength": 350000, "description": "1080x1080 (1:1) WebP mobile home banner (< 150 KB)" },
-        "desktopImageUrl": { "type": "string", "maxLength": 350000, "description": "Optional 2:1 desktop/tablet WebP home banner (< 150 KB)" },
+        "mobileImageUrl": { "type": "string", "maxLength": 350000, "description": "1080x1080 (1:1) WebP home banner (< 150 KB)" },
+        "desktopImageUrl": { "type": "string", "maxLength": 350000, "description": "Legacy hidden optional 2:1 banner" },
         "linkUrl": { "type": "string", "maxLength": 400 },
         "city": { "type": "string", "minLength": 2, "maxLength": 80 },
         "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
         "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
         "durationDays": { "type": "integer" },
         "placement": { "type": "string", "enum": ["home_carousel", "explore_featured"] },
-        "status": { "type": "string", "enum": ["pending", "active", "inactive", "rejected"] },
+        "status": { "type": "string", "enum": ["pending", "active", "inactive", "rejected", "expired"] },
+        "priceInr": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "failed", "refunded", "exempt"] },
+        "paymentReference": { "type": "string", "maxLength": 80 },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
         "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "views": { "type": "integer" },
         "clicks": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -724,6 +731,10 @@
       "schema": { "$ref": "#/entities/PromotionalBanner" },
       "description": "Promotional carousel items and paid business advertisements"
     },
+    "/banners/{bannerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Private business contact phone isolated from the public banner document (owner and admin only)"
+    },
     "/donations/{donationId}": {
       "schema": { "$ref": "#/entities/DonationRecord" },
       "description": "Private community donation transactions"
@@ -739,6 +750,10 @@
     "/businessPromotions/{promotionId}": {
       "schema": { "$ref": "#/entities/BusinessPromotionListing" },
       "description": "Business promotion campaigns and placements"
+    },
+    "/businessPromotions/{promotionId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Private business promotion contact phone isolated from the public promotion document (owner and admin only)"
     },
     "/promotionPackages/{packageId}": {
       "description": "Admin-configured business promotion packages"

@@ -39,8 +39,8 @@ export const HEADER_PAGE_TITLES = {
   resetSuccess: 'Password Updated',
   createEvent: 'Create New Event',
   editEvent: 'Edit Event',
-  createInteqal: 'Inteqal Post Karein',
-  editInteqal: 'Inteqal Edit Karein',
+  createInteqal: 'Post Inteqal',
+  editInteqal: 'Edit Inteqal',
   promoteBusiness: 'Promote Your Business',
   supportCommunity: 'Donate',
   eventDetailsFallback: 'Event Details',
@@ -108,7 +108,7 @@ export function resolveCategoryTitleById(
     if (label) return label;
   }
   if (categoryId === 'cat_intaqal') {
-    return lang === 'hi' ? 'इंतिक़ाल' : lang === 'ur' ? 'انتقال' : HEADER_PAGE_TITLES.inteqal;
+    return HEADER_PAGE_TITLES.inteqal;
   }
   return null;
 }
@@ -165,8 +165,8 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
   // 3. Full-Page Inteqal Form (Create or Edit Event)
   if (showInteqalForm) {
     const title = editingInteqal
-      ? HEADER_PAGE_TITLES.editInteqal
-      : HEADER_PAGE_TITLES.createInteqal;
+      ? t.commonMisc.editInteqalTitle
+      : t.commonMisc.createInteqalTitle;
     return {
       title,
       showBackButton: true,
@@ -200,8 +200,7 @@ export function resolveAppHeaderConfig(input: HeaderConfigInput): ResolvedHeader
   // 4. Full-Page Detail Routes
   if (detailRoute) {
     if (detailRoute.kind === 'inteqal') {
-      const title =
-        lang === 'hi' ? 'इंतिक़ाल' : lang === 'ur' ? 'انتقال' : HEADER_PAGE_TITLES.inteqal;
+      const title = HEADER_PAGE_TITLES.inteqal;
       return {
         title,
         showBackButton: true,

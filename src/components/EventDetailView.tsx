@@ -44,7 +44,7 @@ import type {
   ReportReason,
   UserGeoLocation,
 } from '../types';
-import { TRANSLATIONS } from '../i18n/translations';
+import { interpolate, TRANSLATIONS } from '../i18n/translations';
 import {
   buildGoogleMapsDirectionsUrl,
   downloadEventIcs,
@@ -93,8 +93,10 @@ import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { EventCard } from './EventCard';
 import { InteqalStrip } from './InteqalStrip';
 import { PeekCarousel } from './PeekCarousel';
+import { PhotoLightboxModal } from './PhotoLightboxModal';
 import { ReportListingModal } from './ReportListingModal';
 import { VerifiedOrganizerBadge } from './VerifiedOrganizerBadge';
+import { EventMetaRow, Heading, Icon, InfoRow, Text } from './ui';
 
 interface EventDetailViewProps {
   event: CommunityEvent;
@@ -186,15 +188,15 @@ export function EventHeaderMenu({
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((prev) => !prev)}
-        className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-transparent hover:bg-[#075B45]/10 text-[#075B45] flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#075B45]"
+        className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-transparent hover:bg-primary/10 text-primary flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <MoreVertical className="w-5 h-5" />
+        <Icon icon={MoreVertical} size="md" />
       </button>
 
       {menuOpen && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 w-52 rounded-2xl border border-[#BD984B]/40 bg-[#FFFDF8] shadow-lg py-1.5 z-50 overflow-hidden"
+          className="absolute right-0 top-full mt-1.5 w-52 rounded-2xl border border-accent/40 bg-surface shadow-lg py-1.5 z-50 overflow-hidden"
         >
           <button
             type="button"
@@ -207,9 +209,9 @@ export function EventHeaderMenu({
               }
               downloadEventIcs(event);
             }}
-            className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#263238] hover:bg-[#F4EFE2] flex items-center gap-3 cursor-pointer transition-colors"
+            className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-surface-subtle flex items-center gap-3 cursor-pointer transition-colors"
           >
-            <CalendarPlus className="w-5 h-5 text-[#075B45] shrink-0" />
+            <Icon icon={CalendarPlus} size="md" className="text-primary" />
             <span>{t.actions.addToCalendar}</span>
           </button>
 
@@ -225,9 +227,9 @@ export function EventHeaderMenu({
                 }
                 setReportModalOpen(true);
               }}
-              className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-[#263238] hover:bg-red-50 hover:text-red-700 flex items-center gap-3 cursor-pointer transition-colors"
+              className="w-full min-h-[44px] px-4 py-2.5 text-left text-sm font-medium text-text-primary hover:bg-red-50 hover:text-red-700 flex items-center gap-3 cursor-pointer transition-colors"
             >
-              <Flag className="w-5 h-5 text-slate-500 shrink-0" />
+              <Icon icon={Flag} size="md" className="text-slate-500" />
               <span>Report</span>
             </button>
           )}
@@ -289,6 +291,7 @@ export function EventDetailView({
   const [submitting, setSubmitting] = useState<AttendanceStatus | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [fatehaPhotoFailed, setFatehaPhotoFailed] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [fatihaGuideOpen, setFatihaGuideOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -310,6 +313,7 @@ export function EventDetailView({
 
   useEffect(() => {
     setFatehaPhotoFailed(false);
+    setPhotoViewerOpen(false);
     setFatihaGuideOpen(false);
     setDeleteDialogOpen(false);
     setDeleting(false);
@@ -498,9 +502,9 @@ export function EventDetailView({
           <button
             type="button"
             onClick={() => onEditEvent(event)}
-            className="min-h-[44px] flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors shadow-xs"
+            className="min-h-[44px] flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors shadow-xs"
           >
-            <Pencil className="w-4 h-4 shrink-0" />
+            <Icon icon={Pencil} size="sm" />
             <span>{t.actions.edit}</span>
           </button>
         )}
@@ -513,7 +517,7 @@ export function EventDetailView({
             }}
             className="min-h-[44px] flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-red-700 text-white text-sm font-semibold hover:bg-red-800 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors shadow-xs"
           >
-            <Trash2 className="w-4 h-4 shrink-0" />
+            <Icon icon={Trash2} size="sm" />
             <span>{t.actions.delete}</span>
           </button>
         )}
@@ -564,8 +568,8 @@ export function EventDetailView({
       await onToggleInviteLinkActive(event.id, nextActive);
       setInviteActionMsg(
         nextActive
-          ? 'Invite link phir se chalu ho gaya hai.'
-          : 'Invite link band kar diya gaya hai. Ab naye log is link se open nahi kar sakenge.'
+          ? t.privateInvite.linkEnabledToast
+          : t.privateInvite.linkDisabledToast
       );
     } catch (err) {
       setInviteActionMsg(err instanceof Error ? err.message : 'Unable to update invite link status.');
@@ -580,7 +584,7 @@ export function EventDetailView({
     setInviteActionMsg(null);
     try {
       await onRegenerateInviteLink(event.id);
-      setInviteActionMsg('Naya private invite link ban gaya hai. Purana link ab kaam nahi karega.');
+      setInviteActionMsg(t.privateInvite.linkRegeneratedToast);
     } catch (err) {
       setInviteActionMsg(err instanceof Error ? err.message : 'Unable to generate new invite link.');
     } finally {
@@ -597,8 +601,8 @@ export function EventDetailView({
       setConfirmPublicModalOpen(false);
       setInviteActionMsg(
         nextVisibility === 'public'
-          ? 'Event ab Aam Dawat (Public) ke liye Pending approval mein bhej diya gaya hai.'
-          : 'Event ab Khaas Dawat (Private) mein badal gaya hai.'
+          ? t.privateInvite.switchedToPublicToast
+          : t.privateInvite.switchedToPrivateToast
       );
     } catch (err) {
       setInviteActionMsg(err instanceof Error ? err.message : 'Unable to change event visibility.');
@@ -611,36 +615,36 @@ export function EventDetailView({
     if (!isPrivate || !isPublisher) return null;
     const organizerDisplay = (event.organizerName || 'Organizer').trim();
     return (
-      <section className="rounded-2xl border border-[#263238]/25 bg-[#F4EFE2] p-4 sm:p-5 space-y-3.5 shadow-xs">
+      <section className="rounded-2xl border border-text-primary/25 bg-surface-subtle p-4 sm:p-5 space-y-3.5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#263238] text-[#FAF7F0] text-xs font-semibold">
-              <Lock className="w-3.5 h-3.5 text-[#BD984B]" />
-              <span>Khaas Dawat · Invite Controls</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-text-primary text-bg text-xs font-semibold">
+              <Icon icon={Lock} size="sm" className="text-accent" />
+              <span>{t.privateInvite.controlsTitle}</span>
             </span>
           </div>
           <span
             className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border ${
               inviteActive
-                ? 'bg-[#075B45]/10 border-[#075B45]/30 text-[#075B45]'
+                ? 'bg-primary/10 border-primary/30 text-primary'
                 : 'bg-red-50 border-red-200 text-red-700'
             }`}
           >
-            {inviteActive ? 'Invite Link Active' : 'Link Band Hai'}
+            {inviteActive ? 'Active' : 'Paused'}
           </span>
         </div>
 
-        <p className="text-xs sm:text-sm text-[#263238] font-medium">
-          &ldquo;{organizerDisplay} ne aapko khaas dawat di hai.&rdquo;
+        <p className="text-xs sm:text-sm text-text-primary font-medium">
+          &ldquo;{interpolate(t.privateInvite.inviteGreeting, { name: organizerDisplay })}&rdquo;
         </p>
 
         {inviteActive && privateInviteUrl ? (
-          <div className="p-2.5 rounded-xl bg-[#FFFDF8] border border-[#BD984B]/35 text-xs text-[#4E5B61] font-mono break-all select-all">
+          <div className="p-2.5 rounded-xl bg-surface border border-accent/35 text-xs text-text-secondary font-mono break-all select-all">
             {privateInviteUrl}
           </div>
         ) : (
           <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
-            Invite link abhi band hai. Mehmaano ko invite karne ke liye link chalu karein ya naya link banayein.
+            {t.privateInvite.linkPausedNote}
           </div>
         )}
 
@@ -649,12 +653,12 @@ export function EventDetailView({
             type="button"
             disabled={!inviteActive}
             onClick={() => void handleCopyInviteLink()}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#BD984B]/50 bg-[#FFFDF8] hover:bg-[#FAF7F0] text-xs font-semibold text-[#263238] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-accent/50 bg-surface hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
           >
             {copiedInviteText ? (
-              <Check className="w-3.5 h-3.5 text-[#075B45]" />
+              <Icon icon={Check} size="sm" className="text-primary" />
             ) : (
-              <Copy className="w-3.5 h-3.5 text-[#075B45]" />
+              <Icon icon={Copy} size="sm" className="text-primary" />
             )}
             <span>{copiedInviteText ? 'Invite Copied' : 'Copy Invite Link'}</span>
           </button>
@@ -664,10 +668,10 @@ export function EventDetailView({
               type="button"
               disabled={inviteBusy}
               onClick={() => void handleToggleLinkClick()}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] hover:bg-[#FAF7F0] text-xs font-semibold text-[#263238] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-accent/45 bg-surface hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
             >
-              <Link2Off className="w-3.5 h-3.5 text-[#755718]" />
-              <span>{event.inviteLinkActive === false ? 'Link chalu karo' : 'Link band karo'}</span>
+              <Icon icon={Link2Off} size="sm" className="text-accent-ink" />
+              <span>{event.inviteLinkActive === false ? 'Enable link' : 'Pause link'}</span>
             </button>
           )}
 
@@ -676,20 +680,20 @@ export function EventDetailView({
               type="button"
               disabled={inviteBusy}
               onClick={() => void handleRegenerateLinkClick()}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#BD984B]/45 bg-[#FFFDF8] hover:bg-[#FAF7F0] text-xs font-semibold text-[#075B45] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-accent/45 bg-surface hover:bg-bg text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${inviteBusy ? 'animate-spin' : ''}`} />
-              <span>Naya link banao</span>
+              <Icon icon={RefreshCw} size="sm" className={inviteBusy ? 'animate-spin' : ''} />
+              <span>{t.privateInvite.regenerateLink}</span>
             </button>
           )}
         </div>
 
-        <p className="text-[11px] text-[#4E5B61]">
-          Naya link banane ya link band karne par purana link turant kaam karna band kar deta hai.
+        <p className="text-xs text-text-secondary">
+          {t.privateInvite.regenerateNote}
         </p>
 
         {inviteActionMsg && (
-          <div className="p-2.5 rounded-xl bg-[#FFFDF8] border border-[#075B45]/30 text-xs font-medium text-[#075B45]">
+          <div className="p-2.5 rounded-xl bg-surface border border-primary/30 text-xs font-medium text-primary">
             {inviteActionMsg}
           </div>
         )}
@@ -702,16 +706,17 @@ export function EventDetailView({
       return null;
     }
     return (
-      <section className="rounded-2xl border border-[#BD984B]/35 bg-[#FAF7F0] p-4 space-y-2.5">
+      <section className="rounded-2xl border border-accent/35 bg-bg p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-bold text-[#263238]">
-              Visibility: {isPrivate ? 'Khaas Dawat (Private)' : 'Aam Dawat (Public)'}
+            <div className="text-xs font-bold text-text-primary">
+              {t.privateInvite.visibilityPrefix}{' '}
+              {isPrivate ? t.privateInvite.privateOptionLabel : t.privateInvite.publicOptionLabel}
             </div>
-            <p className="text-xs text-[#4E5B61]">
+            <p className="text-xs text-text-secondary">
               {isPrivate
-                ? 'Public karne par event Pending mein jayega aur Admin approval ke baad live hoga.'
-                : 'Private karne par event public feed aur search se hat kar sirf invited logon ko dikhega.'}
+                ? t.privateInvite.switchToPublicHint
+                : t.privateInvite.switchToPrivateHint}
             </p>
           </div>
           {isPrivate ? (
@@ -719,19 +724,19 @@ export function EventDetailView({
               type="button"
               disabled={switchingVisibility}
               onClick={() => setConfirmPublicModalOpen(true)}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#BD984B]/55 bg-[#FFFDF8] hover:bg-[#F2ECE0] text-xs font-semibold text-[#263238] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-accent/55 bg-surface hover:bg-surface-subtle text-xs font-semibold text-text-primary cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              Aam Dawat (Public) banayein
+              {t.privateInvite.makePublicButton}
             </button>
           ) : (
             <button
               type="button"
               disabled={switchingVisibility}
               onClick={() => void handleSwitchVisibilityClick('private')}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#263238]/30 bg-[#FFFDF8] hover:bg-[#F2ECE0] text-xs font-semibold text-[#263238] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl border border-text-primary/30 bg-surface hover:bg-surface-subtle text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              <Lock className="w-3.5 h-3.5" />
-              <span>{switchingVisibility ? 'Updating...' : 'Khaas Dawat (Private) banayein'}</span>
+              <Icon icon={Lock} size="sm" />
+              <span>{switchingVisibility ? t.privateInvite.updating : t.privateInvite.makePrivateButton}</span>
             </button>
           )}
         </div>
@@ -739,16 +744,16 @@ export function EventDetailView({
         {confirmPublicModalOpen && (
           <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
             <p className="text-xs font-medium text-amber-950">
-              Kya aap is Khaas Dawat ko Aam Dawat (Public) karna chahte hain? Public karne par event Pending approval mein jayega aur Admin approval ke baad hi sabko dikhega.
+              {t.privateInvite.confirmPublicBody}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 disabled={switchingVisibility}
                 onClick={() => void handleSwitchVisibilityClick('public')}
-                className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#075B45] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                {switchingVisibility ? 'Updating...' : 'Haan, Public karein'}
+                {switchingVisibility ? t.privateInvite.updating : t.privateInvite.confirmPublicButton}
               </button>
               <button
                 type="button"
@@ -763,7 +768,7 @@ export function EventDetailView({
         )}
 
         {!isPrivate && inviteActionMsg && (
-          <div className="p-2.5 rounded-xl bg-[#FFFDF8] border border-[#075B45]/30 text-xs font-medium text-[#075B45]">
+          <div className="p-2.5 rounded-xl bg-surface border border-primary/30 text-xs font-medium text-primary">
             {inviteActionMsg}
           </div>
         )}
@@ -780,16 +785,16 @@ export function EventDetailView({
       guestFilter === 'all' ? guestList : guestList.filter((g) => g.status === guestFilter);
 
     return (
-      <section className="rounded-2xl border border-[#BD984B]/45 bg-[#FFFDF8] p-4 sm:p-5 space-y-3 shadow-xs">
+      <section className="rounded-2xl border border-accent/45 bg-surface p-4 sm:p-5 space-y-3 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-[#075B45]" />
-            <h2 className="text-sm sm:text-base font-bold text-[#075B45]">
+            <Icon icon={UserCheck} size="sm" className="text-primary" />
+            <h2 className="text-sm sm:text-base font-bold text-primary">
               Guest List ({guestList.length})
             </h2>
           </div>
-          <span className="text-[11px] font-medium text-[#4E5B61]">
-            Sirf aapko dikhta hai
+          <span className="text-xs font-medium text-text-secondary">
+            {t.privateInvite.onlyVisibleToYou}
           </span>
         </div>
 
@@ -808,8 +813,8 @@ export function EventDetailView({
               onClick={() => setGuestFilter(chip.id)}
               className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold cursor-pointer tabular-nums transition-colors ${
                 guestFilter === chip.id
-                  ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                  : 'bg-[#FAF7F0] text-[#263238] border-[#BD984B]/35 hover:bg-[#F2ECE0]'
+                  ? 'bg-primary text-bg border-primary'
+                  : 'bg-bg text-text-primary border-accent/35 hover:bg-surface-subtle'
               }`}
             >
               {chip.label}
@@ -818,25 +823,25 @@ export function EventDetailView({
         </div>
 
         {filteredGuests.length === 0 ? (
-          <div className="p-4 rounded-xl bg-[#FAF7F0] border border-[#BD984B]/25 text-xs text-[#4E5B61] text-center">
-            Abhi tak kisi guest ka response nahi aaya hai.
+          <div className="p-4 rounded-xl bg-bg border border-accent/25 text-xs text-text-secondary text-center">
+            {t.privateInvite.noGuestResponses}
           </div>
         ) : (
-          <ul className="divide-y divide-[#BD984B]/20 max-h-64 overflow-y-auto rounded-xl border border-[#BD984B]/30 bg-white">
+          <ul className="divide-y divide-accent/20 max-h-64 overflow-y-auto rounded-xl border border-accent/30 bg-white">
             {filteredGuests.map((guest) => (
               <li
                 key={`${guest.eventId}_${guest.userId}`}
                 className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
               >
-                <span className="font-semibold text-[#263238] truncate">
+                <span className="font-semibold text-text-primary truncate">
                   {guest.userName?.trim() || 'Invited Guest'}
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-md text-xs font-semibold shrink-0 ${
                     guest.status === 'yes'
-                      ? 'bg-[#075B45]/10 text-[#075B45]'
+                      ? 'bg-primary/10 text-primary'
                       : guest.status === 'maybe'
-                      ? 'bg-[#BD984B]/20 text-[#755718]'
+                      ? 'bg-accent/20 text-accent-ink'
                       : 'bg-slate-100 text-slate-700'
                   }`}
                 >
@@ -894,53 +899,54 @@ export function EventDetailView({
 
   const renderContactColumn = (sober: boolean) => {
     if (!showContactColumn) return null;
-    const labelColor = sober ? 'text-slate-500' : 'text-[#4E5B61]';
-    const iconColor = sober ? 'text-slate-400' : 'text-[#BD984B]';
+    const labelColor = sober ? 'text-slate-500' : 'text-text-secondary';
+    const iconColor = sober ? 'text-slate-400' : 'text-accent';
     const primaryBtnClass = sober
-      ? 'bg-[#1F2937] hover:bg-[#111827] text-white'
-      : 'bg-[#075B45] hover:bg-[#054635] text-[#FAF7F0]';
+      ? 'bg-mourning hover:bg-mourning-deep text-white'
+      : 'bg-primary hover:bg-primary-hover text-bg';
     const secondaryBtnClass = sober
-      ? 'border-slate-300 bg-slate-50 hover:bg-[#1F2937] hover:text-white hover:border-[#1F2937] text-[#111827]'
-      : 'border-[#075B45]/35 bg-[#075B45]/8 hover:bg-[#075B45] hover:text-white text-[#075B45]';
+      ? 'border-slate-300 bg-slate-50 hover:bg-mourning hover:text-white hover:border-mourning text-mourning-deep'
+      : 'border-primary/35 bg-primary/8 hover:bg-primary hover:text-white text-primary';
 
     return (
       <div className="min-w-0 space-y-1">
-        <div className={`flex items-center gap-1.5 text-xs ${labelColor}`}>
-          <Phone className={`w-3.5 h-3.5 ${iconColor} shrink-0`} />
-          <span>{t.details.contact}</span>
-        </div>
+        <InfoRow
+          icon={Phone}
+          label={t.details.contact}
+          tone={sober ? 'mourning' : 'default'}
+        />
 
         {loadingContact ? (
-          <div className={`text-xs ${labelColor}`}>Loading...</div>
+          <Text variant="caption" className={`${labelColor} ps-7`}>Loading...</Text>
         ) : effectiveContactNumber ? (
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 ps-7">
             <a
               href={`tel:${effectiveContactNumber}`}
-              className={`inline-flex items-center min-h-[32px] font-semibold hover:underline tabular-nums break-all ${
-                sober ? 'text-[#111827]' : 'text-[#075B45]'
+              className={`inline-flex items-center min-h-12 ds-label font-normal hover:underline tabular-nums break-all ${
+                sober ? 'text-mourning-deep' : 'text-primary'
               }`}
             >
               {effectiveContactNumber}
             </a>
             {sharedContactReq && !canAccessPrivateContact && (
-              <div className="text-[11px] font-medium text-[#075B45]">
-                Organizer dwara share kiya gaya
+              <div className="text-xs font-medium text-primary">
+                {t.contactPrivacy.sharedByOrganizer}
               </div>
             )}
             {(isPublisher || canManage) && (
-              <div className={`text-[11px] ${labelColor}`}>
+              <div className={`text-xs ${labelColor}`}>
                 Privacy: {getContactVisibilityLabel(contactVisibility, lang)}
               </div>
             )}
           </div>
         ) : isPublisher || canManage ? (
           <div className={`text-xs ${labelColor}`}>
-            Koi number save nahi ({getContactVisibilityLabel(contactVisibility, lang)})
+            {t.contactPrivacy.noNumberSaved} ({getContactVisibilityLabel(contactVisibility, lang)})
           </div>
         ) : contactVisibility === 'yes_attendees' ? (
           <div className="space-y-2">
             <p className={`text-xs ${labelColor}`}>
-              Number dekhne ke liye <span className="font-semibold">Yes</span> dabayein.
+              {interpolate(t.contactPrivacy.tapYesToViewNumber, { yes: t.details.yesShort })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {!past && !cancelled && (
@@ -950,7 +956,7 @@ export function EventDetailView({
                   onClick={() => void handleRsvp('yes')}
                   className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${primaryBtnClass}`}
                 >
-                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <Icon icon={Check} size="sm" />
                   <span>{isSignedIn ? t.details.yesShort : 'Sign In & Yes'}</span>
                 </button>
               )}
@@ -960,8 +966,8 @@ export function EventDetailView({
                   onClick={openSamparkModal}
                   className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${secondaryBtnClass}`}
                 >
-                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                  <span>Sampark karein</span>
+                  <Icon icon={MessageSquare} size="sm" />
+                  <span>{t.contactPrivacy.contactButton}</span>
                 </button>
               )}
             </div>
@@ -969,7 +975,7 @@ export function EventDetailView({
         ) : contactVisibility === 'public' && !isSignedIn ? (
           <div className="space-y-1.5">
             <p className={`text-xs ${labelColor}`}>
-              Number dekhne ke liye sign in karein.
+              {t.contactPrivacy.signInToViewNumber}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -977,7 +983,7 @@ export function EventDetailView({
                 onClick={onRequireSignIn}
                 className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${primaryBtnClass}`}
               >
-                Sign In Karein
+                {t.contactPrivacy.signInButton}
               </button>
               {canRequestSampark && (
                 <button
@@ -985,8 +991,8 @@ export function EventDetailView({
                   onClick={openSamparkModal}
                   className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${secondaryBtnClass}`}
                 >
-                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                  <span>Sampark karein</span>
+                  <Icon icon={MessageSquare} size="sm" />
+                  <span>{t.contactPrivacy.contactButton}</span>
                 </button>
               )}
             </div>
@@ -994,15 +1000,15 @@ export function EventDetailView({
         ) : canRequestSampark ? (
           <div className="space-y-1.5">
             <p className={`text-xs ${labelColor}`}>
-              Privacy ke liye number chhupa hua hai.
+              {t.contactPrivacy.hiddenForPrivacy}
             </p>
             <button
               type="button"
               onClick={openSamparkModal}
               className={`min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${secondaryBtnClass}`}
             >
-              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-              <span>Sampark karein</span>
+              <Icon icon={MessageSquare} size="sm" />
+              <span>{t.contactPrivacy.contactButton}</span>
             </button>
           </div>
         ) : null}
@@ -1031,11 +1037,11 @@ export function EventDetailView({
       return (
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white shadow-xs p-6 sm:p-10 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 mx-auto flex items-center justify-center">
-              <ShieldAlert className="w-6 h-6" />
+            <div className="mx-auto flex justify-center">
+              <Icon icon={ShieldAlert} size="md" box boxTone="mourning" className="border-mourning-border" />
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
-              <h2 className="text-lg font-semibold text-[#111827]">
+              <h2 className="text-lg font-semibold text-mourning-deep">
                 {t.location.outsideRadiusTitle}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
@@ -1052,9 +1058,9 @@ export function EventDetailView({
                   type="button"
                   disabled={locatingGps}
                   onClick={onUseCurrentGps}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1F2937] text-white text-sm font-medium hover:bg-[#111827] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-mourning text-white text-sm font-medium hover:bg-mourning-deep inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
                 >
-                  <LocateFixed className="w-4 h-4" />
+                  <Icon icon={LocateFixed} size="sm" />
                   <span>{locatingGps ? t.location.detectingGps : t.location.useCurrentGps}</span>
                 </button>
               )}
@@ -1074,7 +1080,7 @@ export function EventDetailView({
     return (
       <div className="max-w-3xl mx-auto space-y-3">
         {event.status !== 'draft' && event.moderationStatus === 'pending' && (
-          <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 text-sm text-[#263238] font-medium">
+          <div className="p-4 rounded-2xl bg-slate-100 border border-slate-300 text-sm text-text-primary font-medium">
             Pending Approval — This listing is visible only to you until an Admin approves it.
           </div>
         )}
@@ -1096,7 +1102,7 @@ export function EventDetailView({
           </div>
         )}
         {past && !cancelled && (
-          <div className="p-4 rounded-2xl bg-slate-100 border border-slate-200 text-sm text-[#263238] font-medium">
+          <div className="p-4 rounded-2xl bg-slate-100 border border-slate-200 text-sm text-text-primary font-medium">
             {t.details.pastBanner}
           </div>
         )}
@@ -1104,75 +1110,87 @@ export function EventDetailView({
         {/* 1. Sober Deceased Profile Card (old big dark top header removed; Share is in bottom InteqalStrip) */}
         <section className="rounded-2xl border border-slate-300 bg-white shadow-xs overflow-hidden">
           <div className="p-4 flex flex-row items-start gap-4">
-            {/* Left: 3:4 Portrait Photograph */}
-            <div className="w-[104px] min-[380px]:w-[116px] sm:w-[132px] shrink-0">
-              <div className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-100 overflow-hidden shadow-xs">
-                {showFatehaPhoto ? (
-                  <img
+            {/* Left: Prominent 3:4 Portrait Photograph (~45% width on mobile, capped on desktop) */}
+            <div className="w-[45%] max-w-[220px] sm:max-w-[240px] shrink-0">
+              {showFatehaPhoto ? (
+                <button
+                  type="button"
+                  onClick={() => setPhotoViewerOpen(true)}
+                  aria-label={`View photo of ${deceasedInfo.name || event.title}`}
+                  className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-slate-200 overflow-hidden shadow-xs block cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-mourning"
+                >
+                  <ResilientImage
                     src={fatehaPhotoSrc}
                     alt={deceasedInfo.name || event.title}
+                    soberFallback
                     loading="eager"
-                    referrerPolicy="no-referrer"
-                    onError={() => setFatehaPhotoFailed(true)}
                     className="w-full h-full object-cover object-top block"
                   />
-                ) : (
-                  <div className="w-full h-full bg-slate-100 flex items-center justify-center p-2.5 text-center">
-                    <User className="w-7 h-7 text-slate-400" />
-                  </div>
-                )}
-              </div>
+                </button>
+              ) : (
+                <div className="w-full aspect-[3/4] rounded-xl border border-slate-200 bg-mourning-tint overflow-hidden shadow-xs flex items-center justify-center p-2.5 text-center">
+                  <Icon icon={User} size="md" className="text-mourning-muted" />
+                </div>
+              )}
             </div>
 
-            {/* Right: Badge, Name, Relationship, City & Quick Actions */}
+            {/* Right: Badge, Full Name (wraps), Relationship, City & Quick Actions */}
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-xs font-semibold text-[#1F2937]">
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 ds-caption font-semibold text-mourning">
                   {subTypeBadge}
                 </span>
                 {isPrivate && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF7F0] border border-slate-300 text-xs font-semibold text-[#263238]">
-                    <Lock className="w-3.5 h-3.5 text-[#755718]" />
-                    <span>Khaas Dawat</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-bg border border-slate-300 ds-caption font-semibold text-text-primary">
+                    <Icon icon={Lock} size="sm" className="text-accent-ink" />
+                    <span>{t.privateInvite.badge}</span>
                   </span>
                 )}
                 {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="sm" />}
               </div>
 
-              <h1 className="text-lg sm:text-2xl font-bold text-[#111827] leading-snug break-words text-balance">
+              <Heading level={3} tone="mourning" className="break-words text-balance">
                 {deceasedInfo.name || event.title}
-              </h1>
+              </Heading>
 
               {deceasedSubline && (
-                <p className="text-sm font-medium text-slate-700 break-words leading-snug">
+                <Text variant="label" className="font-normal text-mourning-muted break-words">
                   {deceasedSubline}
-                </p>
+                </Text>
               )}
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-slate-600">
-                <span>{categoryText}</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <Text variant="label" as="span" className="font-normal text-mourning-muted">
+                  {categoryText}
+                </Text>
                 {deceasedInfo.gender && (
                   <>
-                    <span aria-hidden="true" className="text-slate-400">·</span>
-                    <span>{getDeceasedGenderLabel(deceasedInfo.gender, lang)}</span>
-                  </>
-                )}
-                {event.city && (
-                  <>
-                    <span aria-hidden="true" className="text-slate-400">·</span>
-                    <span>{event.city}</span>
+                    <span aria-hidden="true" className="text-mourning-muted">·</span>
+                    <Text variant="label" as="span" className="font-normal text-mourning-muted">
+                      {getDeceasedGenderLabel(deceasedInfo.gender, lang)}
+                    </Text>
                   </>
                 )}
               </div>
+
+              {event.city && (
+                <div className="pt-0.5">
+                  <EventMetaRow
+                    icon={MapPin}
+                    text={event.city}
+                    tone="mourning"
+                  />
+                </div>
+              )}
 
               {event.linkedInteqalId && onSelectInteqalById && (
                 <div className="pt-1">
                   <button
                     type="button"
                     onClick={() => onSelectInteqalById(event.linkedInteqalId!)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#1F2937] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-12 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 ds-caption font-semibold text-mourning inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <Link2 className="w-4 h-4 shrink-0" />
+                    <Icon icon={Link2} size="sm" />
                     <span>
                       Linked Inteqal: {event.linkedInteqalTitle || 'View Announcement'}
                     </span>
@@ -1186,10 +1204,10 @@ export function EventDetailView({
                     href={buildGoogleMapsDirectionsUrl(event)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[48px] px-4 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                    className="min-h-12 px-4 rounded-xl bg-mourning text-white ds-btn-text hover:bg-mourning-deep inline-flex items-center gap-2 whitespace-nowrap transition-colors"
                   >
-                    <Navigation className="w-5 h-5 shrink-0" />
-                    <span>Directions</span>
+                    <Icon icon={Navigation} size="md" />
+                    <span>{t.actions.getDirections}</span>
                   </a>
                 </div>
               )}
@@ -1203,53 +1221,52 @@ export function EventDetailView({
         </section>
 
         {/* 2. Fateha Details Card */}
-        <section className="rounded-2xl border border-slate-300 bg-white shadow-xs p-4 space-y-3 text-sm">
+        <section className="rounded-2xl border border-slate-300 bg-white shadow-xs p-4 space-y-3">
           <div className="su-two-col">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 su-info-label">
-                <Calendar className="w-5 h-5 text-slate-400 shrink-0" />
-                <span>{t.details.expiredDate} / Date</span>
-              </div>
-              <div className="su-info-value text-[#111827] tabular-nums">
-                {formattedFatehaDate}
-              </div>
-              {hijriFatehaDate && (
-                <div className="su-info-sub tabular-nums">{hijriFatehaDate}</div>
-              )}
-              {formattedFatehaTime && (
-                <div className="flex items-center gap-1.5 su-info-sub tabular-nums pt-0.5">
-                  <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{formattedFatehaTime}</span>
-                </div>
-              )}
-            </div>
+            <InfoRow
+              icon={Calendar}
+              label={`${t.details.expiredDate} / Date`}
+              value={formattedFatehaDate}
+              sub={
+                hijriFatehaDate || formattedFatehaTime ? (
+                  <div className="space-y-0.5">
+                    {hijriFatehaDate && <div>{hijriFatehaDate}</div>}
+                    {formattedFatehaTime && (
+                      <div className="inline-flex items-center gap-1.5 tabular-nums pt-0.5">
+                        <Icon icon={Clock} size="sm" />
+                        <span>{formattedFatehaTime}</span>
+                      </div>
+                    )}
+                  </div>
+                ) : undefined
+              }
+              tone="mourning"
+            />
 
             {event.venueName && (
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-1.5 su-info-label">
-                  <MapPin className="w-5 h-5 text-slate-400 shrink-0" />
-                  <span>Venue / {t.details.graveyardName}</span>
-                </div>
-                <div className="su-info-value text-[#111827]">
-                  {event.venueName}
-                </div>
-              </div>
+              <InfoRow
+                icon={MapPin}
+                label={`Venue / ${t.details.graveyardName}`}
+                value={event.venueName}
+                tone="mourning"
+              />
             )}
           </div>
 
           {(event.organizerName || showContactColumn) && (
             <div className={event.organizerName && showContactColumn ? 'su-two-col' : 'grid grid-cols-1 gap-3'}>
               {event.organizerName && (
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5 su-info-label">
-                    <User className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>{t.details.organizer}</span>
-                  </div>
-                  <div className="su-info-value text-[#111827] flex items-center gap-1.5 flex-wrap">
-                    <span>{event.organizerName}</span>
-                    {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" showLabel />}
-                  </div>
-                </div>
+                <InfoRow
+                  icon={User}
+                  label={t.details.organizer}
+                  value={
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                      <span>{event.organizerName}</span>
+                      {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" showLabel />}
+                    </span>
+                  }
+                  tone="mourning"
+                />
               )}
 
               {renderContactColumn(true)}
@@ -1261,58 +1278,49 @@ export function EventDetailView({
               const fatehaVisibility = getFatehaVisibilityInfo(event, lang);
               if (!fatehaVisibility.totalDays && !event.endDate) return null;
               return (
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5 su-info-label">
-                    <Clock className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Fateha Visibility Duration</span>
-                  </div>
-                  <div className="su-info-value text-[#111827] tabular-nums">
-                    {fatehaVisibility.summaryText}
-                    {fatehaVisibility.daysRemaining > 0 && (
-                      <span className="su-info-sub font-medium ml-1.5">
-                        ({fatehaVisibility.daysRemaining === 1
-                          ? 'Last day today'
-                          : `${fatehaVisibility.daysRemaining} days remaining`})
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <InfoRow
+                  icon={Clock}
+                  label="Fateha Visibility Duration"
+                  value={fatehaVisibility.summaryText}
+                  sub={
+                    fatehaVisibility.daysRemaining > 0
+                      ? fatehaVisibility.daysRemaining === 1
+                        ? 'Last day today'
+                        : `${fatehaVisibility.daysRemaining} days remaining`
+                      : undefined
+                  }
+                  tone="mourning"
+                />
               );
             })()}
 
           {event.preacherName && (
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 su-info-label">
-                <User className="w-5 h-5 text-slate-400 shrink-0" />
-                <span>{t.details.preacher}</span>
-              </div>
-              <div className="su-info-value text-[#111827]">
-                {event.preacherName}
-              </div>
-            </div>
+            <InfoRow
+              icon={User}
+              label={t.details.preacher}
+              value={event.preacherName}
+              tone="mourning"
+            />
           )}
 
           {hasFatehaLocation && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5 su-info-label">
-                    <MapPin className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>{t.details.graveyardName} / Location</span>
-                  </div>
-                  {(event.address || event.city) && (
-                    <div className="su-info-sub">
-                      {[event.address, event.city].filter(Boolean).join(', ')}
-                    </div>
-                  )}
-                </div>
+                <InfoRow
+                  icon={MapPin}
+                  label={`${t.details.graveyardName} / Location`}
+                  value={event.venueName || event.city || undefined}
+                  sub={[event.address, event.city].filter(Boolean).join(', ') || undefined}
+                  tone="mourning"
+                  className="flex-1"
+                />
                 <a
                   href={buildGoogleMapsDirectionsUrl(event)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#1F2937] text-white text-sm font-semibold hover:bg-[#111827] transition-colors shrink-0 whitespace-nowrap"
+                  className="min-h-12 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-mourning text-white ds-btn-text hover:bg-mourning-deep transition-colors shrink-0 whitespace-nowrap"
                 >
-                  <Navigation className="w-5 h-5 shrink-0" />
+                  <Icon icon={Navigation} size="md" />
                   <span>{t.actions.getDirections}</span>
                 </a>
               </div>
@@ -1321,20 +1329,20 @@ export function EventDetailView({
         </section>
 
         {hasNotesCard && (
-          <section className="rounded-2xl border border-slate-300 bg-[#FAF7F0] shadow-xs p-4 space-y-3">
+          <section className="rounded-2xl border border-slate-300 bg-bg shadow-xs p-4 space-y-3">
             <div className="flex items-center gap-2 border-b border-slate-200 pb-2.5">
-              <FileText className="w-5 h-5 text-[#1F2937] shrink-0" />
-              <h2 className="su-section-title text-[#111827]">
+              <Icon icon={FileText} size="md" className="text-mourning" />
+              <h2 className="su-section-title text-mourning-deep">
                 {t.details.additionalNotes}
               </h2>
             </div>
             {hasDistinctDescription && (
-              <p className="text-sm sm:text-[15px] text-[#263238] leading-relaxed whitespace-pre-line break-words">
+              <p className="text-sm sm:text-base text-text-primary leading-relaxed whitespace-pre-line break-words">
                 {event.description}
               </p>
             )}
             {event.additionalInfo?.trim() && (
-              <p className="text-sm sm:text-[15px] text-[#263238] leading-relaxed whitespace-pre-line break-words">
+              <p className="text-sm sm:text-base text-text-primary leading-relaxed whitespace-pre-line break-words">
                 {event.additionalInfo}
               </p>
             )}
@@ -1342,10 +1350,10 @@ export function EventDetailView({
         )}
 
         <section className="rounded-2xl border border-slate-300 bg-slate-100 p-4 space-y-1.5 shadow-xs">
-          <h2 className="su-section-title text-[#111827]">
+          <h2 className="su-section-title text-mourning-deep">
             {t.details.fatehaRequestShort}
           </h2>
-          <p className="text-xs sm:text-sm font-medium text-[#1F2937] leading-relaxed break-words">
+          <p className="text-xs sm:text-sm font-medium text-mourning leading-relaxed break-words">
             {t.details.fatehaRequestNote}
           </p>
         </section>
@@ -1356,21 +1364,19 @@ export function EventDetailView({
             onClick={() => setFatihaGuideOpen((prev) => !prev)}
             aria-expanded={fatihaGuideOpen}
             aria-controls={fatihaGuidePanelId}
-            className="w-full p-4 sm:p-5 text-left flex items-start sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F2937] min-h-[68px]"
+            className="w-full p-4 sm:p-5 text-left flex items-start sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-mourning min-h-[68px]"
           >
             <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-300 text-[#1F2937] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                <BookOpen className="w-5 h-5" />
-              </div>
+              <Icon icon={BookOpen} size="md" box boxTone="mourning" className="mt-0.5 sm:mt-0 border-mourning-border" />
               <div className="min-w-0 flex-1 space-y-0.5">
-                <h2 className="text-sm sm:text-base font-bold text-[#111827] leading-snug break-words">
+                <h2 className="text-sm sm:text-base font-bold text-mourning-deep leading-snug break-words">
                   How to Recite Fatiha for the Deceased
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600">
                   Step-by-step recitation guide
                 </p>
                 <div className="pt-1 sm:hidden">
-                  <span className="text-xs font-semibold text-[#1F2937]">
+                  <span className="text-xs font-semibold text-mourning">
                     {fatihaGuideOpen ? 'Hide Guide' : 'View Guide'}
                   </span>
                 </div>
@@ -1378,14 +1384,14 @@ export function EventDetailView({
             </div>
 
             <div className="flex items-center gap-2 shrink-0 pt-0.5 sm:pt-0">
-              <span className="hidden sm:inline text-xs font-semibold text-[#1F2937] whitespace-nowrap">
+              <span className="hidden sm:inline text-xs font-semibold text-mourning whitespace-nowrap">
                 {fatihaGuideOpen ? 'Hide Guide' : 'View Guide'}
               </span>
-              <span className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-300 text-[#1F2937] flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-300 text-mourning flex items-center justify-center shrink-0">
                 {fatihaGuideOpen ? (
-                  <ChevronUp className="w-4 h-4" />
+                  <Icon icon={ChevronUp} size="sm" />
                 ) : (
-                  <ChevronDown className="w-4 h-4" />
+                  <Icon icon={ChevronDown} size="sm" />
                 )}
               </span>
             </div>
@@ -1402,57 +1408,57 @@ export function EventDetailView({
           >
             <div className="overflow-hidden">
               <div className="px-4 pb-5 pt-3 sm:px-6 sm:pb-6 border-t border-slate-200">
-                <ol className="space-y-3 text-sm text-[#263238] leading-relaxed">
+                <ol className="space-y-3 text-sm text-text-primary leading-relaxed">
                   <li className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-[#111827] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-mourning-deep text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       1
                     </span>
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         Form your intention (niyyah):
                       </span>{' '}
                       Intentionally dedicate the reward of your recitation to the specific deceased person (or to all deceased believers).
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-[#111827] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-mourning-deep text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       2
                     </span>
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         Send Salawat:
                       </span>{' '}
                       Recite &quot;Allahumma salli &apos;ala Muhammadin wa ali Muhammad&quot; before and/or after reciting.
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-[#111827] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-mourning-deep text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       3
                     </span>
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         Recite Surah Al-Fatiha:
                       </span>{' '}
                       Read the full chapter with focus and respect.
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-[#111827] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-mourning-deep text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       4
                     </span>
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         Add recommended recitations (optional):
                       </span>{' '}
                       Many Shia traditions and scholars note reciting Surah Al-Ikhlas (often three times), Surah Al-Falaq, Surah An-Nas, and Ayat al-Kursi alongside Al-Fatiha.
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-[#111827] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 border border-slate-300 text-mourning-deep text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       5
                     </span>
                     <div className="min-w-0">
-                      <span className="font-semibold text-[#111827]">
+                      <span className="font-semibold text-mourning-deep">
                         Make Dua (supplication):
                       </span>{' '}
                       Ask Allah to forgive their sins, grant them peace and mercy in the grave/Barzakh, and elevate their status.
@@ -1472,6 +1478,13 @@ export function EventDetailView({
           </div>
         )}
         {deleteConfirmationModal}
+        <PhotoLightboxModal
+          isOpen={photoViewerOpen && showFatehaPhoto}
+          src={fatehaPhotoSrc || ''}
+          alt={deceasedInfo.name || event.title}
+          closeLabel={t.actions.close}
+          onClose={() => setPhotoViewerOpen(false)}
+        />
       </div>
     );
   }
@@ -1479,9 +1492,9 @@ export function EventDetailView({
   return (
     <div className="max-w-4xl mx-auto">
       {/* Main Full-Page Event Article */}
-      <article className="bg-[#FFFDF8] rounded-[20px] overflow-hidden border border-[#BD984B]/45 shadow-sm">
+      <article className="bg-surface rounded-2xl overflow-hidden border border-accent/45 shadow-sm">
         {/* Top Hero Image (Clean, No Overlays) */}
-        <div className="aspect-[16/9] max-h-[380px] w-full bg-[#043D2E]">
+        <div className="aspect-[16/9] max-h-[380px] w-full bg-primary-deep">
           <ResilientImage
             src={fullImageSrc}
             alt={event.title}
@@ -1491,18 +1504,18 @@ export function EventDetailView({
         </div>
 
         {/* Event Title & Details Below Image */}
-        <div className="px-5 pt-5 pb-4 sm:px-8 sm:pt-7 sm:pb-5 border-b border-[#BD984B]/25 bg-gradient-to-br from-[#FCF9F1] to-[#FAF7F0]">
+        <div className="px-5 pt-5 pb-4 sm:px-8 sm:pt-7 sm:pb-5 border-b border-accent/25 bg-gradient-to-br from-surface-cream to-bg">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-2.5 min-w-0 flex-1">
-              <h1 className="text-xl sm:text-3xl font-bold text-[#075B45] leading-tight text-balance">
+              <h1 className="text-xl sm:text-3xl font-bold text-primary leading-tight text-balance">
                 {event.title}
               </h1>
 
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm font-medium text-[#4E5B61]">
-                <span className="inline-flex items-center gap-1.5 text-[#075B45] font-semibold">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs sm:text-sm font-medium text-text-secondary">
+                <span className="inline-flex items-center gap-1.5 text-primary font-semibold">
                   <CategoryIcon
                     iconName={category?.iconName || 'calendar'}
-                    className="w-4 h-4 text-[#BD984B] shrink-0"
+                    className="w-4 h-4 text-accent shrink-0"
                   />
                   <span>
                     {categoryText}
@@ -1511,34 +1524,34 @@ export function EventDetailView({
                 </span>
                 {!isFateha && (
                   <>
-                    <span aria-hidden="true" className="text-[#BD984B]">
+                    <span aria-hidden="true" className="text-accent">
                       ·
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[#755718] font-medium">
-                      <Users className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                    <span className="inline-flex items-center gap-1 text-accent-ink font-medium">
+                      <Icon icon={Users} size="sm" className="text-accent" />
                       <span>{audienceText}</span>
                     </span>
                   </>
                 )}
-                <span aria-hidden="true" className="text-[#BD984B]">
+                <span aria-hidden="true" className="text-accent">
                   ·
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[#263238] whitespace-nowrap leading-none">
-                  <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-text-primary whitespace-nowrap leading-none">
+                  <Icon icon={MapPin} size="sm" className="text-accent" />
                   <span>{event.city}</span>
                   {distLabel && (
                     <>
-                      <span aria-hidden="true" className="text-[#BD984B]">
+                      <span aria-hidden="true" className="text-accent">
                         ·
                       </span>
-                      <span className="tabular-nums text-[#075B45] font-semibold">{distLabel}</span>
+                      <span className="tabular-nums text-primary font-semibold">{distLabel}</span>
                     </>
                   )}
                 </span>
                 {isPrivate && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#263238] text-[#FAF7F0] text-xs font-semibold">
-                    <Lock className="w-3 h-3 text-[#BD984B]" />
-                    <span>Khaas Dawat</span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-text-primary text-bg text-xs font-semibold">
+                    <Icon icon={Lock} size="sm" className="text-accent" />
+                    <span>{t.privateInvite.badge}</span>
                   </span>
                 )}
                 {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="sm" showLabel />}
@@ -1549,17 +1562,17 @@ export function EventDetailView({
 
         {!withinRadius ? (
           <div className="p-6 sm:p-10 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#BD984B]/15 border border-[#BD984B]/40 text-[#BD984B] mx-auto flex items-center justify-center">
-              <ShieldAlert className="w-6 h-6" />
+            <div className="mx-auto flex justify-center">
+              <Icon icon={ShieldAlert} size="md" box boxTone="primary" />
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
-              <h2 className="text-lg font-semibold text-[#075B45]">
+              <h2 className="text-lg font-semibold text-primary">
                 {t.location.outsideRadiusTitle}
               </h2>
-              <p className="text-sm text-[#4E5B61] leading-relaxed">
+              <p className="text-sm text-text-secondary leading-relaxed">
                 {t.location.outsideRadiusMessage}
               </p>
-              <p className="text-xs font-medium text-[#4E5B61] pt-1 tabular-nums">
+              <p className="text-xs font-medium text-text-secondary pt-1 tabular-nums">
                 {event.city}
                 {distLabel ? ` · ${distLabel} ${t.location.kmAway}` : ''} · {userLocation.label}
               </p>
@@ -1570,16 +1583,16 @@ export function EventDetailView({
                   type="button"
                   disabled={locatingGps}
                   onClick={onUseCurrentGps}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-medium hover:bg-[#054635] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-primary text-bg text-sm font-medium hover:bg-primary-hover inline-flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
                 >
-                  <LocateFixed className="w-4 h-4" />
+                  <Icon icon={LocateFixed} size="sm" />
                   <span>{locatingGps ? t.location.detectingGps : t.location.useCurrentGps}</span>
                 </button>
               )}
             </div>
 
             {isPublisher && (onEditEvent || onDeleteEvent) && (
-              <div className="pt-4 border-t border-[#BD984B]/25 max-w-md mx-auto flex flex-wrap items-center justify-center gap-2.5">
+              <div className="pt-4 border-t border-accent/25 max-w-md mx-auto flex flex-wrap items-center justify-center gap-2.5">
                 {renderPublisherActionButtons()}
               </div>
             )}
@@ -1609,18 +1622,18 @@ export function EventDetailView({
               </div>
             )}
             {past && !cancelled && (
-              <div className="p-4 rounded-xl bg-[#F4EFE2] border border-[#BD984B]/40 text-sm text-[#263238] font-medium">
+              <div className="p-4 rounded-xl bg-surface-subtle border border-accent/40 text-sm text-text-primary font-medium">
                 {t.details.pastBanner}
               </div>
             )}
 
             {/* Deceased Person Tribute Card (for Isale Sawab, Chehlum, Barsi, Shahadat/Wafat, etc.) */}
             {deceasedInfo.hasAnyDetails && (
-              <section className="rounded-2xl border border-[#BD984B]/55 bg-gradient-to-br from-[#FCF9F1] via-[#FAF7F0] to-[#F5ECD4] p-4 sm:p-5 shadow-xs">
+              <section className="rounded-2xl border border-accent/55 bg-gradient-to-br from-surface-cream via-bg to-accent-soft p-4 sm:p-5 shadow-xs">
                 <div className="flex flex-col min-[360px]:flex-row items-start gap-4">
                   {deceasedInfo.photoUrl && !fatehaPhotoFailed && (
                     <div className="w-[104px] sm:w-[116px] shrink-0 mx-auto min-[360px]:mx-0">
-                      <div className="w-full aspect-[3/4] rounded-xl border-[1.5px] border-[#BD984B] bg-[#F4ECD7] overflow-hidden shadow-xs">
+                      <div className="w-full aspect-[3/4] rounded-xl border-[1.5px] border-accent bg-accent-soft overflow-hidden shadow-xs">
                         <img
                           src={deceasedInfo.photoUrl}
                           alt={deceasedInfo.name || event.title}
@@ -1632,21 +1645,21 @@ export function EventDetailView({
                     </div>
                   )}
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[#755718]">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-accent-ink">
                       {t.deceased.sectionTitle}
                     </div>
                     {deceasedInfo.name && (
-                      <h2 className="text-base sm:text-xl font-bold text-[#075B45] leading-snug break-words">
+                      <h2 className="text-base sm:text-xl font-bold text-primary leading-snug break-words">
                         {deceasedInfo.name}
                       </h2>
                     )}
                     {deceasedSubline && (
-                      <p className="text-sm sm:text-base font-medium text-[#263238] break-words">
+                      <p className="text-sm sm:text-base font-medium text-text-primary break-words">
                         {deceasedSubline}
                       </p>
                     )}
                     {deceasedInfo.gender && (
-                      <p className="text-xs text-[#4E5B61]">
+                      <p className="text-xs text-text-secondary">
                         {t.deceased.genderLabel}: {getDeceasedGenderLabel(deceasedInfo.gender, lang)}
                       </p>
                     )}
@@ -1655,38 +1668,39 @@ export function EventDetailView({
               </section>
             )}
 
-            {/* Key Event Facts Grid (Compact Side-by-Side Pairs) */}
-            <section className="space-y-3.5 text-sm">
+            {/* Key Event Facts Grid (Shared InfoRow styling) */}
+            <section className="space-y-3.5">
               {/* Date & Time */}
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                  <Calendar className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                  <span>{isFateha ? t.details.expiredDate : t.details.dateAndTime}</span>
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <span className="font-semibold text-[#263238] tabular-nums">
-                    {isFateha
+              <div className="su-two-col">
+                <InfoRow
+                  icon={Calendar}
+                  label={isFateha ? t.details.expiredDate : t.details.dateAndTime}
+                  value={
+                    isFateha
                       ? formatReadableDate(event.expiredDate || event.eventDate, lang)
                       : `${formatReadableDate(event.eventDate, lang)}${
                           event.endDate && event.endDate !== event.eventDate
                             ? ` – ${formatReadableDate(event.endDate, lang)}`
                             : ''
-                        }`}
-                  </span>
-                  {isFateha ? (
-                    <span className="text-xs font-medium text-[#075B45]">
-                      {t.details.fatehaRequestNote}
-                    </span>
-                  ) : (
-                    event.startTime && (
-                      <span className="text-xs sm:text-sm text-[#4E5B61] tabular-nums">
-                        {event.endTime
-                          ? `${formatTime12h(event.startTime)} – ${formatTime12h(event.endTime)}`
-                          : formatTime12h(event.startTime)}
-                      </span>
-                    )
-                  )}
-                </div>
+                        }`
+                  }
+                  sub={
+                    isFateha
+                      ? t.details.fatehaRequestNote
+                      : formatIndianHijriDateLabel(event.eventDate, hijriMonthStarts, lang) || undefined
+                  }
+                />
+                {!isFateha && event.startTime && (
+                  <InfoRow
+                    icon={Clock}
+                    label="Time"
+                    value={
+                      event.endTime
+                        ? `${formatTime12h(event.startTime)} – ${formatTime12h(event.endTime)}`
+                        : formatTime12h(event.startTime)
+                    }
+                  />
+                )}
               </div>
 
               {/* Preacher & Nauhakhwan Side-by-Side */}
@@ -1699,64 +1713,52 @@ export function EventDetailView({
                   }`}
                 >
                   {event.preacherName && (
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                        <User className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                        <span>{t.details.preacher}</span>
-                      </div>
-                      <div className="font-medium text-[#263238] break-words">
-                        {event.preacherName}
-                      </div>
-                    </div>
+                    <InfoRow
+                      icon={User}
+                      label={t.details.preacher}
+                      value={event.preacherName}
+                    />
                   )}
 
                   {event.nauhakhwanNames && event.nauhakhwanNames.length > 0 && (
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                        <Mic className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                        <span>{t.details.nauhakhwan}</span>
-                      </div>
-                      <div className="font-medium text-[#263238] break-words">
-                        {event.nauhakhwanNames.join(', ')}
-                      </div>
-                    </div>
+                    <InfoRow
+                      icon={Mic}
+                      label={t.details.nauhakhwan}
+                      value={event.nauhakhwanNames.join(', ')}
+                    />
                   )}
                 </div>
               )}
 
               {/* Madhkhwan (If Present) */}
               {event.madhkhwanNames && event.madhkhwanNames.length > 0 && (
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                    <Mic className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                    <span>{t.details.madhkhwan}</span>
-                  </div>
-                  <div className="font-medium text-[#263238] break-words">
-                    {event.madhkhwanNames.join(', ')}
-                  </div>
-                </div>
+                <InfoRow
+                  icon={Mic}
+                  label={t.details.madhkhwan}
+                  value={event.madhkhwanNames.join(', ')}
+                />
               )}
 
               {/* Anjuman / Sangat */}
               {event.anjumanGroups && event.anjumanGroups.length > 0 && (
                 <div className="min-w-0 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                    <Users className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                    <span>{t.details.anjumanSangat}</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <InfoRow
+                    icon={Users}
+                    label={t.details.anjumanSangat}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 ps-7">
                     {event.anjumanGroups.map((group, idx) => (
                       <div
                         key={`detail-anjuman-${idx}`}
-                        className="rounded-xl border border-[#BD984B]/35 bg-[#FAF7F0] px-3 py-2"
+                        className="rounded-xl border border-accent/35 bg-bg px-3 py-2"
                       >
-                        <div className="font-semibold text-[#263238] text-xs sm:text-sm">
+                        <Text variant="label" className="font-semibold text-text-primary">
                           {group.anjumanName}
-                        </div>
+                        </Text>
                         {group.nauhakhwanNames.length > 0 && (
-                          <div className="text-xs text-[#4E5B61] mt-0.5">
+                          <Text variant="caption" className="mt-0.5">
                             {t.details.nauhakhwan}: {group.nauhakhwanNames.join(', ')}
-                          </div>
+                          </Text>
                         )}
                       </div>
                     ))}
@@ -1772,16 +1774,16 @@ export function EventDetailView({
                   }`}
                 >
                   {event.organizerName && (
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                        <Users className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                        <span>{t.details.organizer}</span>
-                      </div>
-                      <div className="font-medium text-[#263238] break-words flex items-center gap-1.5 flex-wrap">
-                        <span>{event.organizerName}</span>
-                        {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" showLabel />}
-                      </div>
-                    </div>
+                    <InfoRow
+                      icon={Users}
+                      label={t.details.organizer}
+                      value={
+                        <span className="inline-flex items-center gap-1.5 flex-wrap">
+                          <span>{event.organizerName}</span>
+                          {event.isVerifiedOrganizer && <VerifiedOrganizerBadge size="xs" showLabel />}
+                        </span>
+                      }
+                    />
                   )}
 
                   {renderContactColumn(false)}
@@ -1795,26 +1797,18 @@ export function EventDetailView({
                     parkingLabel ? 'grid-cols-2' : 'grid-cols-1'
                   }`}
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                      <Utensils className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                      <span>{t.details.foodAndNiyaz}</span>
-                    </div>
-                    <div className="font-medium text-[#263238] break-words">
-                      {niyazDisplayLabel}
-                    </div>
-                  </div>
+                  <InfoRow
+                    icon={Utensils}
+                    label={t.details.foodAndNiyaz}
+                    value={niyazDisplayLabel}
+                  />
 
                   {parkingLabel && (
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                        <Car className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                        <span>{t.details.parkingLabel}</span>
-                      </div>
-                      <div className="font-medium text-[#263238] break-words">
-                        {parkingLabel}
-                      </div>
-                    </div>
+                    <InfoRow
+                      icon={Car}
+                      label={t.details.parkingLabel}
+                      value={parkingLabel}
+                    />
                   )}
                 </div>
               )}
@@ -1822,36 +1816,27 @@ export function EventDetailView({
 
             {/* Venue & Map Integration */}
             {(event.venueName || event.address || event.city || event.mapQuery) && (
-              <section className="pt-4 border-t border-[#BD984B]/25 space-y-3">
+              <section className="pt-4 border-t border-accent/25 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs text-[#4E5B61]">
-                      <MapPin className="w-3.5 h-3.5 text-[#BD984B] shrink-0" />
-                      <span>{isFateha ? t.details.graveyardName : t.details.venueAndMap}</span>
-                    </div>
-                    {event.venueName && (
-                      <div className="font-semibold text-[#263238] break-words">
-                        {event.venueName}
-                      </div>
-                    )}
-                    {(event.address || event.city) && (
-                      <div className="text-sm text-[#4E5B61] break-words">
-                        {[event.address, event.city].filter(Boolean).join(', ')}
-                      </div>
-                    )}
-                  </div>
+                  <InfoRow
+                    icon={MapPin}
+                    label={isFateha ? t.details.graveyardName : t.details.venueAndMap}
+                    value={event.venueName || event.city || undefined}
+                    sub={[event.address, event.city].filter(Boolean).join(', ') || undefined}
+                    className="flex-1"
+                  />
                   <a
                     href={buildGoogleMapsDirectionsUrl(event)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-xs sm:text-sm font-semibold hover:bg-[#054635] transition-colors shrink-0 whitespace-nowrap"
+                    className="min-h-12 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-primary text-bg ds-btn-text hover:bg-primary-hover transition-colors shrink-0 whitespace-nowrap"
                   >
-                    <Navigation className="w-4 h-4" />
+                    <Icon icon={Navigation} size="md" />
                     <span>{t.actions.getDirections}</span>
                   </a>
                 </div>
 
-                <div className="rounded-2xl overflow-hidden border border-[#BD984B]/40 bg-[#FAF7F0] h-52 sm:h-64">
+                <div className="rounded-2xl overflow-hidden border border-accent/40 bg-bg h-52 sm:h-64">
                   <iframe
                     title={`Map for ${event.venueName || event.city || 'Event Location'}`}
                     loading="lazy"
@@ -1866,12 +1851,12 @@ export function EventDetailView({
 
             {/* YES / MAYBE / NO ATTENDANCE (Hidden for Fateha listings) */}
             {!isFateha && (
-              <section className="p-4 sm:p-5 rounded-2xl bg-[#FCF9F1] border border-[#BD984B]/45 space-y-3">
+              <section className="p-4 sm:p-5 rounded-2xl bg-surface-cream border border-accent/45 space-y-3">
                 <div>
-                  <h2 className="text-base font-semibold text-[#075B45]">
+                  <h2 className="text-base font-semibold text-primary">
                     {t.details.attendanceHeading}
                   </h2>
-                  <p className="text-xs text-[#4E5B61] mt-0.5">
+                  <p className="text-xs text-text-secondary mt-0.5">
                     {t.details.attendanceSubheading}
                   </p>
                 </div>
@@ -1883,11 +1868,11 @@ export function EventDetailView({
                     onClick={() => handleRsvp('yes')}
                     className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                       userRsvp === 'yes'
-                        ? 'bg-[#075B45] text-[#FAF7F0] shadow-sm ring-2 ring-[#075B45]/30'
-                        : 'bg-[#FFFDF8] border border-[#BD984B]/45 text-[#075B45] hover:bg-[#075B45]/5'
+                        ? 'bg-primary text-bg shadow-sm ring-2 ring-primary/30'
+                        : 'bg-surface border border-accent/45 text-primary hover:bg-primary/5'
                     }`}
                   >
-                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <Icon icon={Check} size="sm" />
                     <span>{t.details.yesShort}</span>
                   </button>
 
@@ -1897,11 +1882,11 @@ export function EventDetailView({
                     onClick={() => handleRsvp('maybe')}
                     className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                       userRsvp === 'maybe'
-                        ? 'bg-[#BD984B] text-[#263238] shadow-sm ring-2 ring-[#BD984B]/40'
-                        : 'bg-[#FFFDF8] border border-[#BD984B]/45 text-[#755718] hover:bg-[#BD984B]/10'
+                        ? 'bg-accent text-text-primary shadow-sm ring-2 ring-accent/40'
+                        : 'bg-surface border border-accent/45 text-accent-ink hover:bg-accent/10'
                     }`}
                   >
-                    <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                    <Icon icon={HelpCircle} size="sm" />
                     <span>{t.details.maybeShort}</span>
                   </button>
 
@@ -1911,11 +1896,11 @@ export function EventDetailView({
                     onClick={() => handleRsvp('no')}
                     className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap ${
                       userRsvp === 'no'
-                        ? 'bg-[#263238] text-[#FAF7F0] shadow-sm ring-2 ring-[#263238]/30'
-                        : 'bg-[#FFFDF8] border border-[#BD984B]/45 text-[#263238] hover:bg-[#F4EFE2]'
+                        ? 'bg-text-primary text-bg shadow-sm ring-2 ring-text-primary/30'
+                        : 'bg-surface border border-accent/45 text-text-primary hover:bg-surface-subtle'
                     }`}
                   >
-                    <XCircle className="w-3.5 h-3.5 shrink-0" />
+                    <Icon icon={XCircle} size="sm" />
                     <span>{t.details.noShort}</span>
                   </button>
                 </div>
@@ -1924,40 +1909,40 @@ export function EventDetailView({
                   <button
                     type="button"
                     onClick={onRequireSignIn}
-                    className="text-xs font-semibold text-[#075B45] underline hover:text-[#054635] cursor-pointer"
+                    className="text-xs font-semibold text-primary underline hover:text-primary-hover cursor-pointer"
                   >
                     {t.details.signInToRsvp}
                   </button>
                 )}
 
                 {feedbackMsg && (
-                  <p className="text-xs font-semibold text-[#075B45]">{feedbackMsg}</p>
+                  <p className="text-xs font-semibold text-primary">{feedbackMsg}</p>
                 )}
 
                 {/* Real-time Attendance Estimation Summary (Organizer / Publisher & Admin only) */}
                 {isPublisher && (
                   <>
-                    <div className="pt-3 border-t border-[#BD984B]/30 grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                    <div className="pt-3 border-t border-accent/30 grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
                       <div>
-                        <div className="text-xs text-[#4E5B61]">{t.details.confirmedEstimate}</div>
-                        <div className="text-xl font-bold text-[#075B45]">{event.yesCount}</div>
+                        <div className="text-xs text-text-secondary">{t.details.confirmedEstimate}</div>
+                        <div className="text-xl font-bold text-primary">{event.yesCount}</div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#4E5B61]">
+                        <div className="text-xs text-text-secondary">
                           {t.audience.all === 'All Events' ? 'Maybe' : t.myEvents.attendingMaybe}
                         </div>
-                        <div className="text-xl font-bold text-[#755718]">{event.maybeCount}</div>
+                        <div className="text-xl font-bold text-accent-ink">{event.maybeCount}</div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#4E5B61]">No</div>
-                        <div className="text-xl font-bold text-[#4E5B61]">{event.noCount}</div>
+                        <div className="text-xs text-text-secondary">No</div>
+                        <div className="text-xl font-bold text-text-secondary">{event.noCount}</div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#4E5B61]">{t.details.totalResponses}</div>
-                        <div className="text-xl font-bold text-[#263238]">{event.totalResponses}</div>
+                        <div className="text-xs text-text-secondary">{t.details.totalResponses}</div>
+                        <div className="text-xl font-bold text-text-primary">{event.totalResponses}</div>
                       </div>
                     </div>
-                    <p className="text-[11px] text-[#4E5B61]">{t.details.maybeNote}</p>
+                    <p className="text-xs text-text-secondary">{t.details.maybeNote}</p>
                   </>
                 )}
               </section>
@@ -1967,18 +1952,18 @@ export function EventDetailView({
             {(!event.additionalInfo ||
               event.additionalInfo.trim() !== event.description.trim()) && (
               <section className="space-y-2">
-                <p className="text-sm sm:text-base text-[#263238] leading-relaxed whitespace-pre-line">
+                <p className="text-sm sm:text-base text-text-primary leading-relaxed whitespace-pre-line">
                   {event.description}
                 </p>
               </section>
             )}
 
             {event.additionalInfo && (
-              <section className="pt-3 border-t border-[#BD984B]/25 text-sm">
-                <div className="text-xs font-semibold text-[#075B45] mb-1">
+              <section className="pt-3 border-t border-accent/25 text-sm">
+                <div className="text-xs font-semibold text-primary mb-1">
                   {t.details.additionalNotes}
                 </div>
-                <p className="text-[#263238] whitespace-pre-line">{event.additionalInfo}</p>
+                <p className="text-text-primary whitespace-pre-line">{event.additionalInfo}</p>
               </section>
             )}
 
@@ -1988,7 +1973,7 @@ export function EventDetailView({
 
             {/* Action Bar (Add to Calendar & Report live in top header ⋮ menu) */}
             {((!isPrivate || isPublisher) || (isPublisher && (onEditEvent || onDeleteEvent))) && (
-              <section className="pt-4 border-t border-[#BD984B]/25 flex flex-wrap items-center justify-between gap-3">
+              <section className="pt-4 border-t border-accent/25 flex flex-wrap items-center justify-between gap-3">
                 {(!isPrivate || isPublisher) && (
                   <button
                     type="button"
@@ -1998,14 +1983,14 @@ export function EventDetailView({
                         onCopied: () => setCopiedShare(true),
                       });
                     }}
-                    className="min-h-[48px] px-4 rounded-xl border border-[#075B45]/35 bg-[#FFFDF8] text-sm font-semibold text-[#075B45] hover:bg-[#F4EFE2] hover:border-[#075B45] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
+                    className="min-h-[48px] px-4 rounded-xl border border-primary/35 bg-surface text-sm font-semibold text-primary hover:bg-surface-subtle hover:border-primary inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
                   >
                     {copiedShare ? (
-                      <Check className="w-5 h-5 shrink-0" />
+                      <Icon icon={Check} size="md" />
                     ) : (
-                      <Share2 className="w-5 h-5 shrink-0" />
+                      <Icon icon={Share2} size="md" />
                     )}
-                    <span>{copiedShare ? t.actions.linkCopied : 'Share'}</span>
+                    <span>{copiedShare ? t.actions.linkCopied : t.actions.share}</span>
                   </button>
                 )}
 

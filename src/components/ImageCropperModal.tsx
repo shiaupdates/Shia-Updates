@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Info, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { BLUEPRINT_LIMITS } from '../types';
+import { Icon } from './ui';
 
 export type SupportedOutputImageFormat = 'image/jpeg' | 'image/png' | 'image/webp';
 export type CroppedImageOrientationType = 'landscape' | 'portrait';
@@ -230,7 +231,7 @@ export function ImageCropperModal({
   thumbnailWidth = 300,
   maxThumbnailByteSize = 55 * 1024,
   showFaceGuide = false,
-  faceGuideText = 'Chehra frame ke beech mein rakhein',
+  faceGuideText = 'Keep face centered in frame',
   soberTheme = false,
   title,
   noticeBanner = null,
@@ -877,26 +878,26 @@ export function ImageCropperModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-[#043D2E]/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[60] bg-primary-deep/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
       onClick={onCancel}
     >
       <div
-        className={`bg-[#FFFDF8] w-full sm:max-w-3xl max-h-[94vh] sm:rounded-3xl rounded-t-3xl overflow-y-auto shadow-2xl border flex flex-col ${
-          soberTheme ? 'border-slate-300' : 'border-[#BD984B]/45'
+        className={`bg-surface w-full sm:max-w-3xl max-h-[94vh] sm:rounded-3xl rounded-t-3xl overflow-y-auto shadow-2xl border flex flex-col ${
+          soberTheme ? 'border-slate-300' : 'border-accent/45'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className={`sticky top-0 z-10 bg-[#FFFDF8] border-b px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 ${
-            soberTheme ? 'border-slate-200' : 'border-[#BD984B]/30'
+          className={`sticky top-0 z-10 bg-surface border-b px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 ${
+            soberTheme ? 'border-slate-200' : 'border-accent/30'
           }`}
         >
           <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-semibold text-[#075B45] truncate">
+            <h3 className="text-base sm:text-lg font-semibold text-primary truncate">
               {title || `Crop & Resize Image (${aspectLabel})`}
             </h3>
-            <p className="text-xs text-[#4E5B61] truncate tabular-nums">
+            <p className="text-xs text-text-secondary truncate tabular-nums">
               {fileName}
               {naturalSize ? ` · Original: ${naturalSize.width} × ${naturalSize.height} px` : ''}
               {` · Output: ${activeTargetW} × ${activeTargetH} px (WebP)`}
@@ -909,7 +910,7 @@ export function ImageCropperModal({
             aria-label="Cancel crop"
             className="w-11 h-11 rounded-full hover:bg-slate-100 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
           >
-            <X className="w-5 h-5 text-[#263238]" />
+            <Icon icon={X} size="md" className="text-text-primary" />
           </button>
         </div>
 
@@ -920,14 +921,14 @@ export function ImageCropperModal({
               role="status"
               className="flex items-start gap-2.5 text-xs sm:text-sm font-medium text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5"
             >
-              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <Icon icon={Info} size="sm" className="text-amber-700 mt-0.5" />
               <span>{noticeBanner}</span>
             </div>
           )}
 
           {normalizedPresets.length > 1 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-[#4E5B61]">Aspect Ratio:</span>
+              <span className="text-xs font-semibold text-text-secondary">Aspect Ratio:</span>
               {normalizedPresets.map((preset) => {
                 const active = preset.id === activePreset.id;
                 return (
@@ -937,8 +938,8 @@ export function ImageCropperModal({
                     onClick={() => setSelectedPresetId(preset.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#075B45] text-[#FAF7F0] border-[#075B45]'
-                        : 'bg-[#FAF7F0] text-[#263238] border-slate-300 hover:bg-slate-100'
+                        ? 'bg-primary text-bg border-primary'
+                        : 'bg-bg text-text-primary border-slate-300 hover:bg-slate-100'
                     }`}
                   >
                     {preset.label} ({preset.width}×{preset.height})
@@ -963,8 +964,8 @@ export function ImageCropperModal({
                   onPointerUp={handleStagePointerEnd}
                   onPointerCancel={handleStagePointerEnd}
                   onWheel={handleWheelZoom}
-                  className={`relative w-full h-[290px] sm:h-[360px] rounded-2xl bg-[#101815] overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing border ${
-                    soberTheme ? 'border-slate-300' : 'border-[#BD984B]/45'
+                  className={`relative w-full h-[290px] sm:h-[360px] rounded-2xl bg-surface-dark overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing border ${
+                    soberTheme ? 'border-slate-300' : 'border-accent/45'
                   }`}
                 >
                   {imageReady && (
@@ -990,7 +991,7 @@ export function ImageCropperModal({
                           height: `${cropBox.height}px`,
                           boxShadow: '0 0 0 9999px rgba(10, 22, 18, 0.7)',
                         }}
-                        className="absolute border-2 border-[#FAF7F0] pointer-events-none"
+                        className="absolute border-2 border-bg pointer-events-none"
                       >
                         {cropShape === 'round' && (
                           <div className="absolute inset-0 rounded-full border-2 border-dashed border-white/85 pointer-events-none" />
@@ -1052,7 +1053,7 @@ export function ImageCropperModal({
                             >
                               <span
                                 className={`absolute w-4 h-4 drop-shadow ${
-                                  soberTheme ? 'border-white' : 'border-[#BD984B]'
+                                  soberTheme ? 'border-white' : 'border-accent'
                                 } ${h.bracketClass}`}
                               />
                             </button>
@@ -1061,7 +1062,7 @@ export function ImageCropperModal({
 
                       {showFaceGuide && (
                         <div className="absolute bottom-2.5 inset-x-3 flex justify-center pointer-events-none">
-                          <span className="px-3 py-1 rounded-lg bg-[#043D2E]/90 text-[#FAF7F0] text-[11px] font-semibold tracking-wide shadow">
+                          <span className="px-3 py-1 rounded-lg bg-primary-deep/90 text-bg text-xs font-semibold tracking-wide shadow">
                             {faceGuideText}
                           </span>
                         </div>
@@ -1070,7 +1071,7 @@ export function ImageCropperModal({
                   )}
 
                   {!imageReady && (
-                    <div className="absolute inset-0 flex items-center justify-center text-xs text-[#FAF7F0]/80">
+                    <div className="absolute inset-0 flex items-center justify-center text-xs text-bg/80">
                       Loading image...
                     </div>
                   )}
@@ -1078,8 +1079,8 @@ export function ImageCropperModal({
 
                 {/* Zoom & Reset Controls */}
                 <div
-                  className={`flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-[#FAF7F0] border ${
-                    soberTheme ? 'border-slate-200' : 'border-[#BD984B]/35'
+                  className={`flex flex-wrap items-center gap-3 p-3 rounded-2xl bg-bg border ${
+                    soberTheme ? 'border-slate-200' : 'border-accent/35'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1088,18 +1089,18 @@ export function ImageCropperModal({
                       onClick={() => applyZoomAtCropCenter(zoom - 0.2)}
                       disabled={!imageReady || zoom <= minZoom}
                       aria-label="Zoom out"
-                      className="w-11 h-11 rounded-xl border border-slate-300 bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-xl border border-slate-300 bg-surface text-text-primary hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
                     >
-                      <ZoomOut className="w-4 h-4" />
+                      <Icon icon={ZoomOut} size="sm" />
                     </button>
                     <button
                       type="button"
                       onClick={() => applyZoomAtCropCenter(zoom + 0.2)}
                       disabled={!imageReady || zoom >= maxZoom}
                       aria-label="Zoom in"
-                      className="w-11 h-11 rounded-xl border border-slate-300 bg-[#FFFDF8] text-[#263238] hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-xl border border-slate-300 bg-surface text-text-primary hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
                     >
-                      <ZoomIn className="w-4 h-4" />
+                      <Icon icon={ZoomIn} size="sm" />
                     </button>
                   </div>
 
@@ -1113,9 +1114,9 @@ export function ImageCropperModal({
                       disabled={!imageReady}
                       onChange={(e) => applyZoomAtCropCenter(Number(e.target.value))}
                       aria-label="Zoom level"
-                      className="w-full accent-[#075B45] cursor-pointer"
+                      className="w-full accent-primary cursor-pointer"
                     />
-                    <span className="text-xs font-semibold text-[#263238] tabular-nums w-10 text-right shrink-0">
+                    <span className="text-xs font-semibold text-text-primary tabular-nums w-10 text-right shrink-0">
                       {zoom.toFixed(1)}×
                     </span>
                   </div>
@@ -1124,15 +1125,15 @@ export function ImageCropperModal({
                     type="button"
                     onClick={handleResetCrop}
                     disabled={!imageReady || applying}
-                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-[#FFFDF8] text-xs font-medium text-[#263238] hover:bg-slate-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-surface text-xs font-medium text-text-primary hover:bg-slate-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-[#075B45]" />
+                    <Icon icon={RotateCcw} size="sm" className="text-primary" />
                     <span>Reset Crop</span>
                   </button>
                 </div>
 
-                <p className="text-xs text-[#4E5B61] flex items-center gap-1.5">
-                  <Move className="w-3.5 h-3.5 text-[#075B45] shrink-0" />
+                <p className="text-xs text-text-secondary flex items-center gap-1.5">
+                  <Icon icon={Move} size="sm" className="text-primary" />
                   <span>
                     {showFaceGuide
                       ? `${faceGuideText} · Drag to move, zoom to adjust (3:4 portrait locked)`
@@ -1141,8 +1142,8 @@ export function ImageCropperModal({
                 </p>
 
                 {isSourceSmallerThanTarget && imageReady && (
-                  <div className="flex items-start gap-2 text-[11px] text-[#755718] bg-[#FCF6E8] border border-[#BD984B]/50 rounded-xl px-3 py-2 leading-relaxed">
-                    <Info className="w-3.5 h-3.5 text-[#BD984B] shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 text-xs text-accent-ink bg-accent-soft border border-accent/50 rounded-xl px-3 py-2 leading-relaxed">
+                    <Icon icon={Info} size="sm" className="text-accent mt-0.5" />
                     <span>
                       Selected area ({effectiveCropW} × {effectiveCropH} px) is smaller than {activeTargetW} × {activeTargetH} px. It will be scaled proportionally to {activeTargetW} × {activeTargetH} px without stretching.
                     </span>
@@ -1150,14 +1151,14 @@ export function ImageCropperModal({
                 )}
 
                 {applying && (
-                  <div className="space-y-1.5 p-3 rounded-xl bg-[#075B45]/5 border border-[#075B45]/25">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[#075B45]">
+                  <div className="space-y-1.5 p-3 rounded-xl bg-primary/5 border border-primary/25">
+                    <div className="flex items-center justify-between text-xs font-semibold text-primary">
                       <span>{applyStageLabel || 'Processing...'}</span>
                       <span className="tabular-nums">{applyProgress}%</span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#F2ECE0] overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-surface-subtle overflow-hidden">
                       <div
-                        className="h-full bg-[#075B45] transition-all duration-150"
+                        className="h-full bg-primary transition-all duration-150"
                         style={{ width: `${applyProgress}%` }}
                       />
                     </div>
@@ -1176,15 +1177,15 @@ export function ImageCropperModal({
 
         {/* Footer Actions */}
         <div
-          className={`sticky bottom-0 z-10 bg-[#FFFDF8] border-t px-4 sm:px-6 py-3.5 flex items-center justify-end gap-3 ${
-            soberTheme ? 'border-slate-200' : 'border-[#BD984B]/30'
+          className={`sticky bottom-0 z-10 bg-surface border-t px-4 sm:px-6 py-3.5 flex items-center justify-end gap-3 ${
+            soberTheme ? 'border-slate-200' : 'border-accent/30'
           }`}
         >
           <button
             type="button"
             onClick={onCancel}
             disabled={applying}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 bg-[#FAF7F0] text-sm font-medium text-[#263238] hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 bg-bg text-sm font-medium text-text-primary hover:bg-slate-100 cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
@@ -1192,9 +1193,9 @@ export function ImageCropperModal({
             type="button"
             onClick={handleApplyCrop}
             disabled={!imageReady || applying || Boolean(loadError)}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
           >
-            <Check className="w-4 h-4" />
+            <Icon icon={Check} size="sm" />
             <span>{applying ? 'Processing...' : 'Apply Crop'}</span>
           </button>
         </div>

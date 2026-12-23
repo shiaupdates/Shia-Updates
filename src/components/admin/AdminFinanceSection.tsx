@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { THEME_COLORS } from '../../theme/designTokens';
 import {
   ArrowLeft,
   Building2,
@@ -49,18 +50,19 @@ import {
   printStructuredInvoiceOrReceipt,
   StatusIndicator,
 } from './AdminShared';
+import { Icon } from '../ui';
 
 // ============================================================================
 // STRICT FINANCIAL RBAC GUARD BANNER
 // ============================================================================
 function FinancialRestrictedNotice() {
   return (
-    <div className="bg-white rounded-2xl border border-[#E5DFCF] p-8 text-center max-w-xl mx-auto space-y-3 shadow-xs">
-      <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center mx-auto">
-        <ShieldAlert className="w-6 h-6" />
+    <div className="bg-white rounded-2xl border border-border p-8 text-center max-w-xl mx-auto space-y-3 shadow-xs">
+      <div className="ds-icon-box bg-danger-soft border border-danger/25 text-danger mx-auto">
+        <Icon icon={ShieldAlert} size="md" />
       </div>
-      <h2 className="text-lg font-bold text-[#252525]">Financial Data Access Restricted</h2>
-      <p className="text-sm text-[#5B666B]">
+      <h2 className="text-lg font-bold text-text-primary">Financial Data Access Restricted</h2>
+      <p className="text-sm text-text-secondary">
         Platform-wide payments, pricing controls, community donations, and revenue analytics are
         strictly restricted to Platform Owners, Super Admins, and authorized Admins.
       </p>
@@ -415,7 +417,7 @@ export function AdminMasterFinancialDashboard({
       {/* Header + Granularity Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
             {activeTab === 'financial_overview'
               ? 'Master Financial Overview'
               : activeTab === 'event_revenue'
@@ -424,13 +426,13 @@ export function AdminMasterFinancialDashboard({
               ? 'Business Promotion Revenue'
               : 'Community Donation Collections'}
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Three strictly isolated financial streams · Community Donations are never merged into commercial revenue.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#E5DFCF] bg-white p-0.5 text-xs">
+          <div className="inline-flex rounded-xl border border-border bg-white p-0.5 text-xs">
             {(['daily', 'weekly', 'monthly', 'yearly', 'custom'] as const).map((g) => (
               <button
                 key={g}
@@ -440,7 +442,7 @@ export function AdminMasterFinancialDashboard({
                   setPage(1);
                 }}
                 className={`px-2.5 py-1.5 rounded-lg font-semibold capitalize cursor-pointer ${
-                  granularity === g ? 'bg-[#075C43] text-white' : 'text-[#5B666B] hover:text-[#252525]'
+                  granularity === g ? 'bg-primary text-white' : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
                 {g}
@@ -453,14 +455,14 @@ export function AdminMasterFinancialDashboard({
                 type="date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="h-9 px-2 rounded-lg border border-[#E5DFCF] bg-white"
+                className="min-h-12 px-2 rounded-xl border border-border bg-white"
               />
-              <span className="text-[#5B666B]">to</span>
+              <span className="text-text-secondary">to</span>
               <input
                 type="date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="h-9 px-2 rounded-lg border border-[#E5DFCF] bg-white"
+                className="min-h-12 px-2 rounded-xl border border-border bg-white"
               />
             </div>
           )}
@@ -486,8 +488,8 @@ export function AdminMasterFinancialDashboard({
             }}
             className={`h-9 px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
               activeTab === tab.id
-                ? 'bg-[#075C43] text-white border-[#075C43]'
-                : 'bg-white text-[#252525] border-[#E5DFCF] hover:bg-[#FAF8F1]'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-white text-text-primary border-border hover:bg-bg'
             }`}
           >
             {tab.label}
@@ -503,18 +505,18 @@ export function AdminMasterFinancialDashboard({
             <button
               type="button"
               onClick={() => onSelectTab('event_revenue')}
-              className="text-left bg-white rounded-2xl border-2 border-[#075C43]/35 p-5 shadow-xs hover:border-[#075C43] transition-colors cursor-pointer"
+              className="text-left bg-white rounded-2xl border-2 border-primary/35 p-5 shadow-xs hover:border-primary transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#075C43]">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary">
                   A. Event Listing Revenue
                 </span>
-                <Calendar className="w-4 h-4 text-[#075C43]" />
+                <Icon icon={Calendar} size="sm" className="text-primary" />
               </div>
-              <div className="text-2xl font-bold text-[#252525] mt-2">
+              <div className="text-2xl font-bold text-text-primary mt-2">
                 ₹{ledgerSummary.eventGrossInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-xs text-[#5B666B] mt-1">
+              <div className="text-xs text-text-secondary mt-1">
                 {ledgerSummary.eventSettledCount} settled event & Inteqal fees ({activeRange.label})
               </div>
             </button>
@@ -522,18 +524,18 @@ export function AdminMasterFinancialDashboard({
             <button
               type="button"
               onClick={() => onSelectTab('promotion_revenue')}
-              className="text-left bg-white rounded-2xl border-2 border-[#C5A04A]/45 p-5 shadow-xs hover:border-[#C5A04A] transition-colors cursor-pointer"
+              className="text-left bg-white rounded-2xl border-2 border-accent/45 p-5 shadow-xs hover:border-accent transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A7729]">
+                <span className="text-xs font-bold uppercase tracking-wider text-accent-ink">
                   B. Business Promotion Revenue
                 </span>
-                <Building2 className="w-4 h-4 text-[#C5A04A]" />
+                <Icon icon={Building2} size="sm" className="text-accent" />
               </div>
-              <div className="text-2xl font-bold text-[#252525] mt-2">
+              <div className="text-2xl font-bold text-text-primary mt-2">
                 ₹{ledgerSummary.promoGrossInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-xs text-[#5B666B] mt-1">
+              <div className="text-xs text-text-secondary mt-1">
                 {ledgerSummary.promoSettledCount} settled business promotion packages
               </div>
             </button>
@@ -541,18 +543,18 @@ export function AdminMasterFinancialDashboard({
             <button
               type="button"
               onClick={() => onSelectTab('donation_collections')}
-              className="text-left bg-[#053B2B] text-[#FAF8F1] rounded-2xl border-2 border-[#C5A04A]/50 p-5 shadow-xs hover:bg-[#075C43] transition-colors cursor-pointer"
+              className="text-left bg-primary-hover text-bg rounded-2xl border-2 border-accent/50 p-5 shadow-xs hover:bg-primary transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#F3D88B]">
+                <span className="text-xs font-bold uppercase tracking-wider text-accent-light">
                   C. Community Donations (Isolated)
                 </span>
-                <HeartHandshake className="w-4 h-4 text-[#F3D88B]" />
+                <Icon icon={HeartHandshake} size="sm" className="text-accent-light" />
               </div>
               <div className="text-2xl font-bold text-white mt-2">
                 ₹{ledgerSummary.donGrossInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-xs text-[#E5DFCF]/90 mt-1">
+              <div className="text-xs text-border-warm/90 mt-1">
                 {ledgerSummary.donCompletedCount} donor contributions · Kept separate from revenue
               </div>
             </button>
@@ -560,82 +562,82 @@ export function AdminMasterFinancialDashboard({
 
           {/* Second Row: Financial Breakdown Metrics */}
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 tabular-nums">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Commercial Gross</div>
-              <div className="text-lg font-bold text-[#252525] mt-1">
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Commercial Gross</div>
+              <div className="text-lg font-bold text-text-primary mt-1">
                 ₹{ledgerSummary.commercialGrossInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">Events + Business Only</div>
+              <div className="text-xs text-text-secondary mt-0.5">Events + Business Only</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Total Refunds</div>
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Total Refunds</div>
               <div className="text-lg font-bold text-red-700 mt-1">
                 ₹{ledgerSummary.allRefundsInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">All refunded settlements</div>
+              <div className="text-xs text-text-secondary mt-0.5">All refunded settlements</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Gateway Charges</div>
-              <div className="text-lg font-bold text-[#252525] mt-1">
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Gateway Charges</div>
+              <div className="text-lg font-bold text-text-primary mt-1">
                 ₹{ledgerSummary.totalGatewayChargesInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">Razorpay & Stripe fees</div>
+              <div className="text-xs text-text-secondary mt-0.5">Razorpay & Stripe fees</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Net Event Revenue</div>
-              <div className="text-lg font-bold text-[#075C43] mt-1">
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Net Event Revenue</div>
+              <div className="text-lg font-bold text-primary mt-1">
                 ₹{ledgerSummary.netEventListingInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">After fees & refunds</div>
+              <div className="text-xs text-text-secondary mt-0.5">After fees & refunds</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Net Business Promo</div>
-              <div className="text-lg font-bold text-[#9A7729] mt-1">
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Net Business Promo</div>
+              <div className="text-lg font-bold text-accent-ink mt-1">
                 ₹{ledgerSummary.netPromotionInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">After fees & refunds</div>
+              <div className="text-xs text-text-secondary mt-0.5">After fees & refunds</div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-              <div className="text-[11px] text-[#5B666B]">Net Donations</div>
-              <div className="text-lg font-bold text-[#075C43] mt-1">
+            <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+              <div className="text-xs text-text-secondary">Net Donations</div>
+              <div className="text-lg font-bold text-primary mt-1">
                 ₹{ledgerSummary.netDonationsInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[10px] text-[#5B666B] mt-0.5">Isolated community fund</div>
+              <div className="text-xs text-text-secondary mt-0.5">Isolated community fund</div>
             </div>
           </div>
 
           {/* Separate Trend Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-[#252525]">
+                  <h3 className="text-sm font-bold text-text-primary">
                     Commercial Revenue Trend (Isolated from Donations)
                   </h3>
-                  <p className="text-xs text-[#5B666B]">
+                  <p className="text-xs text-text-secondary">
                     Emerald: Event Listing Fees · Gold Dashed: Business Promotions
                   </p>
                 </div>
-                <TrendingUp className="w-4 h-4 text-[#075C43]" />
+                <Icon icon={TrendingUp} size="sm" className="text-primary" />
               </div>
               <InteractiveTrendSvg data={ledgerSummary.commercialTrend} valuePrefix="₹" />
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-[#252525]">
+                  <h3 className="text-sm font-bold text-text-primary">
                     Community Donations Trend (Isolated Fund)
                   </h3>
-                  <p className="text-xs text-[#5B666B]">
+                  <p className="text-xs text-text-secondary">
                     Tracked separately for community & event support
                   </p>
                 </div>
-                <HeartHandshake className="w-4 h-4 text-[#C5A04A]" />
+                <Icon icon={HeartHandshake} size="sm" className="text-accent" />
               </div>
               <InteractiveTrendSvg
                 data={ledgerSummary.donationTrend}
-                primaryColor="#C5A04A"
+                primaryColor={THEME_COLORS.gold}
                 valuePrefix="₹"
               />
             </div>
@@ -643,8 +645,8 @@ export function AdminMasterFinancialDashboard({
 
           {/* Category & Country Commercial Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
-              <h3 className="text-sm font-bold text-[#252525]">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-text-primary">
                 Event Listing Revenue by Category (INR Eq.)
               </h3>
               <HorizontalDistributionBars
@@ -655,12 +657,12 @@ export function AdminMasterFinancialDashboard({
                 }
               />
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
-              <h3 className="text-sm font-bold text-[#252525]">
+            <div className="bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-text-primary">
                 Commercial Revenue by Country (Events + Business)
               </h3>
               <HorizontalDistributionBars
-                accentHex="#C5A04A"
+                accentHex={THEME_COLORS.gold}
                 items={
                   ledgerSummary.commercialCountryItems.length > 0
                     ? ledgerSummary.commercialCountryItems
@@ -677,27 +679,27 @@ export function AdminMasterFinancialDashboard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 tabular-nums">
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Gross Event Fees</div>
-                <div className="text-lg font-bold text-[#075C43] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Gross Event Fees</div>
+                <div className="text-lg font-bold text-primary mt-0.5">
                   ₹{ledgerSummary.eventGrossInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Net Event Revenue</div>
-                <div className="text-lg font-bold text-[#252525] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Net Event Revenue</div>
+                <div className="text-lg font-bold text-text-primary mt-0.5">
                   ₹{ledgerSummary.netEventListingInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Gateway Charges</div>
-                <div className="text-lg font-bold text-[#5B666B] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Gateway Charges</div>
+                <div className="text-lg font-bold text-text-secondary mt-0.5">
                   ₹{ledgerSummary.eventGatewayFeesInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Settled Listings</div>
-                <div className="text-lg font-bold text-[#252525] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Settled Listings</div>
+                <div className="text-lg font-bold text-text-primary mt-0.5">
                   {ledgerSummary.eventSettledCount}
                 </div>
               </div>
@@ -775,17 +777,17 @@ export function AdminMasterFinancialDashboard({
                     ])
                   )
                 }
-                className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Icon icon={Download} size="sm" />
                 <span>Export CSV</span>
               </button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 flex flex-wrap gap-3 items-center shadow-xs">
+          <div className="bg-white rounded-2xl border border-border p-4 flex flex-wrap gap-3 items-center shadow-xs">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
@@ -794,7 +796,7 @@ export function AdminMasterFinancialDashboard({
                   setPage(1);
                 }}
                 placeholder="Search Event ID, Event Name, Organizer, or Transaction ID..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm"
+                className="w-full min-h-12 pl-9 pr-3 rounded-xl border border-border bg-bg text-base"
               />
             </div>
             <select
@@ -803,7 +805,7 @@ export function AdminMasterFinancialDashboard({
                 setStatusFilter(e.target.value as 'all' | TransactionStatus);
                 setPage(1);
               }}
-              className="h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+              className="min-h-12 px-3 rounded-xl border border-border bg-bg text-base font-medium"
             >
               <option value="all">All Statuses</option>
               <option value="successful">Successful</option>
@@ -813,10 +815,10 @@ export function AdminMasterFinancialDashboard({
             </select>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left tabular-nums">
-                <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Event ID & Name</th>
                     <th className="py-3 px-4 font-semibold">Organizer & Category</th>
@@ -827,31 +829,31 @@ export function AdminMasterFinancialDashboard({
                     <th className="py-3 px-4 font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE2]">
+                <tbody className="divide-y divide-surface-subtle">
                   {pageEventRows.map((r) => (
-                    <tr key={r.id} className="hover:bg-[#FAF8F1]/65">
+                    <tr key={r.id} className="hover:bg-bg/65">
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#252525] max-w-[200px] truncate">
+                        <div className="font-semibold text-text-primary max-w-[200px] truncate">
                           {r.eventName}
                         </div>
-                        <div className="text-[11px] font-mono text-[#5B666B]">{r.eventId}</div>
+                        <div className="text-xs font-mono text-text-secondary">{r.eventId}</div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#252525]">{r.organizerName}</div>
-                        <div className="text-[11px] text-[#5B666B]">{r.eventCategory}</div>
+                        <div className="font-medium text-text-primary">{r.organizerName}</div>
+                        <div className="text-xs text-text-secondary">{r.eventCategory}</div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#252525]">{r.listingDuration}</div>
-                        <div className="text-[11px] text-[#5B666B]">Exp: {r.listingExpiryDate}</div>
+                        <div className="font-medium text-text-primary">{r.listingDuration}</div>
+                        <div className="text-xs text-text-secondary">Exp: {r.listingExpiryDate}</div>
                       </td>
-                      <td className="py-3 px-4 font-bold text-[#075C43]">
+                      <td className="py-3 px-4 font-bold text-primary">
                         {formatCurrencyAmount(r.listingFeeAmount, r.currency)}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="text-[#252525]">{r.paymentDate}</div>
-                        <div className="text-[11px] font-mono text-[#5B666B]">{r.transactionId}</div>
+                        <div className="text-text-primary">{r.paymentDate}</div>
+                        <div className="text-xs font-mono text-text-secondary">{r.transactionId}</div>
                       </td>
-                      <td className="py-3 px-4 uppercase text-[#5B666B]">{r.paymentGateway}</td>
+                      <td className="py-3 px-4 uppercase text-text-secondary">{r.paymentGateway}</td>
                       <td className="py-3 px-4">
                         <StatusIndicator
                           label={r.paymentStatus.toUpperCase()}
@@ -868,7 +870,7 @@ export function AdminMasterFinancialDashboard({
                   ))}
                   {pageEventRows.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-sm text-[#5B666B]">
+                      <td colSpan={7} className="py-10 text-center text-sm text-text-secondary">
                         No event listing payments match this period.
                       </td>
                     </tr>
@@ -892,27 +894,27 @@ export function AdminMasterFinancialDashboard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 tabular-nums">
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Gross Promo Revenue</div>
-                <div className="text-lg font-bold text-[#9A7729] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Gross Promo Revenue</div>
+                <div className="text-lg font-bold text-accent-ink mt-0.5">
                   ₹{ledgerSummary.promoGrossInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Net Promo Revenue</div>
-                <div className="text-lg font-bold text-[#075C43] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Net Promo Revenue</div>
+                <div className="text-lg font-bold text-primary mt-0.5">
                   ₹{ledgerSummary.netPromotionInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Gateway Charges</div>
-                <div className="text-lg font-bold text-[#5B666B] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Gateway Charges</div>
+                <div className="text-lg font-bold text-text-secondary mt-0.5">
                   ₹{ledgerSummary.promoGatewayFeesInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Promotion Payments</div>
-                <div className="text-lg font-bold text-[#252525] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Promotion Payments</div>
+                <div className="text-lg font-bold text-text-primary mt-0.5">
                   {ledgerSummary.promoSettledCount}
                 </div>
               </div>
@@ -922,7 +924,7 @@ export function AdminMasterFinancialDashboard({
                 <button
                   type="button"
                   onClick={onOpenBusinessPayments}
-                  className="h-9 px-3.5 rounded-lg border border-[#C5A04A]/50 bg-[#FAF8F1] hover:bg-[#EFECE2] text-xs font-semibold text-[#252525] cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg border border-accent/50 bg-bg hover:bg-surface-subtle text-xs font-semibold text-text-primary cursor-pointer"
                 >
                   Open Promotion Payments
                 </button>
@@ -947,18 +949,18 @@ export function AdminMasterFinancialDashboard({
                     ])
                   )
                 }
-                className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Icon icon={Download} size="sm" />
                 <span>Export CSV</span>
               </button>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left tabular-nums">
-                <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Invoice & Ref</th>
                     <th className="py-3 px-4 font-semibold">Business & Promotion</th>
@@ -969,26 +971,26 @@ export function AdminMasterFinancialDashboard({
                     <th className="py-3 px-4 font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE2]">
+                <tbody className="divide-y divide-surface-subtle">
                   {ledgerSummary.scopedPromoPayments.map((p) => (
-                    <tr key={p.id} className="hover:bg-[#FAF8F1]/65">
+                    <tr key={p.id} className="hover:bg-bg/65">
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#252525]">{p.invoiceNumber}</div>
-                        <div className="text-[11px] font-mono text-[#5B666B]">{p.transactionRef}</div>
+                        <div className="font-semibold text-text-primary">{p.invoiceNumber}</div>
+                        <div className="text-xs font-mono text-text-secondary">{p.transactionRef}</div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#252525]">{p.businessName}</div>
-                        <div className="text-[11px] text-[#5B666B]">{p.promotionTitle}</div>
+                        <div className="font-semibold text-text-primary">{p.businessName}</div>
+                        <div className="text-xs text-text-secondary">{p.promotionTitle}</div>
                       </td>
-                      <td className="py-3 px-4 text-[#252525]">{p.packageName}</td>
-                      <td className="py-3 px-4 uppercase text-[#5B666B]">
+                      <td className="py-3 px-4 text-text-primary">{p.packageName}</td>
+                      <td className="py-3 px-4 uppercase text-text-secondary">
                         {p.paymentGateway} · {p.paymentMethod}
                         {p.isManualOffline ? ' (Manual)' : ''}
                       </td>
-                      <td className="py-3 px-4 font-bold text-[#075C43]">
+                      <td className="py-3 px-4 font-bold text-primary">
                         {formatCurrencyAmount(p.amount, p.currency)}
                       </td>
-                      <td className="py-3 px-4 text-[#5B666B]">{p.paymentDate}</td>
+                      <td className="py-3 px-4 text-text-secondary">{p.paymentDate}</td>
                       <td className="py-3 px-4">
                         <StatusIndicator
                           label={p.status.toUpperCase()}
@@ -999,7 +1001,7 @@ export function AdminMasterFinancialDashboard({
                   ))}
                   {ledgerSummary.scopedPromoPayments.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-sm text-[#5B666B]">
+                      <td colSpan={7} className="py-10 text-center text-sm text-text-secondary">
                         No business promotion payments recorded in this period.
                       </td>
                     </tr>
@@ -1016,26 +1018,26 @@ export function AdminMasterFinancialDashboard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 tabular-nums">
-              <div className="bg-[#053B2B] text-[#FAF8F1] rounded-2xl p-4">
-                <div className="text-xs text-[#E5DFCF]">Gross Community Donations</div>
-                <div className="text-lg font-bold text-[#F3D88B] mt-0.5">
+              <div className="bg-primary-hover text-bg rounded-2xl p-4">
+                <div className="text-xs text-border-warm">Gross Community Donations</div>
+                <div className="text-lg font-bold text-accent-light mt-0.5">
                   ₹{ledgerSummary.donGrossInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Net Donations</div>
-                <div className="text-lg font-bold text-[#075C43] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Net Donations</div>
+                <div className="text-lg font-bold text-primary mt-0.5">
                   ₹{ledgerSummary.netDonationsInr.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Completed Receipts</div>
-                <div className="text-lg font-bold text-[#252525] mt-0.5">
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Completed Receipts</div>
+                <div className="text-lg font-bold text-text-primary mt-0.5">
                   {ledgerSummary.donCompletedCount}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4">
-                <div className="text-xs text-[#5B666B]">Refunded Donations</div>
+              <div className="bg-white rounded-2xl border border-border p-4">
+                <div className="text-xs text-text-secondary">Refunded Donations</div>
                 <div className="text-lg font-bold text-red-700 mt-0.5">
                   ₹{ledgerSummary.donRefundsInr.toLocaleString('en-IN')}
                 </div>
@@ -1045,17 +1047,17 @@ export function AdminMasterFinancialDashboard({
               <button
                 type="button"
                 onClick={onOpenDonationsModule}
-                className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer"
               >
                 Manage Donors & Receipts
               </button>
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+          <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left tabular-nums">
-                <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+                <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Receipt #</th>
                     <th className="py-3 px-4 font-semibold">Donor</th>
@@ -1066,33 +1068,33 @@ export function AdminMasterFinancialDashboard({
                     <th className="py-3 px-4 font-semibold">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFECE2]">
+                <tbody className="divide-y divide-surface-subtle">
                   {ledgerSummary.scopedDonations.map((d) => (
-                    <tr key={d.id} className="hover:bg-[#FAF8F1]/65">
-                      <td className="py-3 px-4 font-semibold text-[#252525]">{d.receiptNumber || d.id}</td>
+                    <tr key={d.id} className="hover:bg-bg/65">
+                      <td className="py-3 px-4 font-semibold text-text-primary">{d.receiptNumber || d.id}</td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#252525]">
+                        <div className="font-medium text-text-primary">
                           {d.isAnonymous ? 'Anonymous Donor' : d.donorName}
                         </div>
-                        <div className="text-[11px] text-[#5B666B]">
+                        <div className="text-xs text-text-secondary">
                           {d.city || 'India'}, {d.country || 'India'}
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#252525]">
+                        <div className="font-medium text-text-primary">
                           {d.customPurpose || d.purpose.replace(/_/g, ' ')}
                         </div>
                         {d.campaignTitle && (
-                          <div className="text-[11px] text-[#5B666B]">{d.campaignTitle}</div>
+                          <div className="text-xs text-text-secondary">{d.campaignTitle}</div>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-bold text-[#075C43]">
+                      <td className="py-3 px-4 font-bold text-primary">
                         {formatCurrencyAmount(d.amount || d.amountInr, d.currency || 'INR')}
                       </td>
-                      <td className="py-3 px-4 uppercase text-[#5B666B]">
+                      <td className="py-3 px-4 uppercase text-text-secondary">
                         {d.paymentGateway || d.paymentMethod}
                       </td>
-                      <td className="py-3 px-4 text-[#5B666B]">
+                      <td className="py-3 px-4 text-text-secondary">
                         {formatAdminTimestamp(d.createdAt)}
                       </td>
                       <td className="py-3 px-4">
@@ -1105,7 +1107,7 @@ export function AdminMasterFinancialDashboard({
                   ))}
                   {ledgerSummary.scopedDonations.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-sm text-[#5B666B]">
+                      <td colSpan={7} className="py-10 text-center text-sm text-text-secondary">
                         No community donations in this date window.
                       </td>
                     </tr>
@@ -1251,18 +1253,18 @@ export function AdminPaymentsSection({
           <button
             type="button"
             onClick={() => setSelectedTxn(null)}
-            className="h-9 px-3 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#252525] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-text-primary inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-[#075C43]" />
+            <Icon icon={ArrowLeft} size="sm" className="text-primary" />
             <span>Back to Ledger</span>
           </button>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => printSingleTxnInvoice(selectedTxn)}
-              className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <Icon icon={Printer} size="sm" />
               <span>{pType === 'community_donation' ? 'Print Receipt' : 'Print Invoice'}</span>
             </button>
             {selectedTxn.status === 'successful' && (
@@ -1274,28 +1276,28 @@ export function AdminPaymentsSection({
                 }}
                 className="h-9 px-3.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <Icon icon={RotateCcw} size="sm" />
                 <span>Issue Refund</span>
               </button>
             )}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-6 space-y-6 shadow-xs max-w-3xl">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5DFCF] pb-4">
+        <div className="bg-white rounded-2xl border border-border p-6 space-y-6 shadow-xs max-w-3xl">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#075C43]">
+              <div className="text-xs font-bold uppercase tracking-wider text-primary">
                 {PAYMENT_TYPE_LABELS[pType]} · {pType === 'community_donation' ? 'Official Receipt' : 'Tax Invoice'}
               </div>
-              <h2 className="text-xl font-bold text-[#252525] mt-0.5 tabular-nums">
+              <h2 className="text-xl font-bold text-text-primary mt-0.5 tabular-nums">
                 {selectedTxn.invoiceNumber}
               </h2>
-              <p className="text-xs text-[#5B666B] font-mono tabular-nums mt-0.5">
+              <p className="text-xs text-text-secondary font-mono tabular-nums mt-0.5">
                 Ref: {selectedTxn.transactionRef}
               </p>
             </div>
             <div className="text-right">
-              <div className="text-2xl font-bold text-[#075C43] tabular-nums">
+              <div className="text-2xl font-bold text-primary tabular-nums">
                 {formatCurrencyAmount(selectedTxn.amount, selectedTxn.currency)}
               </div>
               <div className="mt-1">
@@ -1314,31 +1316,31 @@ export function AdminPaymentsSection({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            <div className="p-4 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-1">
-              <div className="text-[11px] uppercase tracking-wider font-semibold text-[#5B666B]">
+            <div className="p-4 rounded-xl bg-bg border border-border space-y-1">
+              <div className="text-xs uppercase tracking-wider font-semibold text-text-secondary">
                 Account / Entity
               </div>
-              <div className="font-semibold text-[#252525]">
+              <div className="font-semibold text-text-primary">
                 {selectedTxn.businessName || selectedTxn.userName}
               </div>
               {selectedTxn.userEmail && (
-                <div className="text-xs text-[#5B666B]">{selectedTxn.userEmail}</div>
+                <div className="text-xs text-text-secondary">{selectedTxn.userEmail}</div>
               )}
-              <div className="text-xs text-[#5B666B]">
+              <div className="text-xs text-text-secondary">
                 {selectedTxn.city}, {selectedTxn.country}
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#FAF8F1] border border-[#E5DFCF] space-y-1">
-              <div className="text-[11px] uppercase tracking-wider font-semibold text-[#5B666B]">
+            <div className="p-4 rounded-xl bg-bg border border-border space-y-1">
+              <div className="text-xs uppercase tracking-wider font-semibold text-text-secondary">
                 Payment & Gateway Metadata
               </div>
-              <div className="font-semibold text-[#252525]">{selectedTxn.eventTitle}</div>
-              <div className="text-xs text-[#5B666B]">
+              <div className="font-semibold text-text-primary">{selectedTxn.eventTitle}</div>
+              <div className="text-xs text-text-secondary">
                 {selectedTxn.categoryName}
                 {selectedTxn.listingDurationDays ? ` · ${selectedTxn.listingDurationDays} Days` : ''}
               </div>
-              <div className="text-xs text-[#5B666B] uppercase">
+              <div className="text-xs text-text-secondary uppercase">
                 {selectedTxn.paymentGateway} · {selectedTxn.paymentMethod}
               </div>
             </div>
@@ -1358,14 +1360,14 @@ export function AdminPaymentsSection({
         </div>
 
         {refundTarget && (
-          <div className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-4 shadow-2xl">
-              <h3 className="text-base font-bold text-[#252525]">
+          <div className="fixed inset-0 z-50 bg-primary-hover/55 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-border p-5 space-y-4 shadow-2xl">
+              <h3 className="text-base font-bold text-text-primary">
                 Confirm Refund ({refundTarget.invoiceNumber})
               </h3>
-              <p className="text-xs text-[#5B666B]">
+              <p className="text-xs text-text-secondary">
                 Issuing a refund of{' '}
-                <strong className="text-[#252525]">
+                <strong className="text-text-primary">
                   {formatCurrencyAmount(refundTarget.amount, refundTarget.currency)}
                 </strong>{' '}
                 to {refundTarget.userName}. Recorded permanently in audit logs.
@@ -1375,13 +1377,13 @@ export function AdminPaymentsSection({
                 value={refundReason}
                 onChange={(e) => setRefundReason(e.target.value)}
                 placeholder="Enter refund reason (required for audit trail)..."
-                className="w-full p-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-sm text-[#252525] focus:outline-none focus:border-[#075C43]"
+                className="w-full p-3 rounded-xl border border-border bg-bg text-base text-text-primary focus:outline-none focus:border-primary min-h-12"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setRefundTarget(null)}
-                  className="h-9 px-3.5 rounded-lg border border-[#E5DFCF] text-xs font-medium text-[#252525] cursor-pointer"
+                  className="h-9 px-3.5 rounded-lg border border-border text-xs font-medium text-text-primary cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1419,14 +1421,14 @@ export function AdminPaymentsSection({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
             {mode === 'refunds'
               ? 'Refund Management'
               : mode === 'invoices'
               ? 'Invoices & Official Receipts'
               : 'All Platform Transactions'}
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Filterable by Payment Type (Event Listing, Business Promotion, Community Donation), Currency, Gateway & Date Range.
           </p>
         </div>
@@ -1491,9 +1493,9 @@ export function AdminPaymentsSection({
                 ])
               )
             }
-            className="h-9 px-3.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Icon icon={Download} size="sm" />
             <span>Export CSV</span>
           </button>
         </div>
@@ -1501,38 +1503,38 @@ export function AdminPaymentsSection({
 
       {/* Strictly Isolated Stream KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 tabular-nums">
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs text-[#5B666B]">Event Listing Receipts</div>
-          <div className="text-xl font-bold text-[#075C43] mt-1">
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs text-text-secondary">Event Listing Receipts</div>
+          <div className="text-xl font-bold text-primary mt-1">
             ₹{summary.eventInr.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-[#5B666B] mt-0.5">INR equivalent settled</div>
+          <div className="text-xs text-text-secondary mt-0.5">INR equivalent settled</div>
         </div>
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs text-[#5B666B]">Business Promo Receipts</div>
-          <div className="text-xl font-bold text-[#9A7729] mt-1">
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs text-text-secondary">Business Promo Receipts</div>
+          <div className="text-xl font-bold text-accent-ink mt-1">
             ₹{summary.promoInr.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-[#5B666B] mt-0.5">Sponsored business plans</div>
+          <div className="text-xs text-text-secondary mt-0.5">Sponsored business plans</div>
         </div>
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs text-[#5B666B]">Community Donations (Isolated)</div>
-          <div className="text-xl font-bold text-[#252525] mt-1">
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs text-text-secondary">Community Donations (Isolated)</div>
+          <div className="text-xl font-bold text-text-primary mt-1">
             ₹{summary.totalDonationsInr.toLocaleString('en-IN')}
           </div>
-          <div className="text-[11px] text-[#5B666B] mt-0.5">Excluded from revenue</div>
+          <div className="text-xs text-text-secondary mt-0.5">Excluded from revenue</div>
         </div>
-        <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 shadow-xs">
-          <div className="text-xs text-[#5B666B]">Refunded Entries</div>
+        <div className="bg-white rounded-2xl border border-border p-4 shadow-xs">
+          <div className="text-xs text-text-secondary">Refunded Entries</div>
           <div className="text-xl font-bold text-red-700 mt-1">{summary.refundedCount}</div>
-          <div className="text-[11px] text-[#5B666B] mt-0.5">Audit trail retained</div>
+          <div className="text-xs text-text-secondary mt-0.5">Audit trail retained</div>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 items-center shadow-xs">
+      <div className="bg-white rounded-2xl border border-border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 items-center shadow-xs">
         <div className="relative sm:col-span-2">
-          <Search className="w-4 h-4 text-[#5B666B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Icon icon={Search} size="sm" className="text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -1541,7 +1543,7 @@ export function AdminPaymentsSection({
               setPage(1);
             }}
             placeholder="Search invoice #, ref, business, organizer..."
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs text-[#252525]"
+            className="w-full min-h-12 pl-9 pr-3 rounded-xl border border-border bg-bg text-base text-text-primary"
           />
         </div>
         <select
@@ -1550,7 +1552,7 @@ export function AdminPaymentsSection({
             setPaymentTypeFilter(e.target.value as 'all' | PaymentSourceCategory);
             setPage(1);
           }}
-          className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+          className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium"
         >
           <option value="all">All Payment Types</option>
           <option value="event_listing">Event Listing</option>
@@ -1564,7 +1566,7 @@ export function AdminPaymentsSection({
               setStatusFilter(e.target.value as 'all' | TransactionStatus);
               setPage(1);
             }}
-            className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+            className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium"
           >
             <option value="all">All Statuses</option>
             <option value="successful">Successful</option>
@@ -1581,7 +1583,7 @@ export function AdminPaymentsSection({
             );
             setPage(1);
           }}
-          className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+          className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium"
         >
           <option value="all">All Channels</option>
           <option value="manual_offline">Offline / Direct</option>
@@ -1593,7 +1595,7 @@ export function AdminPaymentsSection({
             setCurrencyFilter(e.target.value as 'all' | 'INR' | 'USD' | 'GBP' | 'CAD' | 'IQD');
             setPage(1);
           }}
-          className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+          className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium"
         >
           <option value="all">All Currencies</option>
           <option value="INR">INR (₹)</option>
@@ -1608,7 +1610,7 @@ export function AdminPaymentsSection({
             setCountryFilter(e.target.value);
             setPage(1);
           }}
-          className="h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs font-medium"
+          className="min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base font-medium"
         >
           <option value="all">All Countries</option>
           {WORLDWIDE_COUNTRIES.map((c) => (
@@ -1624,9 +1626,9 @@ export function AdminPaymentsSection({
               setPage(1);
             }}
             aria-label="From Date"
-            className="flex-1 h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="flex-1 min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base"
           />
-          <span className="text-[#5B666B]">–</span>
+          <span className="text-text-secondary">–</span>
           <input
             type="date"
             value={toDate}
@@ -1635,16 +1637,16 @@ export function AdminPaymentsSection({
               setPage(1);
             }}
             aria-label="To Date"
-            className="flex-1 h-10 px-2.5 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1] text-xs"
+            className="flex-1 min-h-12 px-2.5 rounded-xl border border-border bg-bg text-base"
           />
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-[#E5DFCF] overflow-hidden shadow-xs">
+      <div className="bg-white rounded-2xl border border-border overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left tabular-nums">
-            <thead className="bg-[#FAF8F1] border-b border-[#E5DFCF] text-[11px] uppercase tracking-wider text-[#5B666B]">
+            <thead className="bg-bg border-b border-border text-xs uppercase tracking-wider text-text-secondary">
               <tr>
                 <th className="py-3 px-4 font-semibold">Invoice / Receipt</th>
                 <th className="py-3 px-4 font-semibold">Payment Type</th>
@@ -1656,43 +1658,43 @@ export function AdminPaymentsSection({
                 <th className="py-3 px-4 font-semibold text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EFECE2]">
+            <tbody className="divide-y divide-surface-subtle">
               {pageItems.map((t) => {
                 const pType: PaymentSourceCategory = t.paymentType || 'event_listing';
                 return (
-                  <tr key={t.id} className="hover:bg-[#FAF8F1]/65">
+                  <tr key={t.id} className="hover:bg-bg/65">
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-xs text-[#252525]">{t.invoiceNumber}</div>
-                      <div className="text-[11px] text-[#5B666B] font-mono">{t.transactionRef}</div>
+                      <div className="font-semibold text-xs text-text-primary">{t.invoiceNumber}</div>
+                      <div className="text-xs text-text-secondary font-mono">{t.transactionRef}</div>
                     </td>
                     <td className="py-3 px-4">
                       <span
                         className={`text-xs font-semibold ${
                           pType === 'community_donation'
-                            ? 'text-[#075C43]'
+                            ? 'text-primary'
                             : pType === 'business_promotion'
-                            ? 'text-[#9A7729]'
-                            : 'text-[#252525]'
+                            ? 'text-accent-ink'
+                            : 'text-text-primary'
                         }`}
                       >
                         {PAYMENT_TYPE_LABELS[pType]}
                       </span>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-medium text-xs text-[#252525]">
+                      <div className="font-medium text-xs text-text-primary">
                         {t.businessName || t.userName}
                       </div>
-                      <div className="text-[11px] text-[#5B666B] truncate max-w-[210px]">
+                      <div className="text-xs text-text-secondary truncate max-w-[210px]">
                         {t.eventTitle} · {t.categoryName}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#5B666B]">
+                    <td className="py-3 px-4 text-xs text-text-secondary">
                       {t.city}, {t.country}
                     </td>
-                    <td className="py-3 px-4 text-xs uppercase text-[#252525]">
+                    <td className="py-3 px-4 text-xs uppercase text-text-primary">
                       {t.paymentGateway} · {t.paymentMethod}
                     </td>
-                    <td className="py-3 px-4 font-bold text-[#075C43]">
+                    <td className="py-3 px-4 font-bold text-primary">
                       {formatCurrencyAmount(t.amount, t.currency)}
                     </td>
                     <td className="py-3 px-4">
@@ -1712,18 +1714,18 @@ export function AdminPaymentsSection({
                         <button
                           type="button"
                           onClick={() => setSelectedTxn(t)}
-                          className="h-8 px-2.5 rounded-lg border border-[#E5DFCF] bg-white hover:bg-[#FAF8F1] text-xs font-semibold text-[#075C43] inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-2.5 rounded-lg border border-border bg-white hover:bg-bg text-xs font-semibold text-primary inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Icon icon={Eye} size="sm" />
                           <span>{mode === 'invoices' ? 'View' : 'Details'}</span>
                         </button>
                         {mode === 'invoices' && (
                           <button
                             type="button"
                             onClick={() => printSingleTxnInvoice(t)}
-                            className="h-8 px-2.5 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="h-8 px-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Printer className="w-3.5 h-3.5" />
+                            <Icon icon={Printer} size="sm" />
                             <span>Print</span>
                           </button>
                         )}
@@ -1734,7 +1736,7 @@ export function AdminPaymentsSection({
               })}
               {pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-sm text-[#5B666B]">
+                  <td colSpan={8} className="py-10 text-center text-sm text-text-secondary">
                     No payment transactions match the selected filters.
                   </td>
                 </tr>
@@ -1803,8 +1805,8 @@ export function AdminPricingSection({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">Event Listing Pricing</h1>
-        <p className="text-xs text-[#5B666B] mt-0.5">
+        <h1 className="text-xl sm:text-2xl font-bold text-text-primary">Event Listing Pricing</h1>
+        <p className="text-xs text-text-secondary mt-0.5">
           Configure event category daily fees, multi-day tiers (3/5/10/40 days), country multipliers, and promo discounts.
         </p>
       </div>
@@ -1813,13 +1815,13 @@ export function AdminPricingSection({
         {effectiveRules.map((rule) => (
           <div
             key={rule.id}
-            className="bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3.5 shadow-xs flex flex-col justify-between"
+            className="bg-white rounded-2xl border border-border p-5 space-y-3.5 shadow-xs flex flex-col justify-between"
           >
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-bold text-[#252525]">{rule.categoryName}</h3>
-                  <div className="text-xs text-[#5B666B] tabular-nums">
+                  <h3 className="text-base font-bold text-text-primary">{rule.categoryName}</h3>
+                  <div className="text-xs text-text-secondary tabular-nums">
                     Duration limits: {rule.minDurationDays} – {rule.maxDurationDays} days
                   </div>
                 </div>
@@ -1829,56 +1831,56 @@ export function AdminPricingSection({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums bg-[#FAF8F1] rounded-xl p-3 border border-[#E5DFCF]">
+              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums bg-bg rounded-xl p-3 border border-border">
                 <div>
-                  <span className="text-[#5B666B] block">1 Day</span>
-                  <strong className="text-[#075C43] text-sm">₹{Math.round(rule.pricePerDayInr)}</strong>
+                  <span className="text-text-secondary block">1 Day</span>
+                  <strong className="text-primary text-sm">₹{Math.round(rule.pricePerDayInr)}</strong>
                 </div>
                 <div>
-                  <span className="text-[#5B666B] block">3 Days</span>
-                  <strong className="text-[#252525]">₹{Math.round(rule.tier3DaysInr || 0)}</strong>
+                  <span className="text-text-secondary block">3 Days</span>
+                  <strong className="text-text-primary">₹{Math.round(rule.tier3DaysInr || 0)}</strong>
                 </div>
                 <div>
-                  <span className="text-[#5B666B] block">5 Days</span>
-                  <strong className="text-[#252525]">₹{Math.round(rule.tier5DaysInr || 0)}</strong>
+                  <span className="text-text-secondary block">5 Days</span>
+                  <strong className="text-text-primary">₹{Math.round(rule.tier5DaysInr || 0)}</strong>
                 </div>
                 <div>
-                  <span className="text-[#5B666B] block">10 / 40 Days</span>
-                  <strong className="text-[#252525]">
+                  <span className="text-text-secondary block">10 / 40 Days</span>
+                  <strong className="text-text-primary">
                     ₹{Math.round(rule.tier10DaysInr || 0)} / ₹{Math.round(rule.tier40DaysInr || 0)}
                   </strong>
                 </div>
               </div>
 
               {rule.discountPercent && rule.discountPercent > 0 ? (
-                <div className="text-xs text-[#9A7729] font-semibold flex items-center gap-1.5">
-                  <Percent className="w-3.5 h-3.5" />
+                <div className="text-xs text-accent-ink font-semibold flex items-center gap-1.5">
+                  <Icon icon={Percent} size="sm" />
                   <span>
                     {rule.discountPercent}% Promo {rule.promoLabel ? `· ${rule.promoLabel}` : ''}
                   </span>
                 </div>
               ) : null}
 
-              <div className="text-[11px] text-[#5B666B] tabular-nums">
+              <div className="text-xs text-text-secondary tabular-nums">
                 Regional multipliers: India ×{rule.countryMultipliers?.India ?? 1} · UK ×
                 {rule.countryMultipliers?.UK ?? 2} · USA ×{rule.countryMultipliers?.USA ?? 2.4}
               </div>
             </div>
 
-            <div className="pt-2 border-t border-[#EFECE2] flex items-center justify-between">
+            <div className="pt-2 border-t border-surface-subtle flex items-center justify-between">
               {savedId === rule.id ? (
-                <span className="text-xs font-semibold text-[#075C43] inline-flex items-center gap-1">
-                  <Check className="w-3.5 h-3.5" /> Saved
+                <span className="text-xs font-semibold text-primary inline-flex items-center gap-1">
+                  <Icon icon={Check} size="sm" /> Saved
                 </span>
               ) : (
-                <span className="text-xs text-[#5B666B] tabular-nums">Tax: {rule.taxRatePercent}%</span>
+                <span className="text-xs text-text-secondary tabular-nums">Tax: {rule.taxRatePercent}%</span>
               )}
               <button
                 type="button"
                 onClick={() =>
                   setEditing({ ...rule, countryMultipliers: { ...(rule.countryMultipliers || {}) } })
                 }
-                className="h-8 px-3 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer"
               >
                 Edit Pricing
               </button>
@@ -1888,7 +1890,7 @@ export function AdminPricingSection({
       </div>
 
       {activeEdit && (
-        <div className="fixed inset-0 z-50 bg-[#053B2B]/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-primary-hover/55 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -1901,15 +1903,15 @@ export function AdminPricingSection({
                 setSaving(false);
               }
             }}
-            className="w-full max-w-xl bg-white rounded-2xl border border-[#E5DFCF] p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-xl bg-white rounded-2xl border border-border p-5 sm:p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
-            <h2 className="text-lg font-bold text-[#252525]">
+            <h2 className="text-lg font-bold text-text-primary">
               Edit Pricing: {activeEdit.categoryName}
             </h2>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">1-Day Fee (INR)</span>
+                <span className="font-semibold text-text-primary">1-Day Fee (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -1917,11 +1919,11 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, pricePerDayInr: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">3-Day Tier (INR)</span>
+                <span className="font-semibold text-text-primary">3-Day Tier (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -1929,11 +1931,11 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, tier3DaysInr: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">5-Day Tier (INR)</span>
+                <span className="font-semibold text-text-primary">5-Day Tier (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -1941,11 +1943,11 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, tier5DaysInr: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">10-Day Tier (INR)</span>
+                <span className="font-semibold text-text-primary">10-Day Tier (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -1953,11 +1955,11 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, tier10DaysInr: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">40-Day Tier (INR)</span>
+                <span className="font-semibold text-text-primary">40-Day Tier (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -1965,11 +1967,11 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, tier40DaysInr: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">Tax Rate (%)</span>
+                <span className="font-semibold text-text-primary">Tax Rate (%)</span>
                 <input
                   type="number"
                   min={0}
@@ -1979,14 +1981,14 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, taxRatePercent: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="font-semibold text-[#252525]">Promo Discount (%)</span>
+                <span className="font-semibold text-text-primary">Promo Discount (%)</span>
                 <input
                   type="number"
                   min={0}
@@ -1995,17 +1997,17 @@ export function AdminPricingSection({
                   onChange={(e) =>
                     setEditing({ ...activeEdit, discountPercent: Number(e.target.value) })
                   }
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
               <label className="space-y-1 sm:col-span-2">
-                <span className="font-semibold text-[#252525]">Promotional Label</span>
+                <span className="font-semibold text-text-primary">Promotional Label</span>
                 <input
                   type="text"
                   value={activeEdit.promoLabel || ''}
                   onChange={(e) => setEditing({ ...activeEdit, promoLabel: e.target.value })}
                   placeholder="e.g. Muharram Community Support Discount"
-                  className="w-full h-10 px-3 rounded-xl border border-[#E5DFCF] bg-[#FAF8F1]"
+                  className="w-full min-h-12 px-3 rounded-xl border border-border bg-bg"
                 />
               </label>
             </div>
@@ -2013,7 +2015,7 @@ export function AdminPricingSection({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               {(['India', 'UK', 'USA', 'Iraq'] as const).map((c) => (
                 <label key={c} className="space-y-1">
-                  <span className="font-semibold text-[#5B666B]">{c} Multiplier</span>
+                  <span className="font-semibold text-text-secondary">{c} Multiplier</span>
                   <input
                     type="number"
                     step={0.1}
@@ -2029,19 +2031,19 @@ export function AdminPricingSection({
                         },
                       })
                     }
-                    className="w-full h-9 px-2.5 rounded-lg border border-[#E5DFCF] bg-[#FAF8F1]"
+                    className="w-full min-h-12 px-2.5 rounded-xl border border-border bg-bg"
                   />
                 </label>
               ))}
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#252525] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-text-primary cursor-pointer">
                 <input
                   type="checkbox"
                   checked={activeEdit.isActive}
                   onChange={(e) => setEditing({ ...activeEdit, isActive: e.target.checked })}
-                  className="w-4 h-4 accent-[#075C43]"
+                  className="w-4 h-4 accent-primary"
                 />
                 <span>Pricing Rule Active</span>
               </label>
@@ -2049,14 +2051,14 @@ export function AdminPricingSection({
                 <button
                   type="button"
                   onClick={() => setEditing(null)}
-                  className="h-9 px-4 rounded-lg border border-[#E5DFCF] text-xs font-medium text-[#252525] cursor-pointer"
+                  className="h-9 px-4 rounded-lg border border-border text-xs font-medium text-text-primary cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-9 px-4 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                  className="h-9 px-4 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
                 >
                   {saving ? 'Saving...' : 'Save Pricing Rule'}
                 </button>
@@ -2448,19 +2450,19 @@ export function AdminRevenueReportsSection({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#252525]">
+          <h1 className="text-xl sm:text-2xl font-bold text-text-primary">
             Financial Reports & Analytics
           </h1>
-          <p className="text-xs text-[#5B666B] mt-0.5">
+          <p className="text-xs text-text-secondary mt-0.5">
             Separate CSV / PDF financial reports per stream with strict isolation between commercial revenue and community donations.
           </p>
         </div>
-        <div className="inline-flex rounded-xl border border-[#E5DFCF] bg-white p-1">
+        <div className="inline-flex rounded-xl border border-border bg-white p-1">
           <button
             type="button"
             onClick={() => setSubView('reports')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              subView === 'reports' ? 'bg-[#075C43] text-white' : 'text-[#5B666B]'
+              subView === 'reports' ? 'bg-primary text-white' : 'text-text-secondary'
             }`}
           >
             Reports & Export Center
@@ -2469,7 +2471,7 @@ export function AdminRevenueReportsSection({
             type="button"
             onClick={() => setSubView('revenue')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              subView === 'revenue' ? 'bg-[#075C43] text-white' : 'text-[#5B666B]'
+              subView === 'revenue' ? 'bg-primary text-white' : 'text-text-secondary'
             }`}
           >
             Isolated Stream Analytics
@@ -2481,57 +2483,57 @@ export function AdminRevenueReportsSection({
         <div className="space-y-5">
           {/* 3 Strictly Isolated Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 shadow-xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#075C43]">
+            <div className="bg-white rounded-2xl border border-border p-5 shadow-xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-primary">
                 A. Event & Inteqal Listing Revenue
               </div>
-              <div className="text-2xl font-bold text-[#252525] mt-1.5">
+              <div className="text-2xl font-bold text-text-primary mt-1.5">
                 ₹{analytics.eventListingTotalInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[11px] text-[#5B666B] mt-1">
+              <div className="text-xs text-text-secondary mt-1">
                 Events ₹{analytics.eventFeeRevenueInr.toLocaleString('en-IN')} + Inteqal ₹
                 {analytics.inteqalFeeRevenueInr.toLocaleString('en-IN')}
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E5DFCF] p-5 shadow-xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#9A7729]">
+            <div className="bg-white rounded-2xl border border-border p-5 shadow-xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-accent-ink">
                 B. Business Promotion Revenue
               </div>
-              <div className="text-2xl font-bold text-[#252525] mt-1.5">
+              <div className="text-2xl font-bold text-text-primary mt-1.5">
                 ₹{analytics.businessPromoInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[11px] text-[#5B666B] mt-1">
+              <div className="text-xs text-text-secondary mt-1">
                 {promotionPayments.filter((p) => p.status === 'successful').length} settled business plans
               </div>
             </div>
-            <div className="bg-[#053B2B] text-[#FAF8F1] rounded-2xl p-5 shadow-xs">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#F3D88B]">
+            <div className="bg-primary-hover text-bg rounded-2xl p-5 shadow-xs">
+              <div className="text-xs font-bold uppercase tracking-wider text-accent-light">
                 C. Community Donations (Isolated)
               </div>
               <div className="text-2xl font-bold text-white mt-1.5">
                 ₹{analytics.donationsInr.toLocaleString('en-IN')}
               </div>
-              <div className="text-[11px] text-[#E5DFCF]/90 mt-1">
+              <div className="text-xs text-border-warm/90 mt-1">
                 {donations.filter((d) => d.status === 'completed').length} completed donations · Never merged into revenue
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
+            <div className="xl:col-span-6 bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#252525] inline-flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#075C43]" />
+                <h3 className="text-sm font-bold text-text-primary inline-flex items-center gap-2">
+                  <Icon icon={TrendingUp} size="sm" className="text-primary" />
                   <span>Commercial Revenue Trend (Weekly)</span>
                 </h3>
-                <span className="text-[11px] text-[#5B666B]">Event Fees vs Business Promos</span>
+                <span className="text-xs text-text-secondary">Event Fees vs Business Promos</span>
               </div>
               <InteractiveTrendSvg data={analytics.commercialTrendSeries} valuePrefix="₹" />
             </div>
 
-            <div className="xl:col-span-3 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
-              <h3 className="text-sm font-bold text-[#252525] inline-flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#C5A04A]" />
+            <div className="xl:col-span-3 bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-text-primary inline-flex items-center gap-2">
+                <Icon icon={CreditCard} size="sm" className="text-accent" />
                 <span>Event Revenue by Category</span>
               </h3>
               <HorizontalDistributionBars
@@ -2543,13 +2545,13 @@ export function AdminRevenueReportsSection({
               />
             </div>
 
-            <div className="xl:col-span-3 bg-white rounded-2xl border border-[#E5DFCF] p-5 space-y-3 shadow-xs">
-              <h3 className="text-sm font-bold text-[#252525] inline-flex items-center gap-2">
-                <Globe2 className="w-4 h-4 text-[#075C43]" />
+            <div className="xl:col-span-3 bg-white rounded-2xl border border-border p-5 space-y-3 shadow-xs">
+              <h3 className="text-sm font-bold text-text-primary inline-flex items-center gap-2">
+                <Icon icon={Globe2} size="sm" className="text-primary" />
                 <span>Commercial Revenue by Country</span>
               </h3>
               <HorizontalDistributionBars
-                accentHex="#C5A04A"
+                accentHex={THEME_COLORS.gold}
                 items={
                   analytics.countryRevenueItems.length > 0
                     ? analytics.countryRevenueItems
@@ -2564,25 +2566,25 @@ export function AdminRevenueReportsSection({
           {reportDefinitions.map((rep) => (
             <div
               key={rep.id}
-              className="bg-white rounded-2xl border border-[#E5DFCF] p-5 flex flex-col justify-between space-y-4 shadow-xs"
+              className="bg-white rounded-2xl border border-border p-5 flex flex-col justify-between space-y-4 shadow-xs"
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <FileSpreadsheet className="w-5 h-5 text-[#075C43]" />
-                  <span className="text-xs font-bold text-[#5B666B] tabular-nums">
+                  <Icon icon={FileSpreadsheet} size="md" className="text-primary" />
+                  <span className="text-xs font-bold text-text-secondary tabular-nums">
                     {rep.count} records
                   </span>
                 </div>
-                <h3 className="text-sm font-bold text-[#252525]">{rep.title}</h3>
-                <p className="text-xs text-[#5B666B] leading-relaxed">{rep.desc}</p>
+                <h3 className="text-sm font-bold text-text-primary">{rep.title}</h3>
+                <p className="text-xs text-text-secondary leading-relaxed">{rep.desc}</p>
               </div>
-              <div className="flex items-center gap-2 pt-2 border-t border-[#EFECE2]">
+              <div className="flex items-center gap-2 pt-2 border-t border-surface-subtle">
                 <button
                   type="button"
                   onClick={rep.onCsv}
-                  className="flex-1 h-9 rounded-lg bg-[#075C43] hover:bg-[#054635] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Icon icon={Download} size="sm" />
                   <span>CSV</span>
                 </button>
                 <div className="shrink-0">

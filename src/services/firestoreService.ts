@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocFromCache,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -70,6 +71,7 @@ import {
   type UserRole,
 } from '../types';
 import { INITIAL_CMS_PAGES } from '../data/adminSeedData';
+import { getTranslations } from '../i18n/translations';
 import { generatePrivateInviteToken } from '../utils/privateInvite';
 import {
   buildStarterBanners,
@@ -80,6 +82,16 @@ import {
   resolveCategorySubcategories,
 } from '../data/seedData';
 import { getCityCoordinates, sanitizeExternalBannerUrl } from '../utils/formatters';
+import {
+  calculatePromotionPriceInr,
+  computePromotionEndDate,
+  isValidPhone10Digits,
+  normalizePhone10Digits,
+  PROMOTION_BRAND_MAX_LEN,
+  PROMOTION_LINK_MAX_LEN,
+  PROMOTION_TAGLINE_MAX_LEN,
+  sanitizeHttpsPromotionUrl,
+} from '../utils/promotionHelpers';
 import {
   getIstTodayDateStr,
   isFatehaCategoryLike,
@@ -154,6 +166,10 @@ const CACHE_KEYS = {
 } as const;
 
 const SEED_SYNC_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const ACCESS_ROLE_CACHE_TTL_MS = 5 * 60 * 1000;
+const USER_PROFILE_MEM_CACHE_TTL_MS = 2 * 60 * 1000;
+const STATIC_REF_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const APP_SETTINGS_CACHE_TTL_MS = 30 * 60 * 1000;
 
 function stripOversizedDataUris<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -183,13 +199,26 @@ function loadCachedJson<T>(key: string): T | null {
   }
 }
 
+function getCacheAgeMs(key: string): number {
+  if (typeof window === 'undefined') return Number.POSITIVE_INFINITY;
+  try {
+    const ts = Number(window.localStorage.getItem(`${key}_ts`) || '0');
+    if (!Number.isFinite(ts) || ts <= 0) return Number.POSITIVE_INFINITY;
+    return Math.max(0, Date.now() - ts);
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
 function saveCachedJson<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(`${key}_ts`, String(Date.now()));
   } catch {
     try {
       window.localStorage.setItem(key, JSON.stringify(stripOversizedDataUris(value)));
+      window.localStorage.setItem(`${key}_ts`, String(Date.now()));
     } catch {
       // Ignore storage quota errors
     }
@@ -221,36 +250,60 @@ export function subscribeCategories(
 ): Unsubscribe {
   const path = 'categories';
   const cached = loadCachedJson<EventCategory[]>(CACHE_KEYS.categories);
-  if (Array.isArray(cached) && cached.length > 0) {
+  const hasCached = Array.isArray(cached) && cached.length > 0;
+  if (hasCached) {
     const normalizedCached = normalizeCategoryList(cached);
     onData(isAdmin ? normalizedCached : normalizedCached.filter((cat) => cat.isActive));
   }
 
-  const q = isAdmin
-    ? query(collection(db, path))
-    : query(collection(db, path), where('isActive', '==', true));
+  const mapDocs = (docs: Array<{ data: () => unknown }>) => {
+    const mapped = docs.map((d) => {
+      const cat = d.data() as EventCategory;
+      if (Array.isArray(cat.subcategories)) {
+        return { ...cat, subcategories: resolveCategorySubcategories(cat) };
+      }
+      const defaults = getDefaultSubcategoriesForCategory(cat.id, cat.name);
+      return defaults.length > 0 ? { ...cat, subcategories: defaults } : cat;
+    });
+    const items = normalizeCategoryList(mapped);
+    saveCachedJson(CACHE_KEYS.categories, items);
+    return isAdmin ? items : items.filter((cat) => cat.isActive);
+  };
+
+  if (!isAdmin) {
+    if (hasCached && getCacheAgeMs(CACHE_KEYS.categories) < STATIC_REF_CACHE_TTL_MS) {
+      return () => {};
+    }
+    let cancelled = false;
+    void getDocs(query(collection(db, path), where('isActive', '==', true), limit(60)))
+      .then((snap) => {
+        if (cancelled) return;
+        onData(mapDocs(snap.docs));
+      })
+      .catch((err) =>
+        handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+          if (cancelled) return;
+          const fallback = loadCachedJson<EventCategory[]>(CACHE_KEYS.categories);
+          if (Array.isArray(fallback) && fallback.length > 0) {
+            onData(normalizeCategoryList(fallback).filter((cat) => cat.isActive));
+          }
+        })
+      );
+    return () => {
+      cancelled = true;
+    };
+  }
 
   return onSnapshot(
-    q,
+    query(collection(db, path), limit(100)),
     (snap) => {
-      const mapped = snap.docs.map((d) => {
-        const cat = d.data() as EventCategory;
-        if (Array.isArray(cat.subcategories)) {
-          return { ...cat, subcategories: resolveCategorySubcategories(cat) };
-        }
-        const defaults = getDefaultSubcategoriesForCategory(cat.id, cat.name);
-        return defaults.length > 0 ? { ...cat, subcategories: defaults } : cat;
-      });
-      const items = normalizeCategoryList(mapped);
-      saveCachedJson(CACHE_KEYS.categories, items);
-      onData(isAdmin ? items : items.filter((cat) => cat.isActive));
+      onData(mapDocs(snap.docs));
     },
     (err) =>
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
         const fallback = loadCachedJson<EventCategory[]>(CACHE_KEYS.categories);
         if (Array.isArray(fallback) && fallback.length > 0) {
-          const normalizedFallback = normalizeCategoryList(fallback);
-          onData(isAdmin ? normalizedFallback : normalizedFallback.filter((cat) => cat.isActive));
+          onData(normalizeCategoryList(fallback));
         }
       })
   );
@@ -263,28 +316,53 @@ export function subscribeCities(
 ): Unsubscribe {
   const path = 'cities';
   const cached = loadCachedJson<CityItem[]>(CACHE_KEYS.cities);
-  if (Array.isArray(cached) && cached.length > 0) {
+  const hasCached = Array.isArray(cached) && cached.length > 0;
+  if (hasCached) {
     onData(isAdmin ? cached : cached.filter((city) => city.isActive !== false));
   }
 
-  const q = isAdmin
-    ? query(collection(db, path))
-    : query(collection(db, path), where('isActive', '==', true));
+  const mapDocs = (docs: Array<{ data: () => unknown }>) => {
+    const items = docs
+      .map((d) => d.data() as CityItem)
+      .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+    saveCachedJson(CACHE_KEYS.cities, items);
+    return items;
+  };
+
+  if (!isAdmin) {
+    if (hasCached && getCacheAgeMs(CACHE_KEYS.cities) < STATIC_REF_CACHE_TTL_MS) {
+      return () => {};
+    }
+    let cancelled = false;
+    void getDocs(query(collection(db, path), where('isActive', '==', true), limit(150)))
+      .then((snap) => {
+        if (cancelled) return;
+        onData(mapDocs(snap.docs));
+      })
+      .catch((err) =>
+        handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+          if (cancelled) return;
+          const fallback = loadCachedJson<CityItem[]>(CACHE_KEYS.cities);
+          if (Array.isArray(fallback) && fallback.length > 0) {
+            onData(fallback.filter((city) => city.isActive !== false));
+          }
+        })
+      );
+    return () => {
+      cancelled = true;
+    };
+  }
 
   return onSnapshot(
-    q,
+    query(collection(db, path), limit(200)),
     (snap) => {
-      const items = snap.docs
-        .map((d) => d.data() as CityItem)
-        .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
-      saveCachedJson(CACHE_KEYS.cities, items);
-      onData(items);
+      onData(mapDocs(snap.docs));
     },
     (err) =>
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
         const fallback = loadCachedJson<CityItem[]>(CACHE_KEYS.cities);
         if (Array.isArray(fallback) && fallback.length > 0) {
-          onData(isAdmin ? fallback : fallback.filter((city) => city.isActive !== false));
+          onData(fallback);
         }
       })
   );
@@ -318,7 +396,8 @@ export function subscribePublicEvents(onData: (items: CommunityEvent[]) => void)
   const q = query(
     collection(db, path),
     where('status', 'in', ['published', 'completed']),
-    where('moderationStatus', '==', 'approved')
+    where('moderationStatus', '==', 'approved'),
+    limit(150)
   );
   return onSnapshot(
     q,
@@ -509,10 +588,11 @@ export async function fetchBannerById(bannerId: string): Promise<PromotionalBann
 // Subscribe to Organizer's Own Events (includes drafts, cancelled, pending)
 export function subscribeOrganizerEvents(
   uid: string,
-  onData: (items: CommunityEvent[]) => void
+  onData: (items: CommunityEvent[]) => void,
+  maxLimit = 200
 ): Unsubscribe {
   const path = 'events';
-  const q = query(collection(db, path), where('organizerId', '==', uid));
+  const q = query(collection(db, path), where('organizerId', '==', uid), limit(maxLimit));
   return onSnapshot(
     q,
     (snap) => {
@@ -529,11 +609,17 @@ export function subscribeOrganizerEvents(
 }
 
 // Subscribe to ALL Events (Admin only)
-export function subscribeAllEventsAdmin(onData: (items: CommunityEvent[]) => void): Unsubscribe {
+export function subscribeAllEventsAdmin(
+  onData: (items: CommunityEvent[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
+): Unsubscribe {
   const path = 'events';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 300;
   return onSnapshot(
-    query(collection(db, path)),
+    query(collection(db, path), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       const items = snap.docs
         .map((d) => normalizeEventDoc(d.data() as CommunityEvent))
         .filter(isNonNamazEvent)
@@ -549,10 +635,11 @@ export function subscribeAllEventsAdmin(onData: (items: CommunityEvent[]) => voi
 // Subscribe to User's Own Attendance
 export function subscribeUserAttendance(
   uid: string,
-  onData: (items: Record<string, EventAttendance>) => void
+  onData: (items: Record<string, EventAttendance>) => void,
+  maxLimit = 200
 ): Unsubscribe {
   const path = 'attendance';
-  const q = query(collection(db, path), where('userId', '==', uid));
+  const q = query(collection(db, path), where('userId', '==', uid), limit(maxLimit));
   return onSnapshot(
     q,
     (snap) => {
@@ -571,7 +658,8 @@ export function subscribeUserAttendance(
 export function subscribeEventAttendanceForOrganizer(
   eventId: string,
   organizerId: string,
-  onData: (items: EventAttendance[]) => void
+  onData: (items: EventAttendance[]) => void,
+  maxLimit = 200
 ): Unsubscribe {
   if (!eventId || !organizerId) {
     onData([]);
@@ -581,7 +669,8 @@ export function subscribeEventAttendanceForOrganizer(
   const q = query(
     collection(db, path),
     where('eventId', '==', eventId),
-    where('organizerId', '==', organizerId)
+    where('organizerId', '==', organizerId),
+    limit(maxLimit)
   );
   return onSnapshot(
     q,
@@ -668,7 +757,7 @@ export async function setPrivateInviteLinkActive(
       throw new Error('Only the organizer can manage this invite link.');
     }
     if (ev.visibility !== 'private') {
-      throw new Error('Invite links are only available for Khaas Dawat (Private) events.');
+      throw new Error(getTranslations('en').commonMisc.inviteOnlyPrivateError);
     }
 
     const token = ev.privateToken && ev.privateToken.length >= 16
@@ -712,7 +801,7 @@ export async function regeneratePrivateInviteLink(eventId: string): Promise<stri
       throw new Error('Only the organizer can rotate this invite link.');
     }
     if (ev.visibility !== 'private') {
-      throw new Error('Invite links are only available for Khaas Dawat (Private) events.');
+      throw new Error(getTranslations('en').commonMisc.inviteOnlyPrivateError);
     }
 
     const oldToken = ev.privateToken;
@@ -818,7 +907,7 @@ export function subscribeActiveBanners(onData: (items: PromotionalBanner[]) => v
     onData(cached);
   }
 
-  const q = query(collection(db, path), where('status', '==', 'active'));
+  const q = query(collection(db, path), where('status', '==', 'active'), limit(40));
   return onSnapshot(
     q,
     (snap) => {
@@ -838,22 +927,28 @@ export function subscribeActiveBanners(onData: (items: PromotionalBanner[]) => v
 export function subscribePublicBusinesses(onData: (items: BusinessProfile[]) => void): Unsubscribe {
   const path = 'businesses';
   const cached = loadCachedJson<BusinessProfile[]>(CACHE_KEYS.businesses);
-  if (Array.isArray(cached) && cached.length > 0) {
+  const hasCached = Array.isArray(cached) && cached.length > 0;
+  if (hasCached) {
     onData(cached.filter((b) => b.status === 'active'));
   }
 
-  const q = query(collection(db, path), where('status', '==', 'active'));
-  return onSnapshot(
-    q,
-    (snap) => {
+  if (hasCached && getCacheAgeMs(CACHE_KEYS.businesses) < STATIC_REF_CACHE_TTL_MS) {
+    return () => {};
+  }
+
+  let cancelled = false;
+  void getDocs(query(collection(db, path), where('status', '==', 'active'), limit(80)))
+    .then((snap) => {
+      if (cancelled) return;
       const items = snap.docs
         .map((d) => d.data() as BusinessProfile)
         .filter((b) => b.status === 'active');
       saveCachedJson(CACHE_KEYS.businesses, items);
       onData(items);
-    },
-    (err) =>
+    })
+    .catch((err) =>
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+        if (cancelled) return;
         const fallback = loadCachedJson<BusinessProfile[]>(CACHE_KEYS.businesses);
         onData(
           Array.isArray(fallback)
@@ -861,16 +956,20 @@ export function subscribePublicBusinesses(onData: (items: BusinessProfile[]) => 
             : []
         );
       })
-  );
+    );
+  return () => {
+    cancelled = true;
+  };
 }
 
 // Subscribe to User's Submitted Banners
 export function subscribeUserBanners(
   uid: string,
-  onData: (items: PromotionalBanner[]) => void
+  onData: (items: PromotionalBanner[]) => void,
+  maxLimit = 100
 ): Unsubscribe {
   const path = 'banners';
-  const q = query(collection(db, path), where('submittedByUid', '==', uid));
+  const q = query(collection(db, path), where('submittedByUid', '==', uid), limit(maxLimit));
   return onSnapshot(
     q,
     (snap) => {
@@ -881,11 +980,19 @@ export function subscribeUserBanners(
 }
 
 // Subscribe to ALL Banners (Admin only)
-export function subscribeAllBannersAdmin(onData: (items: PromotionalBanner[]) => void): Unsubscribe {
+export function subscribeAllBannersAdmin(
+  onData: (items: PromotionalBanner[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
+): Unsubscribe {
   const path = 'banners';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 150;
   return onSnapshot(
-    query(collection(db, path)),
-    (snap) => onData(snap.docs.map((d) => d.data() as PromotionalBanner)),
+    query(collection(db, path), limit(effectiveLimit)),
+    (snap) => {
+      options?.onRawCount?.(snap.docs.length);
+      onData(snap.docs.map((d) => d.data() as PromotionalBanner));
+    },
     (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
   );
 }
@@ -896,7 +1003,7 @@ export function subscribeNotifications(
   onData: (items: CommunityNotification[]) => void
 ): Unsubscribe {
   const path = 'notifications';
-  const q = query(collection(db, path), where('targetUid', 'in', ['all', uid]));
+  const q = query(collection(db, path), where('targetUid', 'in', ['all', uid]), limit(50));
   return onSnapshot(
     q,
     (snap) => {
@@ -910,11 +1017,12 @@ export function subscribeNotifications(
 // Subscribe to User Notification Read Receipts
 export function subscribeReadNotifications(
   uid: string,
-  onData: (readIds: Set<string>) => void
+  onData: (readIds: Set<string>) => void,
+  maxLimit = 200
 ): Unsubscribe {
   const path = `users/${uid}/readNotifications`;
   return onSnapshot(
-    collection(db, path),
+    query(collection(db, path), limit(maxLimit)),
     (snap) => {
       onData(new Set(snap.docs.map((d) => d.id)));
     },
@@ -925,10 +1033,11 @@ export function subscribeReadNotifications(
 // Subscribe to User Donations
 export function subscribeUserDonations(
   uid: string,
-  onData: (items: DonationRecord[]) => void
+  onData: (items: DonationRecord[]) => void,
+  maxLimit = 100
 ): Unsubscribe {
   const path = 'donations';
-  const q = query(collection(db, path), where('donorUid', '==', uid));
+  const q = query(collection(db, path), where('donorUid', '==', uid), limit(maxLimit));
   return onSnapshot(
     q,
     (snap) => onData(snap.docs.map((d) => d.data() as DonationRecord)),
@@ -937,31 +1046,55 @@ export function subscribeUserDonations(
 }
 
 // Subscribe to ALL Donations (Admin only)
-export function subscribeAllDonationsAdmin(onData: (items: DonationRecord[]) => void): Unsubscribe {
+export function subscribeAllDonationsAdmin(
+  onData: (items: DonationRecord[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
+): Unsubscribe {
   const path = 'donations';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 200;
   return onSnapshot(
-    query(collection(db, path)),
-    (snap) => onData(snap.docs.map((d) => d.data() as DonationRecord)),
+    query(collection(db, path), limit(effectiveLimit)),
+    (snap) => {
+      options?.onRawCount?.(snap.docs.length);
+      onData(snap.docs.map((d) => d.data() as DonationRecord));
+    },
     (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
   );
 }
 
 // Subscribe to ALL Users (Admin/Owner only)
-export function subscribeAllUsersAdmin(onData: (items: UserProfile[]) => void): Unsubscribe {
+export function subscribeAllUsersAdmin(
+  onData: (items: UserProfile[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
+): Unsubscribe {
   const path = 'users';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 300;
   return onSnapshot(
-    query(collection(db, path)),
-    (snap) => onData(snap.docs.map((d) => d.data() as UserProfile)),
+    query(collection(db, path), limit(effectiveLimit)),
+    (snap) => {
+      options?.onRawCount?.(snap.docs.length);
+      onData(snap.docs.map((d) => d.data() as UserProfile));
+    },
     (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
   );
 }
 
 // Subscribe to Active Admin Role Grants (Admin/Owner only)
-export function subscribeAdminsList(onData: (items: AdminRoleRecord[]) => void): Unsubscribe {
+export function subscribeAdminsList(
+  onData: (items: AdminRoleRecord[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
+): Unsubscribe {
   const path = 'admins';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 100;
   return onSnapshot(
-    query(collection(db, path)),
-    (snap) => onData(snap.docs.map((d) => d.data() as AdminRoleRecord)),
+    query(collection(db, path), limit(effectiveLimit)),
+    (snap) => {
+      options?.onRawCount?.(snap.docs.length);
+      onData(snap.docs.map((d) => d.data() as AdminRoleRecord));
+    },
     (err) => handleReadSubscriptionError(err, OperationType.LIST, path)
   );
 }
@@ -1001,21 +1134,30 @@ export function subscribeAppSettings(onData: (settings: AppSettings | null) => v
     onData(cached);
   }
 
-  return onSnapshot(
-    doc(db, 'appSettings', 'global'),
-    (snap) => {
+  if (cached && getCacheAgeMs(CACHE_KEYS.settings) < APP_SETTINGS_CACHE_TTL_MS) {
+    return () => {};
+  }
+
+  let cancelled = false;
+  void getDoc(doc(db, 'appSettings', 'global'))
+    .then((snap) => {
+      if (cancelled) return;
       const next = snap.exists() ? normalizeAppSettings(snap.data() as AppSettings) : null;
       if (next) {
         saveCachedJson(CACHE_KEYS.settings, next);
       }
       onData(next);
-    },
-    (err) =>
+    })
+    .catch((err) =>
       handleReadSubscriptionError(err, OperationType.GET, path, () => {
+        if (cancelled) return;
         const fallback = normalizeAppSettings(loadCachedJson<AppSettings>(CACHE_KEYS.settings));
         if (fallback) onData(fallback);
       })
-  );
+    );
+  return () => {
+    cancelled = true;
+  };
 }
 
 // Subscribe to User's Today Listing Submission Count (Resets daily at 12:00 AM IST)
@@ -1079,9 +1221,19 @@ export function subscribeHijriMonthStarts(
     });
   }
 
-  return onSnapshot(
-    query(collection(db, path)),
-    (snap) => {
+  const syncedMs = cached.lastSyncedAt ? Date.parse(cached.lastSyncedAt) : NaN;
+  if (
+    cached.records.length > 0 &&
+    Number.isFinite(syncedMs) &&
+    Date.now() - syncedMs < STATIC_REF_CACHE_TTL_MS
+  ) {
+    return () => {};
+  }
+
+  let cancelled = false;
+  void getDocs(query(collection(db, path), limit(120)))
+    .then((snap) => {
+      if (cancelled) return;
       const items = snap.docs
         .map((d) => d.data() as HijriMonthStartRecord)
         .sort((a, b) => {
@@ -1094,9 +1246,10 @@ export function subscribeHijriMonthStarts(
         lastSyncedAt: syncedAt,
         source: 'live',
       });
-    },
-    (err) => {
+    })
+    .catch((err) => {
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+        if (cancelled) return;
         const latestCached = loadCachedHijriMonthStarts();
         onData(latestCached.records, {
           isOfflineFallback: true,
@@ -1104,8 +1257,10 @@ export function subscribeHijriMonthStarts(
           source: latestCached.records.length > 0 ? 'cache' : 'baseline',
         });
       });
-    }
-  );
+    });
+  return () => {
+    cancelled = true;
+  };
 }
 
 export function subscribeShiaOccasions(
@@ -1113,24 +1268,33 @@ export function subscribeShiaOccasions(
 ): Unsubscribe {
   const path = 'shiaOccasions';
   const cached = loadCachedJson<ShiaOccasionItem[]>(CACHE_KEYS.shiaOccasions);
-  if (Array.isArray(cached) && cached.length > 0) {
+  const hasCached = Array.isArray(cached) && cached.length > 0;
+  if (hasCached) {
     onData(cached);
   }
 
-  return onSnapshot(
-    query(collection(db, path)),
-    (snap) => {
+  if (hasCached && getCacheAgeMs(CACHE_KEYS.shiaOccasions) < STATIC_REF_CACHE_TTL_MS) {
+    return () => {};
+  }
+
+  let cancelled = false;
+  void getDocs(query(collection(db, path), limit(250)))
+    .then((snap) => {
+      if (cancelled) return;
       const items = snap.docs.map((d) => d.data() as ShiaOccasionItem);
       saveCachedJson(CACHE_KEYS.shiaOccasions, items);
       onData(items);
-    },
-    (err) => {
+    })
+    .catch((err) => {
       handleReadSubscriptionError(err, OperationType.LIST, path, () => {
+        if (cancelled) return;
         const fallback = loadCachedJson<ShiaOccasionItem[]>(CACHE_KEYS.shiaOccasions);
         onData(Array.isArray(fallback) ? fallback : []);
       });
-    }
-  );
+    });
+  return () => {
+    cancelled = true;
+  };
 }
 
 // Subscribe to Published Live Inteqal Announcements (Nationwide, auto-excludes items past funeral + 24h IST)
@@ -1138,7 +1302,7 @@ export function subscribePublishedInteqalAnnouncements(
   onData: (items: InteqalAnnouncement[]) => void
 ): Unsubscribe {
   const path = 'inteqalAnnouncements';
-  const q = query(collection(db, path), where('status', '==', 'published'));
+  const q = query(collection(db, path), where('status', '==', 'published'), limit(60));
 
   let latestRawDocs: InteqalAnnouncement[] = [];
   let expiryTimer: number | null = null;
@@ -1213,10 +1377,11 @@ export function subscribePublishedInteqalAnnouncements(
 // Subscribe to Original Publisher's Own Inteqal Announcements (Active, Upcoming, Expired, Archived)
 export function subscribeUserInteqalAnnouncements(
   uid: string,
-  onData: (items: InteqalAnnouncement[]) => void
+  onData: (items: InteqalAnnouncement[]) => void,
+  maxLimit = 100
 ): Unsubscribe {
   const path = 'inteqalAnnouncements';
-  const q = query(collection(db, path), where('submittedByUid', '==', uid));
+  const q = query(collection(db, path), where('submittedByUid', '==', uid), limit(maxLimit));
   const syncedExpiredIds = new Set<string>();
 
   return onSnapshot(
@@ -1264,12 +1429,16 @@ export function subscribeUserInteqalAnnouncements(
 
 // Subscribe to ALL Inteqal Announcements (Admin only)
 export function subscribeAllInteqalAdmin(
-  onData: (items: InteqalAnnouncement[]) => void
+  onData: (items: InteqalAnnouncement[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
 ): Unsubscribe {
   const path = 'inteqalAnnouncements';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 150;
   return onSnapshot(
-    query(collection(db, path)),
+    query(collection(db, path), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       const items = snap.docs
         .map((d) => d.data() as InteqalAnnouncement)
         .sort((a, b) => {
@@ -1299,12 +1468,16 @@ function extractCreatedAtMs(val: unknown): number {
 }
 
 export function subscribeModerationHistoryAdmin(
-  onData: (items: ModerationHistoryEntry[]) => void
+  onData: (items: ModerationHistoryEntry[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
 ): Unsubscribe {
   const path = 'moderationHistory';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 150;
   return onSnapshot(
-    query(collection(db, path)),
+    query(collection(db, path), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       const items = snap.docs
         .map((d) => d.data() as ModerationHistoryEntry)
         .sort((a, b) => extractCreatedAtMs(b.createdAt) - extractCreatedAtMs(a.createdAt));
@@ -1359,32 +1532,108 @@ export function isPlatformOwnerEmail(email: string | null | undefined): boolean 
   return (email || '').trim().toLowerCase() === OWNER_EMAIL;
 }
 
+type AccessRoleResult = { isOwner: boolean; isAdmin: boolean; effectiveRole: UserRole };
+const accessRoleCache = new Map<string, { value: AccessRoleResult; expiresAt: number }>();
+const accessRoleInflight = new Map<string, Promise<AccessRoleResult>>();
+
+const userProfileMemCache = new Map<string, { value: UserProfile | null; expiresAt: number }>();
+const userProfileInflight = new Map<
+  string,
+  Promise<{ profile: UserProfile | null; privateInfo: UserPrivateInfo | null; unavailable?: boolean }>
+>();
+
+export function invalidateUserAccessRoleCache(uid?: string): void {
+  if (uid) {
+    accessRoleCache.delete(uid);
+    accessRoleInflight.delete(uid);
+  } else {
+    accessRoleCache.clear();
+    accessRoleInflight.clear();
+  }
+}
+
+export function invalidateUserProfileCache(uid?: string): void {
+  if (uid) {
+    userProfileMemCache.delete(uid);
+    userProfileInflight.delete(uid);
+  } else {
+    userProfileMemCache.clear();
+    userProfileInflight.clear();
+  }
+}
+
+function setCachedUserProfile(uid: string, profile: UserProfile | null): void {
+  userProfileMemCache.set(uid, {
+    value: profile,
+    expiresAt: Date.now() + USER_PROFILE_MEM_CACHE_TTL_MS,
+  });
+}
+
+export async function getCachedUserProfile(uid: string): Promise<UserProfile | null> {
+  const mem = userProfileMemCache.get(uid);
+  if (mem && Date.now() < mem.expiresAt) {
+    return mem.value;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const profile = snap.exists() ? (snap.data() as UserProfile) : null;
+    setCachedUserProfile(uid, profile);
+    if (profile) {
+      saveCachedJson(getUserProfileCacheKey(uid), profile);
+    }
+    return profile;
+  } catch {
+    return loadCachedJson<UserProfile>(getUserProfileCacheKey(uid));
+  }
+}
+
 export async function checkUserAccessRole(
   uid: string,
   email: string | null | undefined
-): Promise<{ isOwner: boolean; isAdmin: boolean; effectiveRole: UserRole }> {
+): Promise<AccessRoleResult> {
   if (isPlatformOwnerEmail(email)) {
     return { isOwner: true, isAdmin: true, effectiveRole: 'owner' };
   }
-  const path = `admins/${uid}`;
-  try {
-    const snap = await getDoc(doc(db, 'admins', uid));
-    const hasAdminDoc = snap.exists();
-    return {
-      isOwner: false,
-      isAdmin: hasAdminDoc,
-      effectiveRole: hasAdminDoc ? 'admin' : 'member',
-    };
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      notifyFirestoreQuotaExceeded(err);
-      return { isOwner: false, isAdmin: false, effectiveRole: 'member' };
-    }
-    if (isFirestoreOfflineOrUnavailableError(err)) {
-      return { isOwner: false, isAdmin: false, effectiveRole: 'member' };
-    }
-    handleFirestoreError(err, OperationType.GET, path);
+  const cached = accessRoleCache.get(uid);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.value;
   }
+  const inflight = accessRoleInflight.get(uid);
+  if (inflight) {
+    return inflight;
+  }
+
+  const path = `admins/${uid}`;
+  const req = (async (): Promise<AccessRoleResult> => {
+    try {
+      const snap = await getDoc(doc(db, 'admins', uid));
+      const hasAdminDoc = snap.exists();
+      const result: AccessRoleResult = {
+        isOwner: false,
+        isAdmin: hasAdminDoc,
+        effectiveRole: hasAdminDoc ? 'admin' : 'member',
+      };
+      accessRoleCache.set(uid, {
+        value: result,
+        expiresAt: Date.now() + ACCESS_ROLE_CACHE_TTL_MS,
+      });
+      return result;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        notifyFirestoreQuotaExceeded(err);
+        return { isOwner: false, isAdmin: false, effectiveRole: 'member' };
+      }
+      if (isFirestoreOfflineOrUnavailableError(err)) {
+        return { isOwner: false, isAdmin: false, effectiveRole: 'member' };
+      }
+      handleFirestoreError(err, OperationType.GET, path);
+    } finally {
+      accessRoleInflight.delete(uid);
+    }
+  })();
+
+  accessRoleInflight.set(uid, req);
+  return req;
 }
 
 // Check if current user is an Admin (includes Platform Owner)
@@ -1408,6 +1657,7 @@ export async function syncPlatformOwnerUserRole(uid: string): Promise<void> {
       role: 'owner',
       updatedAt: serverTimestamp(),
     });
+    invalidateUserProfileCache(uid);
   } catch {
     // Non-fatal if profile doc not created yet
   }
@@ -1429,30 +1679,43 @@ export async function fetchUserProfileAndPrivate(
   privateInfo: UserPrivateInfo | null;
   unavailable?: boolean;
 }> {
-  try {
-    const profileSnap = await getDoc(doc(db, 'users', uid));
-    const privateSnap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
-    const profile = profileSnap.exists() ? (profileSnap.data() as UserProfile) : null;
-    const privateInfo = privateSnap.exists() ? (privateSnap.data() as UserPrivateInfo) : null;
-    if (profile) {
-      saveCachedJson(getUserProfileCacheKey(uid), profile);
-    }
-    if (privateInfo) {
-      saveCachedJson(getUserPrivateCacheKey(uid), privateInfo);
-    }
-    return { profile, privateInfo, unavailable: false };
-  } catch (err) {
-    const cachedProfile = loadCachedJson<UserProfile>(getUserProfileCacheKey(uid));
-    const cachedPrivate = loadCachedJson<UserPrivateInfo>(getUserPrivateCacheKey(uid));
-    if (isFirestoreQuotaError(err)) {
-      notifyFirestoreQuotaExceeded(err);
-      return { profile: cachedProfile, privateInfo: cachedPrivate, unavailable: true };
-    }
-    if (isFirestoreOfflineOrUnavailableError(err)) {
-      return { profile: cachedProfile, privateInfo: cachedPrivate, unavailable: true };
-    }
-    handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+  const inflight = userProfileInflight.get(uid);
+  if (inflight) {
+    return inflight;
   }
+  const req = (async () => {
+    try {
+      const [profileSnap, privateSnap] = await Promise.all([
+        getDoc(doc(db, 'users', uid)),
+        getDoc(doc(db, 'users', uid, 'private', 'info')),
+      ]);
+      const profile = profileSnap.exists() ? (profileSnap.data() as UserProfile) : null;
+      const privateInfo = privateSnap.exists() ? (privateSnap.data() as UserPrivateInfo) : null;
+      setCachedUserProfile(uid, profile);
+      if (profile) {
+        saveCachedJson(getUserProfileCacheKey(uid), profile);
+      }
+      if (privateInfo) {
+        saveCachedJson(getUserPrivateCacheKey(uid), privateInfo);
+      }
+      return { profile, privateInfo, unavailable: false };
+    } catch (err) {
+      const cachedProfile = loadCachedJson<UserProfile>(getUserProfileCacheKey(uid));
+      const cachedPrivate = loadCachedJson<UserPrivateInfo>(getUserPrivateCacheKey(uid));
+      if (isFirestoreQuotaError(err)) {
+        notifyFirestoreQuotaExceeded(err);
+        return { profile: cachedProfile, privateInfo: cachedPrivate, unavailable: true };
+      }
+      if (isFirestoreOfflineOrUnavailableError(err)) {
+        return { profile: cachedProfile, privateInfo: cachedPrivate, unavailable: true };
+      }
+      handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+    } finally {
+      userProfileInflight.delete(uid);
+    }
+  })();
+  userProfileInflight.set(uid, req);
+  return req;
 }
 
 function isValidFirestoreImageUri(trimmed: string, maxLen: number): boolean {
@@ -2186,9 +2449,10 @@ export async function submitListingReport(input: {
   details?: string;
   reporterName?: string;
 }): Promise<{ reportCount: number; autoFlaggedForReview: boolean }> {
+  const reportMessages = getTranslations('en').commonMisc;
   const currentUser = auth.currentUser;
   if (!currentUser || !isFirebaseUserVerified(currentUser)) {
-    throw new Error('Report submit karne ke liye pehle apna account sign in karein.');
+    throw new Error(reportMessages.reportSignInRequired);
   }
 
   const targetId = clampStr(input.targetId, BLUEPRINT_LIMITS.idMax);
@@ -2217,12 +2481,12 @@ export async function submitListingReport(input: {
     return await runTransaction(db, async (tx) => {
       const existingReport = await tx.get(reportRef);
       if (existingReport.exists()) {
-        throw new Error('Aap is listing ko pehle hi report kar chuke hain.');
+        throw new Error(reportMessages.reportAlreadySubmitted);
       }
 
       const targetSnap = await tx.get(targetRef);
       if (!targetSnap.exists()) {
-        throw new Error('Ye listing report karne ke liye uplabdh nahi hai.');
+        throw new Error(reportMessages.reportUnavailable);
       }
 
       const raw = targetSnap.data() as Record<string, unknown>;
@@ -2286,8 +2550,9 @@ export async function submitListingReport(input: {
   } catch (err) {
     if (
       err instanceof Error &&
-      (err.message.includes('pehle hi report') ||
-        err.message.includes('uplabdh nahi') ||
+      (err.message === reportMessages.reportAlreadySubmitted ||
+        err.message === reportMessages.reportUnavailable ||
+        err.message === reportMessages.reportSignInRequired ||
         err.message.includes('sign in'))
     ) {
       throw err;
@@ -2298,12 +2563,16 @@ export async function submitListingReport(input: {
 }
 
 export function subscribeListingReportsAdmin(
-  onData: (items: ListingReport[]) => void
+  onData: (items: ListingReport[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
 ): Unsubscribe {
   const path = 'reports';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 200;
   return onSnapshot(
-    query(collection(db, path)),
+    query(collection(db, path), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       const items = snap.docs
         .map((d) => d.data() as ListingReport)
         .sort((a, b) => extractCreatedAtMs(b.createdAt) - extractCreatedAtMs(a.createdAt));
@@ -2469,10 +2738,25 @@ export async function adminResolveListingReport(input: {
 const privateContactCache = new Map<string, string>();
 const privateContactInflight = new Map<string, Promise<string | null>>();
 
-export function getPrivateContactDocRef(targetType: 'event' | 'inteqal', id: string) {
+export type PrivateContactTarget = 'event' | 'inteqal' | 'banner' | 'promotion';
+
+function getPrivateContactCollection(targetType: PrivateContactTarget): string {
+  switch (targetType) {
+    case 'event':
+      return 'events';
+    case 'inteqal':
+      return 'inteqalAnnouncements';
+    case 'banner':
+      return 'banners';
+    case 'promotion':
+      return 'businessPromotions';
+  }
+}
+
+export function getPrivateContactDocRef(targetType: PrivateContactTarget, id: string) {
   return doc(
     db,
-    targetType === 'event' ? 'events' : 'inteqalAnnouncements',
+    getPrivateContactCollection(targetType),
     id,
     'private',
     'contact'
@@ -2480,14 +2764,14 @@ export function getPrivateContactDocRef(targetType: 'event' | 'inteqal', id: str
 }
 
 export function getCachedListingPrivateContact(
-  targetType: 'event' | 'inteqal',
+  targetType: PrivateContactTarget,
   id: string
 ): string | null {
   return privateContactCache.get(`${targetType}:${id}`) ?? null;
 }
 
 export function primePrivateContactCache(
-  targetType: 'event' | 'inteqal',
+  targetType: PrivateContactTarget,
   id: string,
   contactNumber: string
 ): void {
@@ -2498,14 +2782,14 @@ export function primePrivateContactCache(
 }
 
 export function clearPrivateContactCache(
-  targetType: 'event' | 'inteqal',
+  targetType: PrivateContactTarget,
   id: string
 ): void {
   privateContactCache.delete(`${targetType}:${id}`);
 }
 
 export async function fetchListingPrivateContact(
-  targetType: 'event' | 'inteqal',
+  targetType: PrivateContactTarget,
   id: string,
   options: { forceRefresh?: boolean; legacyFallback?: string } = {}
 ): Promise<string | null> {
@@ -2553,7 +2837,7 @@ export async function fetchListingPrivateContact(
 }
 
 export async function fetchPrivateContactsMap(
-  targetType: 'event' | 'inteqal',
+  targetType: PrivateContactTarget,
   items: Array<{ id: string; legacyContact?: string | null }>
 ): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
@@ -2604,157 +2888,6 @@ function normalizeEventParkingAvailability(raw: unknown): EventParkingAvailabili
   return undefined;
 }
 
-type TemporaryWriteLogEntry = {
-  target: 'events' | 'private/contact' | 'dailySubmissions';
-  path: string;
-  operation: 'create' | 'update';
-  payload: Record<string, unknown>;
-};
-
-function evaluateEventRuleChecks(payload: Record<string, unknown>, eventId: string): string[] {
-  const failed: string[] = [];
-  const checkStr = (k: string, min: number, max: number) => {
-    if (!(k in payload)) return;
-    const v = payload[k];
-    if (typeof v !== 'string' || v.length < min || v.length > max) failed.push(`${k}_str_${min}_${max}`);
-  };
-  const checkId = (k: string) => {
-    if (!(k in payload)) return;
-    const v = payload[k];
-    if (typeof v !== 'string' || v.length < 1 || v.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(v)) {
-      failed.push(`${k}_id`);
-    }
-  };
-  if ('id' in payload && payload.id !== eventId) failed.push('id_mismatch');
-  checkId('id');
-  checkId('categoryId');
-  checkId('userId');
-  checkId('createdBy');
-  checkId('organizerId');
-  checkId('linkedInteqalId');
-  checkId('repeatParentId');
-  checkStr('title', 3, 140);
-  checkStr('fatherName', 0, 120);
-  checkStr('deceasedName', 0, 120);
-  checkStr('deceasedFatherName', 0, 120);
-  checkStr('categoryName', 2, 60);
-  checkStr('category', 2, 60);
-  checkStr('subcategory', 0, 60);
-  checkStr('subcategoryCustomName', 0, 60);
-  checkStr('description', 10, 3000);
-  checkStr('hijriDate', 0, 80);
-  checkStr('endDate', 0, 10);
-  checkStr('organizerName', 0, 120);
-  checkStr('city', 0, 80);
-  checkStr('venueName', 0, 140);
-  checkStr('address', 0, 300);
-  checkStr('mapQuery', 0, 300);
-  if ('eventDate' in payload && (typeof payload.eventDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(payload.eventDate))) {
-    failed.push('eventDate_fmt');
-  }
-  if ('expiredDate' in payload && (typeof payload.expiredDate !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(payload.expiredDate))) {
-    failed.push('expiredDate_fmt');
-  }
-  if ('startTime' in payload && (typeof payload.startTime !== 'string' || payload.startTime.length !== 5)) {
-    failed.push('startTime_len5');
-  }
-  if ('endTime' in payload && (typeof payload.endTime !== 'string' || payload.endTime.length !== 5)) {
-    failed.push('endTime_len5');
-  }
-  if ('imageUrl' in payload && (typeof payload.imageUrl !== 'string' || !isValidFirestoreImageUri(payload.imageUrl, 350000))) {
-    failed.push('imageUrl_uri');
-  }
-  if ('posterUrl' in payload && (typeof payload.posterUrl !== 'string' || !isValidFirestoreImageUri(payload.posterUrl, 350000))) {
-    failed.push('posterUrl_uri');
-  }
-  if ('deceasedPhoto' in payload && (typeof payload.deceasedPhoto !== 'string' || !isValidFirestoreImageUri(payload.deceasedPhoto, 350000))) {
-    failed.push('deceasedPhoto_uri');
-  }
-  if ('thumbnailUrl' in payload && (typeof payload.thumbnailUrl !== 'string' || !isValidFirestoreImageUri(payload.thumbnailUrl, 90000))) {
-    failed.push('thumbnailUrl_uri');
-  }
-  if ('imageType' in payload && payload.imageType !== 'landscape' && payload.imageType !== 'portrait') {
-    failed.push('imageType_enum');
-  }
-  if ('deceasedGender' in payload && payload.deceasedGender !== 'male' && payload.deceasedGender !== 'female') {
-    failed.push('deceasedGender_enum');
-  }
-  if ('audienceType' in payload && !['women', 'men', 'both'].includes(String(payload.audienceType))) {
-    failed.push('audienceType_enum');
-  }
-  if ('contactVisibility' in payload && !['public', 'yes_attendees', 'hidden'].includes(String(payload.contactVisibility))) {
-    failed.push('contactVisibility_enum');
-  }
-  if ('parkingAvailability' in payload && !['two_wheeler', 'two_and_four_wheeler', 'not_available'].includes(String(payload.parkingAvailability))) {
-    failed.push('parkingAvailability_enum');
-  }
-  if ('fatehaDays' in payload && (typeof payload.fatehaDays !== 'number' || !Number.isInteger(payload.fatehaDays) || payload.fatehaDays < 1 || payload.fatehaDays > 365)) {
-    failed.push('fatehaDays_int');
-  }
-  if ('latitude' in payload && (typeof payload.latitude !== 'number' || !Number.isFinite(payload.latitude) || payload.latitude < -90 || payload.latitude > 90)) {
-    failed.push('latitude_range');
-  }
-  if ('longitude' in payload && (typeof payload.longitude !== 'number' || !Number.isFinite(payload.longitude) || payload.longitude < -180 || payload.longitude > 180)) {
-    failed.push('longitude_range');
-  }
-  if ('foodAvailable' in payload && typeof payload.foodAvailable !== 'boolean') {
-    failed.push('foodAvailable_bool');
-  }
-  if ('paymentAmountInr' in payload && (typeof payload.paymentAmountInr !== 'number' || !Number.isInteger(payload.paymentAmountInr) || payload.paymentAmountInr < 0 || payload.paymentAmountInr > 100000)) {
-    failed.push('paymentAmountInr_int');
-  }
-  if ('paymentStatus' in payload && !['unpaid', 'pending', 'paid', 'failed', 'exempt'].includes(String(payload.paymentStatus))) {
-    failed.push('paymentStatus_enum');
-  }
-  if ('paymentGateway' in payload && payload.paymentGateway !== 'manual_exempt') {
-    failed.push('paymentGateway_enum');
-  }
-  if ('status' in payload && !['draft', 'published', 'pending', 'live', 'cancelled', 'completed'].includes(String(payload.status))) {
-    failed.push('status_enum');
-  }
-  if ('moderationStatus' in payload && !['approved', 'pending', 'rejected', 'private_live', 'live'].includes(String(payload.moderationStatus))) {
-    failed.push('moderationStatus_enum');
-  }
-  if ('visibility' in payload && payload.visibility !== 'public' && payload.visibility !== 'private') {
-    failed.push('visibility_enum');
-  }
-  if (payload.visibility === 'private' && payload.moderationStatus === 'approved') {
-    failed.push('private_approved_combo');
-  }
-  if ('endDateTime' in payload && !(payload.endDateTime instanceof Timestamp)) {
-    failed.push('endDateTime_ts');
-  }
-  if ('expireAt' in payload && !(payload.expireAt instanceof Timestamp)) {
-    failed.push('expireAt_ts');
-  }
-  for (const counter of ['yesCount', 'noCount', 'maybeCount', 'totalResponses']) {
-    if (counter in payload && (typeof payload[counter] !== 'number' || !Number.isInteger(payload[counter]) || (payload[counter] as number) < 0)) {
-      failed.push(`${counter}_int`);
-    }
-  }
-  return failed;
-}
-
-function logTemporaryEventWriteShape(entry: TemporaryWriteLogEntry): void {
-  const keys = Object.keys(entry.payload);
-  const types: Record<string, string> = {};
-  for (const key of keys) {
-    const val = entry.payload[key];
-    types[key] = Array.isArray(val) ? 'array' : val === null ? 'null' : typeof val;
-  }
-  const eventId = entry.path.startsWith('events/') ? entry.path.split('/')[1] || '' : '';
-  const failedRuleChecks =
-    entry.target === 'events' ? evaluateEventRuleChecks(entry.payload, eventId) : [];
-  console.error('[TEMP EVENT WRITE DEBUG]', {
-    target: entry.target,
-    path: entry.path,
-    operation: entry.operation,
-    keys,
-    types,
-    failedRuleChecks,
-  });
-}
-
 // Create or Update Event
 export async function saveCommunityEvent(
   eventInput: Omit<
@@ -2788,15 +2921,7 @@ export async function saveCommunityEvent(
 
   let existingEventDoc: CommunityEvent | null = null;
   const isAdminUser = await checkIsAdmin(currentUser.uid, currentUser.email);
-  let currentUserProfile: UserProfile | null = null;
-  try {
-    const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-    if (userSnap.exists()) {
-      currentUserProfile = userSnap.data() as UserProfile;
-    }
-  } catch {
-    // Non-blocking read fallback; rules still enforce server-side checks
-  }
+  const currentUserProfile = await getCachedUserProfile(currentUser.uid);
   const BLOCKED_USER_ERROR = 'Your account is blocked by Admin. You cannot post or submit listings.';
   if (!isAdminUser && currentUserProfile?.isActive === false) {
     throw new Error(BLOCKED_USER_ERROR);
@@ -3152,7 +3277,7 @@ export async function saveCommunityEvent(
     desiredVisibility === 'public' &&
     eventInput.status === 'published';
 
-  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const DAILY_LIMIT_ERROR = getTranslations('en').eventForm.dailyLimitReached;
   const MAX_DAILY_SUBMISSIONS =
     typeof currentUserProfile?.dailySubmissionLimit === 'number' &&
     Number.isInteger(currentUserProfile.dailySubmissionLimit) &&
@@ -3165,23 +3290,6 @@ export async function saveCommunityEvent(
     eventInput.status === 'published' &&
     (isNew || (existingEventDoc?.status === 'draft' && !existingEventDoc?.submissionQuotaCounted));
 
-  let debugStepHandled = false;
-  const runDebugEventWrite = async (
-    entry: TemporaryWriteLogEntry,
-    writeFn: () => Promise<void>
-  ): Promise<void> => {
-    try {
-      await writeFn();
-    } catch (stepErr) {
-      debugStepHandled = true;
-      logTemporaryEventWriteShape(entry);
-      handleFirestoreError(
-        stepErr,
-        entry.operation === 'create' ? OperationType.CREATE : OperationType.UPDATE,
-        entry.path
-      );
-    }
-  };
   try {
     if (isNew) {
       const isNewPrivatePublished =
@@ -3229,53 +3337,31 @@ export async function saveCommunityEvent(
         updatedAt: serverTimestamp(),
       };
 
-      // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch/transaction after debugging.
       if (needsQuotaSlot) {
         const todayKey = getTodayYyyyMmDd();
-        const dailyPath = `users/${currentUser.uid}/dailySubmissions/${todayKey}`;
         const dailyRef = doc(db, 'users', currentUser.uid, 'dailySubmissions', todayKey);
-        const dailySnap = await getDoc(dailyRef);
-        const prevCount = dailySnap.exists()
-          ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
-          : 0;
-        if (prevCount >= MAX_DAILY_SUBMISSIONS) {
-          throw new Error(DAILY_LIMIT_ERROR);
-        }
-        const dailyPayload = {
-          dateKey: todayKey,
-          count: prevCount + 1,
-          updatedAt: serverTimestamp(),
-        };
-        await runDebugEventWrite(
-          {
-            target: 'dailySubmissions',
-            path: dailyPath,
-            operation: dailySnap.exists() ? 'update' : 'create',
-            payload: dailyPayload,
-          },
-          () => setDoc(dailyRef, dailyPayload)
-        );
+        await runTransaction(db, async (tx) => {
+          const dailySnap = await tx.get(dailyRef);
+          const prevCount = dailySnap.exists()
+            ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
+            : 0;
+          if (prevCount >= MAX_DAILY_SUBMISSIONS) {
+            throw new Error(DAILY_LIMIT_ERROR);
+          }
+          tx.set(dailyRef, {
+            dateKey: todayKey,
+            count: prevCount + 1,
+            updatedAt: serverTimestamp(),
+          });
+          tx.set(ref, baseNewEventDoc);
+          tx.set(contactRef, privateContactPayload);
+        });
+      } else {
+        const batch = writeBatch(db);
+        batch.set(ref, baseNewEventDoc);
+        batch.set(contactRef, privateContactPayload);
+        await batch.commit();
       }
-
-      await runDebugEventWrite(
-        {
-          target: 'events',
-          path: `events/${id}`,
-          operation: 'create',
-          payload: baseNewEventDoc,
-        },
-        () => setDoc(ref, baseNewEventDoc)
-      );
-
-      await runDebugEventWrite(
-        {
-          target: 'private/contact',
-          path: `events/${id}/private/contact`,
-          operation: 'create',
-          payload: privateContactPayload,
-        },
-        () => setDoc(contactRef, privateContactPayload)
-      );
       primePrivateContactCache('event', id, cleanContactNumber);
 
       if (isNewPrivatePublished && newPrivateToken) {
@@ -3346,6 +3432,20 @@ export async function saveCommunityEvent(
         ) {
           legacyRepairFields.paymentReference = deleteField();
         }
+        if (
+          Object.prototype.hasOwnProperty.call(existingEventDoc, 'paymentGateway') &&
+          existingEventDoc.paymentGateway !== 'manual_exempt'
+        ) {
+          legacyRepairFields.paymentGateway = deleteField();
+        }
+        if (
+          Object.prototype.hasOwnProperty.call(existingEventDoc, 'paymentMethod') &&
+          existingEventDoc.paymentMethod !== 'upi' &&
+          existingEventDoc.paymentMethod !== 'card' &&
+          existingEventDoc.paymentMethod !== 'netbanking'
+        ) {
+          legacyRepairFields.paymentMethod = deleteField();
+        }
       }
 
       const deleteIfPresent = (field: keyof CommunityEvent): Record<string, unknown> =>
@@ -3369,7 +3469,7 @@ export async function saveCommunityEvent(
 
       if (prevVisibility === 'public' && desiredVisibility === 'private') {
         if (!isAdminUser && existingEventDoc?.moderationStatus === 'rejected') {
-          throw new Error('Rejected listing cannot be switched to Khaas Dawat (Private).');
+          throw new Error(getTranslations('en').commonMisc.rejectedCannotPrivateError);
         }
         const token =
           existingEventDoc?.privateToken && existingEventDoc.privateToken.length >= 16
@@ -3487,71 +3587,49 @@ export async function saveCommunityEvent(
         updatedAt: serverTimestamp(),
       };
 
-      // TEMP DEBUG: Run writes separately to pinpoint exact failing step; restore batch/transaction after debugging.
-      let eventUpdatePayload: Record<string, unknown> = baseUpdatePayload;
       if (needsQuotaSlot) {
         const todayKey = getTodayYyyyMmDd();
-        const dailyPath = `users/${currentUser.uid}/dailySubmissions/${todayKey}`;
         const dailyRef = doc(db, 'users', currentUser.uid, 'dailySubmissions', todayKey);
-        const [dailySnap, latestEventSnap] = await Promise.all([
-          getDoc(dailyRef),
-          getDoc(ref),
-        ]);
-        if (!latestEventSnap.exists()) {
-          throw new Error(
-            `The event you are trying to update could not be found (ID: ${id}).`
-          );
-        }
-        const latestEvent = latestEventSnap.data() as CommunityEvent;
-        const stillNeedsSlot =
-          latestEvent.status === 'draft' && !latestEvent.submissionQuotaCounted;
-        if (stillNeedsSlot) {
-          const prevCount = dailySnap.exists()
-            ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
-            : 0;
-          if (prevCount >= MAX_DAILY_SUBMISSIONS) {
-            throw new Error(DAILY_LIMIT_ERROR);
+        await runTransaction(db, async (tx) => {
+          const [dailySnap, latestEventSnap] = await Promise.all([
+            tx.get(dailyRef),
+            tx.get(ref),
+          ]);
+          if (!latestEventSnap.exists()) {
+            throw new Error(
+              `The event you are trying to update could not be found (ID: ${id}).`
+            );
           }
-          const dailyPayload = {
-            dateKey: todayKey,
-            count: prevCount + 1,
-            updatedAt: serverTimestamp(),
-          };
-          await runDebugEventWrite(
-            {
-              target: 'dailySubmissions',
-              path: dailyPath,
-              operation: dailySnap.exists() ? 'update' : 'create',
-              payload: dailyPayload,
-            },
-            () => setDoc(dailyRef, dailyPayload)
-          );
-          eventUpdatePayload = {
-            ...baseUpdatePayload,
-            submissionQuotaCounted: true,
-          };
-        }
+          const latestEvent = latestEventSnap.data() as CommunityEvent;
+          const stillNeedsSlot =
+            latestEvent.status === 'draft' && !latestEvent.submissionQuotaCounted;
+          let eventUpdatePayload: Record<string, unknown> = baseUpdatePayload;
+          if (stillNeedsSlot) {
+            const prevCount = dailySnap.exists()
+              ? Math.max(0, Number((dailySnap.data() as { count?: number }).count || 0))
+              : 0;
+            if (prevCount >= MAX_DAILY_SUBMISSIONS) {
+              throw new Error(DAILY_LIMIT_ERROR);
+            }
+            tx.set(dailyRef, {
+              dateKey: todayKey,
+              count: prevCount + 1,
+              updatedAt: serverTimestamp(),
+            });
+            eventUpdatePayload = {
+              ...baseUpdatePayload,
+              submissionQuotaCounted: true,
+            };
+          }
+          tx.update(ref, eventUpdatePayload);
+          tx.set(contactRef, privateContactPayload);
+        });
+      } else {
+        const batch = writeBatch(db);
+        batch.update(ref, baseUpdatePayload);
+        batch.set(contactRef, privateContactPayload);
+        await batch.commit();
       }
-
-      await runDebugEventWrite(
-        {
-          target: 'events',
-          path: `events/${id}`,
-          operation: 'update',
-          payload: eventUpdatePayload,
-        },
-        () => updateDoc(ref, eventUpdatePayload)
-      );
-
-      await runDebugEventWrite(
-        {
-          target: 'private/contact',
-          path: `events/${id}/private/contact`,
-          operation: 'update',
-          payload: privateContactPayload,
-        },
-        () => setDoc(contactRef, privateContactPayload)
-      );
       primePrivateContactCache('event', id, cleanContactNumber);
 
       if (inviteSyncPlan) {
@@ -3598,9 +3676,8 @@ export async function saveCommunityEvent(
     return id;
   } catch (err) {
     if (
-      debugStepHandled ||
-      (err instanceof Error &&
-        (err.message === DAILY_LIMIT_ERROR || err.message === BLOCKED_USER_ERROR))
+      err instanceof Error &&
+      (err.message === DAILY_LIMIT_ERROR || err.message === BLOCKED_USER_ERROR)
     ) {
       throw err;
     }
@@ -3645,41 +3722,76 @@ export async function markNotificationRead(uid: string, notificationId: string):
   }
 }
 
-// Submit Business Advertisement Request
+// Submit Business Advertisement Request (contact phone saved strictly to private subcollection)
 export async function submitBusinessAdRequest(
-  input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'>,
+  input: Omit<PromotionalBanner, 'id' | 'status' | 'clicks' | 'createdAt' | 'updatedAt'> & {
+    contactPhone?: string;
+  },
   isAdminImmediate = false
 ): Promise<string> {
   const id = sanitizeDocId('ad');
-  const safeLinkUrl = input.linkUrl ? sanitizeExternalBannerUrl(input.linkUrl) : null;
+  const brandName = clampStr((input.businessName || input.title || '').trim(), PROMOTION_BRAND_MAX_LEN);
+  if (!brandName) {
+    throw new Error('Brand name is required (max 40 characters).');
+  }
+  const cleanTagline = clampStr(
+    (input.tagline || '').replace(/\s+/g, ' ').trim(),
+    PROMOTION_TAGLINE_MAX_LEN
+  );
+  const safeLinkUrl = input.linkUrl ? sanitizeHttpsPromotionUrl(input.linkUrl) : null;
+  if (input.linkUrl && !safeLinkUrl) {
+    throw new Error('Please enter a valid https:// link (website, Instagram, Facebook, or WhatsApp).');
+  }
+  const cleanPhone = input.contactPhone ? normalizePhone10Digits(input.contactPhone) : '';
+  if (input.contactPhone && !isValidPhone10Digits(cleanPhone)) {
+    throw new Error('Please enter a valid 10-digit mobile number.');
+  }
+  const durationDays = input.durationDays || 7;
+  const city = clampStr(input.city || 'Mumbai', 80);
+  const computedEndDate = input.endDate || computePromotionEndDate(input.startDate, durationDays);
+  const computedPriceInr =
+    typeof input.priceInr === 'number' && Number.isFinite(input.priceInr) && input.priceInr >= 0
+      ? Math.round(input.priceInr)
+      : calculatePromotionPriceInr(durationDays, city);
+
   try {
-    await setDoc(doc(db, 'banners', id), {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'banners', id), {
       id,
-      title: clampStr(input.title, 120),
-      ...(input.subtitle ? { subtitle: clampStr(input.subtitle, 220) } : {}),
+      title: brandName,
+      businessName: brandName,
+      ...(cleanTagline ? { tagline: cleanTagline } : {}),
       type: input.type,
-      ...(input.businessName ? { businessName: clampStr(input.businessName, 120) } : {}),
-      ...(input.businessCategory ? { businessCategory: clampStr(input.businessCategory, 80) } : {}),
-      ...(input.contactDetails ? { contactDetails: clampStr(input.contactDetails, 160) } : {}),
       imageUrl: clampStr(input.mobileImageUrl || input.imageUrl, BLUEPRINT_LIMITS.bannerImageMax),
-      ...(input.mobileImageUrl
-        ? { mobileImageUrl: clampStr(input.mobileImageUrl, BLUEPRINT_LIMITS.bannerImageMax) }
-        : {}),
-      ...(input.desktopImageUrl
-        ? { desktopImageUrl: clampStr(input.desktopImageUrl, BLUEPRINT_LIMITS.bannerImageMax) }
-        : {}),
-      ...(safeLinkUrl ? { linkUrl: clampStr(safeLinkUrl, 400) } : {}),
-      city: clampStr(input.city, 80),
+      mobileImageUrl: clampStr(input.mobileImageUrl || input.imageUrl, BLUEPRINT_LIMITS.bannerImageMax),
+      ...(safeLinkUrl ? { linkUrl: clampStr(safeLinkUrl, PROMOTION_LINK_MAX_LEN) } : {}),
+      city,
       startDate: input.startDate,
-      endDate: input.endDate,
-      ...(input.durationDays ? { durationDays: input.durationDays } : {}),
+      endDate: computedEndDate,
+      durationDays,
+      priceInr: computedPriceInr,
+      paymentStatus: input.paymentStatus || (isAdminImmediate ? 'exempt' : 'pending'),
+      ...(input.paymentReference ? { paymentReference: clampStr(input.paymentReference, 80) } : {}),
+      ...(input.adminNote ? { adminNote: clampStr(input.adminNote, 500) } : {}),
       placement: input.placement,
       status: isAdminImmediate ? 'active' : 'pending',
       submittedByUid: input.submittedByUid,
+      views: 0,
       clicks: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    if (cleanPhone && isValidPhone10Digits(cleanPhone)) {
+      batch.set(getPrivateContactDocRef('banner', id), {
+        contactNumber: cleanPhone,
+        ownerUid: input.submittedByUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    if (cleanPhone) {
+      primePrivateContactCache('banner', id, cleanPhone);
+    }
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `banners/${id}`);
@@ -3694,6 +3806,18 @@ export async function recordBannerClick(banner: PromotionalBanner): Promise<void
     });
   } catch {
     // Non-blocking for anonymous/unverified visitors
+  }
+}
+
+export async function recordBannerView(banner: PromotionalBanner): Promise<void> {
+  try {
+    if (!auth.currentUser) return;
+    await updateDoc(doc(db, 'banners', banner.id), {
+      views: (banner.views ?? 0) + 1,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking telemetry
   }
 }
 
@@ -3739,15 +3863,7 @@ export async function submitInteqalAnnouncement(
   }
 
   const isAdminActor = await checkIsAdmin(currentUser.uid, currentUser.email);
-  let currentUserProfile: UserProfile | null = null;
-  try {
-    const userSnap = await getDoc(doc(db, 'users', currentUser.uid));
-    if (userSnap.exists()) {
-      currentUserProfile = userSnap.data() as UserProfile;
-    }
-  } catch {
-    // Non-blocking read fallback
-  }
+  const currentUserProfile = await getCachedUserProfile(currentUser.uid);
   const BLOCKED_USER_ERROR = 'Your account is blocked by Admin. You cannot post or submit listings.';
   if (!isAdminActor && currentUserProfile?.isActive === false) {
     throw new Error(BLOCKED_USER_ERROR);
@@ -3755,7 +3871,7 @@ export async function submitInteqalAnnouncement(
   const isVerifiedOrgUser = Boolean(
     currentUserProfile?.isVerifiedOrganizer === true && currentUserProfile?.isActive !== false
   );
-  const DAILY_LIMIT_ERROR = 'Aaj ki limit poori ho gayi, kal try karein.';
+  const DAILY_LIMIT_ERROR = getTranslations('en').inteqalForm.dailyLimitReached;
   const MAX_DAILY_SUBMISSIONS =
     typeof currentUserProfile?.dailySubmissionLimit === 'number' &&
     Number.isInteger(currentUserProfile.dailySubmissionLimit) &&
@@ -3774,7 +3890,7 @@ export async function submitInteqalAnnouncement(
   const cleanImageUrl = sanitizeEventImageUrl(
     rawImage,
     BLUEPRINT_LIMITS.inteqalPhotoMax,
-    'Marhoom / Marhooma portrait photo'
+    'Deceased portrait photo'
   );
   const cleanThumbnailUrl = sanitizeEventImageUrl(
     input.thumbnailUrl,
@@ -3950,9 +4066,7 @@ export async function updateInteqalAnnouncement(
   }
   const existing = existingSnap.data() as InteqalAnnouncement;
   const isOriginalPublisher = existing.submittedByUid === currentUser.uid;
-  const isAdminActor = isOriginalPublisher
-    ? false
-    : await checkIsAdmin(currentUser.uid, currentUser.email);
+  const isAdminActor = await checkIsAdmin(currentUser.uid, currentUser.email);
   if (!isOriginalPublisher && !isAdminActor) {
     throw new Error('Only the original publisher or an Admin can edit this Inteqal listing.');
   }
@@ -3964,7 +4078,7 @@ export async function updateInteqalAnnouncement(
   const cleanImageUrl = sanitizeEventImageUrl(
     rawImage,
     BLUEPRINT_LIMITS.inteqalPhotoMax,
-    'Marhoom / Marhooma portrait photo'
+    'Deceased portrait photo'
   );
   const cleanThumbnailUrl = sanitizeEventImageUrl(
     input.thumbnailUrl,
@@ -4022,10 +4136,22 @@ export async function updateInteqalAnnouncement(
     city: clampStr(input.city, BLUEPRINT_LIMITS.cityMax) || 'Mumbai',
   };
 
+  const legacyRepairFields: Record<string, unknown> = {};
+  if (existing.id !== announcementId && (!existing.id || isAdminActor)) {
+    legacyRepairFields.id = announcementId;
+  }
+  if (!existing.submittedByUid && isAdminActor) {
+    legacyRepairFields.submittedByUid = currentUser.uid;
+  }
+  if (!(existing.createdAt instanceof Timestamp)) {
+    legacyRepairFields.createdAt = serverTimestamp();
+  }
+
   try {
     const contactRef = getPrivateContactDocRef('inteqal', announcementId);
     const batch = writeBatch(db);
     batch.update(ref, {
+      ...legacyRepairFields,
       ...updatedFields,
       ...(Object.prototype.hasOwnProperty.call(existing, 'applicantContact')
         ? { applicantContact: deleteField() }
@@ -4060,6 +4186,8 @@ export async function updateInteqalAnnouncement(
 
     const merged: InteqalAnnouncement = {
       ...existing,
+      ...(legacyRepairFields.id ? { id: announcementId } : {}),
+      ...(legacyRepairFields.submittedByUid ? { submittedByUid: currentUser.uid } : {}),
       ...updatedFields,
       ...(cleanPhotoUrl ? { photoUrl: cleanPhotoUrl } : {}),
       ...(cleanImageUrl ? { imageUrl: cleanImageUrl, imageType: 'portrait' } : {}),
@@ -4457,16 +4585,27 @@ export async function adminUpdateBanner(
       | 'status'
       | 'startDate'
       | 'endDate'
+      | 'durationDays'
+      | 'city'
       | 'placement'
       | 'linkUrl'
       | 'title'
       | 'subtitle'
+      | 'tagline'
       | 'businessName'
       | 'imageUrl'
       | 'mobileImageUrl'
       | 'desktopImageUrl'
+      | 'priceInr'
+      | 'paymentStatus'
+      | 'paymentReference'
+      | 'adminNote'
+      | 'rejectionReason'
     >
-  >
+  > & {
+    contactPhone?: string;
+    ownerUid?: string;
+  }
 ): Promise<void> {
   try {
     const payload: Record<string, unknown> = {
@@ -4475,15 +4614,28 @@ export async function adminUpdateBanner(
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.startDate !== undefined) payload.startDate = updates.startDate;
     if (updates.endDate !== undefined) payload.endDate = updates.endDate;
+    if (updates.durationDays !== undefined) payload.durationDays = updates.durationDays;
+    if (updates.city !== undefined) payload.city = clampStr(updates.city, 80);
     if (updates.placement !== undefined) payload.placement = updates.placement;
     if (updates.title !== undefined) payload.title = clampStr(updates.title, 120);
     if (updates.subtitle !== undefined) {
       const cleanSub = clampStr(updates.subtitle, 220);
       payload.subtitle = cleanSub ? cleanSub : deleteField();
     }
+    if (updates.tagline !== undefined) {
+      const cleanTag = clampStr(updates.tagline.replace(/\s+/g, ' ').trim(), PROMOTION_TAGLINE_MAX_LEN);
+      payload.tagline = cleanTag ? cleanTag : deleteField();
+    }
     if (updates.businessName !== undefined) {
-      const cleanBiz = clampStr(updates.businessName, 120);
-      payload.businessName = cleanBiz ? cleanBiz : deleteField();
+      const cleanBiz = clampStr(updates.businessName.trim(), PROMOTION_BRAND_MAX_LEN);
+      if (cleanBiz) {
+        payload.businessName = cleanBiz;
+        if (updates.title === undefined) {
+          payload.title = cleanBiz;
+        }
+      } else {
+        payload.businessName = deleteField();
+      }
     }
     if (updates.mobileImageUrl !== undefined) {
       const cleanMobile = clampStr(updates.mobileImageUrl, BLUEPRINT_LIMITS.bannerImageMax);
@@ -4499,21 +4651,77 @@ export async function adminUpdateBanner(
       const cleanDesktop = clampStr(updates.desktopImageUrl, BLUEPRINT_LIMITS.bannerImageMax);
       payload.desktopImageUrl = cleanDesktop ? cleanDesktop : deleteField();
     }
+    if (updates.priceInr !== undefined && Number.isFinite(updates.priceInr)) {
+      payload.priceInr = Math.max(0, Math.round(updates.priceInr));
+    }
+    if (updates.paymentStatus !== undefined) {
+      payload.paymentStatus = updates.paymentStatus;
+    }
+    if (updates.paymentReference !== undefined) {
+      const cleanRef = clampStr(updates.paymentReference.trim(), 80);
+      payload.paymentReference = cleanRef ? cleanRef : deleteField();
+    }
+    if (updates.adminNote !== undefined) {
+      const cleanNote = clampStr(updates.adminNote.trim(), 500);
+      payload.adminNote = cleanNote ? cleanNote : deleteField();
+    }
+    if (updates.rejectionReason !== undefined) {
+      const cleanReason = clampStr(updates.rejectionReason.trim(), 300);
+      payload.rejectionReason = cleanReason ? cleanReason : deleteField();
+    }
     if (updates.linkUrl !== undefined) {
       const trimmed = updates.linkUrl.trim();
       if (!trimmed) {
         payload.linkUrl = deleteField();
       } else {
-        const safeUrl = sanitizeExternalBannerUrl(trimmed);
+        const safeUrl = sanitizeHttpsPromotionUrl(trimmed);
         if (!safeUrl) {
-          throw new Error('Please enter a valid external URL (e.g. https://instagram.com/yourpage).');
+          throw new Error('Please enter a valid https:// link (website, Instagram, Facebook, or WhatsApp).');
         }
-        payload.linkUrl = clampStr(safeUrl, 400);
+        payload.linkUrl = clampStr(safeUrl, PROMOTION_LINK_MAX_LEN);
       }
     }
-    await updateDoc(doc(db, 'banners', bannerId), payload);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'banners', bannerId), payload);
+
+    if (updates.contactPhone !== undefined && updates.contactPhone.trim()) {
+      const digits = normalizePhone10Digits(updates.contactPhone);
+      if (!isValidPhone10Digits(digits)) {
+        throw new Error('Please enter a valid 10-digit mobile number.');
+      }
+      batch.set(
+        getPrivateContactDocRef('banner', bannerId),
+        {
+          contactNumber: digits,
+          ownerUid: updates.ownerUid || auth.currentUser?.uid || 'admin',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      primePrivateContactCache('banner', bannerId, digits);
+    }
+
+    await batch.commit();
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `banners/${bannerId}`);
+  }
+}
+
+export async function markExpiredBannersBatch(bannerIds: string[]): Promise<void> {
+  const unique = Array.from(new Set(bannerIds.filter(Boolean)));
+  if (unique.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const id of unique.slice(0, 200)) {
+      batch.update(doc(db, 'banners', id), {
+        status: 'expired',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch {
+    // Non-blocking background sync
   }
 }
 
@@ -4830,12 +5038,16 @@ export async function adminDeleteEvent(eventId: string): Promise<void> {
 }
 
 export function subscribeExpiredListingStatsAdmin(
-  onData: (items: ExpiredListingStat[]) => void
+  onData: (items: ExpiredListingStat[]) => void,
+  options?: { maxLimit?: number; onRawCount?: (count: number) => void }
 ): Unsubscribe {
   const path = 'expiredListingStats';
+  const effectiveLimit =
+    typeof options?.maxLimit === 'number' && options.maxLimit > 0 ? options.maxLimit : 200;
   return onSnapshot(
-    query(collection(db, path)),
+    query(collection(db, path), limit(effectiveLimit)),
     (snap) => {
+      options?.onRawCount?.(snap.docs.length);
       const items = snap.docs
         .map((d) => d.data() as ExpiredListingStat)
         .sort((a, b) => extractCreatedAtMs(b.archivedAt) - extractCreatedAtMs(a.archivedAt));
@@ -5157,6 +5369,7 @@ export async function adminUpdateUserRole(
         isActive,
         updatedAt: serverTimestamp(),
       });
+      invalidateUserProfileCache(userId);
       return;
     }
 
@@ -5192,6 +5405,8 @@ export async function adminUpdateUserRole(
     }
 
     await batch.commit();
+    invalidateUserAccessRoleCache(userId);
+    invalidateUserProfileCache(userId);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
   }
@@ -5222,6 +5437,7 @@ export async function adminUpdateUserLimit(
       dailySubmissionLimit: cleanLimit,
       updatedAt: serverTimestamp(),
     });
+    invalidateUserProfileCache(userId);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
   }
@@ -5252,6 +5468,7 @@ export async function adminSetUserVerifiedOrganizer(
       isVerifiedOrganizer: verified,
       updatedAt: serverTimestamp(),
     });
+    invalidateUserProfileCache(userId);
 
     // Cascade verified badge state across user's listings & linked organizer records
     try {
@@ -5308,8 +5525,8 @@ export async function adminSetUserVerifiedOrganizer(
           ? 'Verified Organizer Badge Granted'
           : 'Verified Organizer Status Removed',
         message: verified
-          ? 'Admin ne aapko Verified Organizer mark kiya hai. Ab aapki listings (max 3/day) auto-approve hokar live hongi.'
-          : 'Admin ne aapka Verified Organizer status hata diya hai. Aage se listings approval ke baad live hongi.',
+          ? getTranslations('en').commonMisc.verifiedGrantedNotif
+          : getTranslations('en').commonMisc.verifiedRevokedNotif,
         type: 'announcement',
       });
     } catch {
@@ -5659,8 +5876,6 @@ export async function seedInitialFirestoreData(adminUid: string): Promise<void> 
         await syncBatch.commit();
       }
 
-      await migrateLegacyEventsToCanonicalCategories();
-
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(CACHE_KEYS.seedSyncAt, String(Date.now()));
@@ -6009,12 +6224,13 @@ export async function sendContactRequest(input: {
   requesterName: string;
   message: string;
 }): Promise<string> {
+  const msg = getTranslations('en').commonMisc;
   const currentUser = auth.currentUser;
   if (!currentUser || !isFirebaseUserVerified(currentUser)) {
-    throw new Error('Sampark request bhejne ke liye pehle login karein.');
+    throw new Error(msg.contactReqSignIn);
   }
   if (!input.organizerUid || input.organizerUid === currentUser.uid) {
-    throw new Error('Aap apni hi listing par sampark request nahi bhej sakte.');
+    throw new Error(msg.contactReqOwnListing);
   }
 
   const cleanRequesterName = clampStr(input.requesterName, 120);
@@ -6024,10 +6240,10 @@ export async function sendContactRequest(input: {
   const cleanOrgName = clampStr(input.organizerName, 120);
 
   if (cleanRequesterName.length < 1) {
-    throw new Error('Apna naam darj karein.');
+    throw new Error(msg.contactReqNameRequired);
   }
   if (cleanMessage.length < 2) {
-    throw new Error('Chhota sa message likhein (kam se kam 2 akshar).');
+    throw new Error(msg.contactReqMsgRequired);
   }
 
   const reqId = sanitizeDocId('crq');
@@ -6057,7 +6273,7 @@ export async function sendContactRequest(input: {
     batch.set(notifRef, {
       id: notifId,
       type: 'contact_request',
-      title: `Nayi Sampark Request: ${cleanTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
+      title: `${msg.contactReqNotifTitlePrefix}: ${cleanTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
       message: `${cleanRequesterName}: ${cleanMessage}`.slice(0, BLUEPRINT_LIMITS.notifMessageMax),
       ...(input.targetType === 'event' ? { eventId: input.targetId } : {}),
       city: cleanCity || 'Mumbai',
@@ -6082,6 +6298,7 @@ export async function replyToContactRequest(input: {
     throw new Error('Please sign in before replying to contact requests.');
   }
 
+  const msg = getTranslations('en').commonMisc;
   const reqRef = doc(db, 'contactRequests', input.requestId);
   try {
     const reqSnap = await getDoc(reqRef);
@@ -6105,7 +6322,7 @@ export async function replyToContactRequest(input: {
         }
       );
       if (!privatePhone || privatePhone.length < 6) {
-        throw new Error('Listing ka contact number nahi mila; pehle listing Edit mein valid number save karein.');
+        throw new Error(msg.contactReqMissingNumber);
       }
       numberToShare = clampStr(privatePhone, 24);
     }
@@ -6113,10 +6330,10 @@ export async function replyToContactRequest(input: {
     const cleanReply = clampStr(
       input.replyMessage ||
         (input.action === 'reply_share'
-          ? 'Aap ab diye gaye number par sampark kar sakte hain.'
+          ? msg.contactReplySharedDefault
           : input.action === 'decline'
-          ? 'Abhi number share nahi kiya ja sakta.'
-          : 'Aapka message mil gaya hai.'),
+          ? msg.contactReplyDeclinedDefault
+          : msg.contactReplyAckDefault),
       400
     );
 
@@ -6135,11 +6352,11 @@ export async function replyToContactRequest(input: {
     batch.set(notifRef, {
       id: notifId,
       type: 'contact_request',
-      title: `Sampark Jawab: ${reqData.targetTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
+      title: `${msg.contactReplyNotifTitlePrefix}: ${reqData.targetTitle}`.slice(0, BLUEPRINT_LIMITS.notifTitleMax),
       message: (
         input.action === 'reply_share'
-          ? 'Organizer ne aapki request par apna contact number app mein share kiya hai. Notifications/Inbox mein dekhein.'
-          : cleanReply || 'Organizer ne aapki sampark request par jawab diya hai.'
+          ? msg.contactReplySharedNotifBody
+          : cleanReply || msg.contactReplyGenericNotifBody
       ).slice(0, BLUEPRINT_LIMITS.notifMessageMax),
       ...(reqData.targetType === 'event' ? { eventId: reqData.targetId } : {}),
       city: reqData.targetCity || 'Mumbai',
@@ -6150,7 +6367,7 @@ export async function replyToContactRequest(input: {
   } catch (err) {
     if (
       err instanceof Error &&
-      err.message.includes('Listing ka contact number nahi mila')
+      err.message === msg.contactReqMissingNumber
     ) {
       throw err;
     }
@@ -6160,11 +6377,13 @@ export async function replyToContactRequest(input: {
 
 export function subscribeIncomingContactRequests(
   organizerUid: string,
-  onData: (items: ContactRequestRecord[]) => void
+  onData: (items: ContactRequestRecord[]) => void,
+  maxLimit = 100
 ): Unsubscribe {
   const q = query(
     collection(db, 'contactRequests'),
-    where('organizerUid', '==', organizerUid)
+    where('organizerUid', '==', organizerUid),
+    limit(maxLimit)
   );
   return onSnapshot(
     q,
@@ -6201,11 +6420,13 @@ export function subscribeIncomingContactRequests(
 
 export function subscribeOutgoingContactRequests(
   requesterUid: string,
-  onData: (items: ContactRequestRecord[]) => void
+  onData: (items: ContactRequestRecord[]) => void,
+  maxLimit = 100
 ): Unsubscribe {
   const q = query(
     collection(db, 'contactRequests'),
-    where('requesterUid', '==', requesterUid)
+    where('requesterUid', '==', requesterUid),
+    limit(maxLimit)
   );
   return onSnapshot(
     q,

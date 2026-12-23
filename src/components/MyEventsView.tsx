@@ -24,6 +24,7 @@ import { isPrivateEvent } from '../utils/privateInvite';
 import type { ContactRequestTarget } from './ContactRequestModal';
 import { EventCard } from './EventCard';
 import { InteqalCard, type InteqalStatusBadge } from './InteqalViews';
+import { Icon } from './ui';
 
 export type MyEventsSubTab = 'my-events' | 'interested' | 'draft' | 'pending' | 'published';
 
@@ -52,11 +53,13 @@ interface MyEventsViewProps {
 
 function buildInteqalCardMeta(
   item: InteqalAnnouncement,
-  isAdmin = false
+  isAdmin = false,
+  lang: LanguageCode = 'en'
 ): {
   statusBadge: InteqalStatusBadge;
   expiryLabel?: string;
 } {
+  const dict = TRANSLATIONS[lang];
   const lifecycle = getInteqalLifecycleState(item);
   const expiryMs = getInteqalExpiryMs(item);
   const formattedExpiry =
@@ -67,7 +70,7 @@ function buildInteqalCardMeta(
       statusBadge: { label: 'Upcoming', tone: 'upcoming' },
       expiryLabel: formattedExpiry
         ? `Visible until ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+        : dict.inteqalForm.liveFor24hAfterJanaza,
     };
   }
   if (lifecycle === 'active') {
@@ -75,7 +78,7 @@ function buildInteqalCardMeta(
       statusBadge: { label: 'Active · 24h Window', tone: 'active' },
       expiryLabel: formattedExpiry
         ? `Visible until ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+        : dict.inteqalForm.liveFor24hAfterJanaza,
     };
   }
   if (lifecycle === 'expired') {
@@ -83,14 +86,14 @@ function buildInteqalCardMeta(
       statusBadge: { label: 'Expired (Hidden from Public)', tone: 'expired' },
       expiryLabel: formattedExpiry
         ? `Expired ${formattedExpiry}`
-        : 'Janaza ke 24 ghante baad tak live',
+        : dict.inteqalForm.liveFor24hAfterJanaza,
     };
   }
   return {
     statusBadge: { label: 'Archived', tone: 'archived' },
     expiryLabel: formattedExpiry
       ? `Window ended ${formattedExpiry}`
-      : 'Janaza ke 24 ghante baad tak live',
+      : dict.inteqalForm.liveFor24hAfterJanaza,
   };
 }
 
@@ -259,12 +262,14 @@ export function MyEventsView({
 
   const getEventStatusLabel = (ev: CommunityEvent): string => {
     if (isPrivateEvent(ev)) {
-      if (ev.status === 'cancelled') return 'Khaas Dawat · Hidden';
+      if (ev.status === 'cancelled') return t.privateInvite.statusHidden;
       if (ev.status === 'draft') return t.statusLabels.draft;
-      if (ev.moderationStatus === 'pending') return 'Khaas Dawat · Pending';
-      if (ev.moderationStatus === 'rejected') return 'Khaas Dawat · Rejected';
-      if (ev.status === 'completed' || isEventEnded(ev, nowMs)) return `Khaas Dawat · ${t.organizer.past}`;
-      return 'Khaas Dawat · Live';
+      if (ev.moderationStatus === 'pending') return t.privateInvite.statusPending;
+      if (ev.moderationStatus === 'rejected') return t.privateInvite.statusRejected;
+      if (ev.status === 'completed' || isEventEnded(ev, nowMs)) {
+        return t.privateInvite.statusPast.replace('{past}', t.organizer.past);
+      }
+      return t.privateInvite.statusLive;
     }
     if (ev.status === 'cancelled') return t.statusLabels.cancelled;
     if (ev.status === 'draft') {
@@ -280,13 +285,13 @@ export function MyEventsView({
 
   if (!isSignedIn) {
     return (
-      <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/45 p-8 sm:p-12 text-center space-y-4 max-w-xl mx-auto shadow-xs">
-        <h2 className="text-xl font-bold text-[#075B45]">{t.nav.myEvents}</h2>
-        <p className="text-sm text-[#4E5B61]">{t.details.signInToRsvp}</p>
+      <div className="bg-surface rounded-2xl border border-accent/45 p-8 sm:p-12 text-center space-y-4 max-w-xl mx-auto shadow-xs">
+        <h2 className="text-xl font-bold text-primary">{t.nav.myEvents}</h2>
+        <p className="text-sm text-text-secondary">{t.details.signInToRsvp}</p>
         <button
           type="button"
           onClick={onRequireSignIn}
-          className="min-h-[44px] px-6 py-3 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] cursor-pointer transition-colors"
+          className="min-h-[44px] px-6 py-3 rounded-xl bg-primary text-bg text-sm font-semibold hover:bg-primary-hover cursor-pointer transition-colors"
         >
           {t.actions.loginOrSignup}
         </button>
@@ -332,7 +337,7 @@ export function MyEventsView({
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {inteqalList.map((item) => {
-          const meta = buildInteqalCardMeta(item, isAdmin);
+          const meta = buildInteqalCardMeta(item, isAdmin, lang);
           return (
             <InteqalCard
               key={item.id}
@@ -391,7 +396,7 @@ export function MyEventsView({
   return (
     <div className="space-y-6">
       {/* 5 Tabs Inside Events */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-[#F2ECE0] border border-[#BD984B]/35 rounded-xl w-full sm:w-auto sm:inline-flex">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-surface-subtle border border-accent/35 rounded-xl w-full sm:w-auto sm:inline-flex">
         {(
           [
             { id: 'my-events', label: t.myEvents.tabMyEvents, count: myEventsCount },
@@ -407,8 +412,8 @@ export function MyEventsView({
             onClick={() => setSubTab(tab.id)}
             className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap tabular-nums ${
               subTab === tab.id
-                ? 'bg-[#075B45] text-[#FAF7F0] shadow-xs border border-[#BD984B]/40'
-                : 'text-[#263238] hover:text-[#075B45]'
+                ? 'bg-primary text-bg shadow-xs border border-accent/40'
+                : 'text-text-primary hover:text-primary'
             }`}
           >
             {tab.label} ({tab.count})
@@ -417,8 +422,8 @@ export function MyEventsView({
       </div>
 
       {isEmptyForActiveTab ? (
-        <div className="bg-[#FFFDF8] rounded-2xl border border-[#BD984B]/40 p-10 text-center space-y-2 shadow-xs">
-          <p className="text-sm text-[#4E5B61]">{emptyMessage}</p>
+        <div className="bg-surface rounded-2xl border border-accent/40 p-10 text-center space-y-2 shadow-xs">
+          <p className="text-sm text-text-secondary">{emptyMessage}</p>
         </div>
       ) : subTab === 'my-events' ? (
         renderEventGrid(allMyEventsOrdered, orderedInteqal)
@@ -430,24 +435,24 @@ export function MyEventsView({
         <div className="space-y-5">
           {pendingBanners.length > 0 && (
             <div className="space-y-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#755718]">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-accent-ink">
                 Pending Business Ads ({pendingBanners.length})
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {pendingBanners.map((b) => (
                   <div
                     key={b.id}
-                    className="p-4 rounded-2xl bg-[#FFFDF8] border border-[#BD984B]/40 flex items-center justify-between gap-3"
+                    className="p-4 rounded-2xl bg-surface border border-accent/40 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#263238] truncate">
+                      <div className="text-sm font-semibold text-text-primary truncate">
                         {b.title}
                       </div>
-                      <div className="text-xs text-[#4E5B61] truncate">
+                      <div className="text-xs text-text-secondary truncate">
                         {b.businessName || b.city} · {t.statusLabels.pending}
                       </div>
                     </div>
-                    <Clock className="w-4 h-4 text-[#BD984B] shrink-0" />
+                    <Icon icon={Clock} size="sm" className="text-accent" />
                   </div>
                 ))}
               </div>

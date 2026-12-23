@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Button, Card, Heading, Icon, Text } from './ui';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -38,26 +39,23 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FAF7F0] text-[#263238] flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-[#FFFDF8] border border-[#BD984B]/45 rounded-2xl p-6 text-center space-y-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-700">
-              <AlertTriangle className="w-6 h-6" />
+        <div className="min-h-screen bg-bg text-text-primary flex items-center justify-center p-4">
+          <Card className="max-w-md w-full text-center space-y-4">
+            <div className="flex justify-center">
+              <Icon icon={AlertTriangle} box boxTone="danger" />
             </div>
             <div className="space-y-1.5">
-              <h1 className="text-lg font-bold text-[#075B45]">Something went wrong</h1>
-              <p className="text-sm text-[#4E5B61]">
+              <Heading level={1} tone="primary">
+                Something went wrong
+              </Heading>
+              <Text variant="body" tone="muted">
                 We encountered a temporary issue loading this view. Please refresh to continue.
-              </p>
+              </Text>
             </div>
-            <button
-              type="button"
-              onClick={this.handleReload}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-sm font-semibold hover:bg-[#054635] inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>Reload App</span>
-            </button>
-          </div>
+            <Button variant="primary" icon={RefreshCw} onClick={this.handleReload}>
+              Reload App
+            </Button>
+          </Card>
         </div>
       );
     }

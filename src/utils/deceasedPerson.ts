@@ -258,9 +258,11 @@ export function formatInteqalShareText(params: {
   formattedJanazaTime: string;
   formattedBurialDate: string;
   shareUrl: string;
+  lang?: LanguageCode;
 }): string {
-  const { item, formattedJanazaTime, formattedBurialDate, shareUrl } = params;
-  const prefix = item.gender === 'female' ? 'Marhooma' : 'Marhoom';
+  const { item, formattedJanazaTime, formattedBurialDate, shareUrl, lang = 'en' } = params;
+  const prefix =
+    lang === 'en' ? 'Late' : item.gender === 'female' ? 'Marhooma' : 'Marhoom';
   const parent = (item.motherOrFatherName || item.fatherName || '').trim();
   const janazaVenue = item.janazaPlace?.trim() || item.city;
   const lines = [

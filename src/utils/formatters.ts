@@ -103,9 +103,7 @@ function isInteqalCategoryLike(id?: string, name?: string): boolean {
   return /^int[ae]qal(\s+announcements?)?$/i.test(name.trim());
 }
 
-function localizedInteqalLabel(lang: LanguageCode): string {
-  if (lang === 'hi') return 'इंतिक़ाल';
-  if (lang === 'ur') return 'انتقال';
+function localizedInteqalLabel(_lang: LanguageCode): string {
   return 'Inteqal';
 }
 
@@ -206,10 +204,10 @@ export function downloadInteqalIcs(item: {
   const summary = `Inteqal: ${item.deceasedName}`;
   const descParts = [
     `Namaz-e-Janaza / Tadfeen: ${item.deceasedName}`,
-    item.fatherName ? `Walid/Walida: ${item.fatherName}` : '',
+    item.fatherName ? `Parent: ${item.fatherName}` : '',
     item.janazaPlace ? `Janaza Place: ${item.janazaPlace}` : '',
     locationLine ? `Qabristan: ${locationLine}` : '',
-    'Surah Fatiha aur Namaz-e-Wehshat ki guzarish.',
+    'Please recite Surah Fatiha and Namaz-e-Wehshat.',
   ].filter(Boolean);
 
   const escapeIcs = (val: string) =>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
+import { Icon } from './ui';
 
 interface EventDeleteSectionProps {
   itemTitle: string;
@@ -53,8 +54,8 @@ export function EventDeleteSection({
 
   const containerClass =
     variant === 'inline'
-      ? 'rounded-2xl border border-[#BD984B]/45 bg-[#FAF7F0] p-4 space-y-3'
-      : 'rounded-[20px] border border-[#BD984B]/45 bg-[#FFFDF8] shadow-xs p-4 sm:p-6 space-y-4';
+      ? 'rounded-2xl border border-accent/45 bg-bg p-4 space-y-3'
+      : 'rounded-2xl border border-accent/45 bg-surface shadow-xs p-4 sm:p-6 space-y-4';
 
   const resolvedHeading = onEdit ? heading : buttonLabel;
   const resolvedDescription = onEdit
@@ -65,10 +66,10 @@ export function EventDeleteSection({
     <>
       <section aria-label={resolvedHeading} className={containerClass}>
         <div className="space-y-1">
-          <h2 className="text-sm sm:text-base font-bold text-[#075B45] leading-snug">
+          <h2 className="text-sm sm:text-base font-bold text-primary leading-snug">
             {resolvedHeading}
           </h2>
-          <p className="text-xs sm:text-sm text-[#4E5B61] leading-relaxed break-words">
+          <p className="text-xs sm:text-sm text-text-secondary leading-relaxed break-words">
             {resolvedDescription}
           </p>
         </div>
@@ -84,9 +85,9 @@ export function EventDeleteSection({
             <button
               type="button"
               onClick={onEdit}
-              className="min-h-[44px] w-full px-3 sm:px-4 py-2.5 rounded-xl bg-[#075B45] text-[#FAF7F0] text-xs sm:text-sm font-semibold hover:bg-[#054635] transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] w-full px-3 sm:px-4 py-2.5 rounded-xl bg-primary text-bg text-xs sm:text-sm font-semibold hover:bg-primary-hover transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
             >
-              <Pencil className="w-4 h-4 shrink-0" />
+              <Icon icon={Pencil} size="sm" />
               <span className="truncate">{editLabel}</span>
             </button>
           )}
@@ -100,7 +101,7 @@ export function EventDeleteSection({
               }}
               className="min-h-[44px] w-full px-3 sm:px-4 py-2.5 rounded-xl border border-red-300 bg-red-50 text-red-800 hover:bg-red-700 hover:text-white hover:border-red-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Trash2 className="w-4 h-4 shrink-0" />
+              <Icon icon={Trash2} size="sm" />
               <span className="truncate">{buttonLabel}</span>
             </button>
           )}
